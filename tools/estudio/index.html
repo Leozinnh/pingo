@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pingo: estúdio</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--fundo:#f3f1f8;--tinta:#211a33;--suave:#6c6382;--linha:#d9d3e6;--roxo:#6d2ee0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fundo);color:var(--tinta);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:24px 20px 56px}
+h1{margin:0;font:700 26px/1.2 Consolas,monospace}
+h2{margin:36px 0 4px;font-size:18px}
+p{margin:0 0 12px;color:var(--suave)}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0;position:sticky;top:0;padding:10px 0;background:var(--fundo);z-index:2}
+button{font:inherit;color:inherit;background:#fff;border:1px solid var(--linha);border-radius:8px;padding:7px 14px;cursor:pointer}
+button:hover{border-color:var(--roxo)}
+button:focus-visible{outline:3px solid #b79bff;outline-offset:1px}
+button[aria-pressed=true]{background:var(--roxo);border-color:var(--roxo);color:#fff}
+#cenas{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.cena{position:relative;height:300px;border-radius:12px;overflow:hidden}
+.cena span{position:absolute;left:12px;bottom:9px;font-size:13px}
+.cena canvas,#mesa canvas{position:absolute}
+.clara{background:#fff;border:1px solid var(--linha)}
+.escura{background:#15161c;color:#c9c9d6}
+.foto{background:linear-gradient(160deg,#0f6b7a,#5fb39a 55%,#f0c987)}
+#mesa{position:relative;height:430px;border-radius:12px;overflow:hidden;background:linear-gradient(150deg,#23406e,#6c5aa8 60%,#e0909a)}
+#janela{position:absolute;left:12%;right:12%;top:210px;bottom:60px;background:#fff;border-radius:8px 8px 0 0;box-shadow:0 12px 40px #0006}
+#janela div{height:34px;border-bottom:1px solid #e4e4ea;padding:6px 14px;font-size:13px;color:#555;display:flex;justify-content:space-between}
+#barra{position:absolute;left:0;right:0;bottom:0;height:44px;background:#e9ebf3f2}
+#modelo{width:100%;height:520px;display:block;border-radius:12px;background:radial-gradient(circle at 50% 40%,#fff,#d8cfee);cursor:grab;touch-action:none}
+@media(max-width:760px){#cenas{grid-template-columns:1fr}#janela{left:4%;right:4%}}
+</style>
+</head>
+<body>
+<main>
+<h1>&lt;pingo /&gt;</h1>
+<p>Fase 1: personagem e sprites. Escolha uma animação para ver em todos os quadros abaixo.</p>
+<nav id="menu"></nav>
+
+<h2>Tamanho real, nos fundos em que ele vai aparecer</h2>
+<p>São os sprites que o app vai usar, com a cor dos LEDs aplicada na hora.</p>
+<div id="cenas">
+  <div class="cena clara"><span>Janela clara</span></div>
+  <div class="cena escura"><span>Janela escura</span></div>
+  <div class="cena foto"><span>Papel de parede</span></div>
+</div>
+
+<h2>Simulação na área de trabalho</h2>
+<p>Ele anda pela barra de tarefas. "Sentar", "Sentado" e "Programar" acontecem na borda da janela.</p>
+<div id="mesa">
+  <div id="janela"><div><span>Projeto: editor</span><span>&#8211;&ensp;&#9633;&ensp;&#10005;</span></div></div>
+  <div id="barra"></div>
+</div>
+
+<h2>Modelo 3D</h2>
+<p>Arraste para girar e role para aproximar.</p>
+<canvas id="modelo"></canvas>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

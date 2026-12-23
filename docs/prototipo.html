@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mascotes 3D andando</title>
+<meta name="claude:search" content="Pingo, um pinguim programador 3D com moletom, óculos pretos e headset RGB. Ele anda, digita, se assusta e comemora. Protótipo de mascote de desktop.">
+<style>
+body{margin:0;background:#0b0c14;color:#e8eaf6;font:14px ui-monospace,Consolas,monospace;text-align:center}
+h1{margin:0;padding-top:14px;font-size:22px}
+nav{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:10px}
+button{font:inherit;color:inherit;background:#1a1d31;border:1px solid #3a3f66;border-radius:10px;padding:10px 14px;cursor:pointer}
+button[aria-pressed=true]{border-color:#3ee67a;color:#3ee67a}
+canvas{display:block;margin:auto;touch-action:none;cursor:grab}
+</style>
+</head>
+<body>
+<h1>&lt;pingo /&gt;</h1>
+<nav>
+<button data-s="andar" aria-pressed="true">Andar</button><button data-s="parado">Parado</button><button data-s="digitar">Programar</button><button data-s="susto">Assustar</button><button data-s="festa">Comemorar</button>
+</nav>
+<div>Arraste para girar, role para aproximar. Clique nele para comemorar.</div>
+<div id="stage"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const stage=document.getElementById('stage');
+if(!window.THREE){stage.textContent='Não foi possível carregar o 3D.';throw 0}
+const PI=Math.PI,scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,1,1,3000);
+const ren=new THREE.WebGLRenderer({antialias:true,alpha:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;stage.appendChild(ren.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff,0x39306a,.3));
+const sun=new THREE.DirectionalLight(0xffffff,.45);sun.position.set(150,300,250);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-250,right:250,top:250,bottom:-250});scene.add(sun);
+const rim=new THREE.DirectionalLight(0x6fa8ff,.25);rim.position.set(-200,120,-200);scene.add(rim);
+const studio=new THREE.Scene();studio.background=new THREE.Color(0x15172a);
+[[0xffffff,0,8,4],[0x8a6bff,-8,2,-3],[0x35c8ff,8,1,-2],[0xbbbbcc,0,0,9]].forEach(([c,x,y,z])=>{const q=new THREE.Mesh(new THREE.PlaneGeometry(6,6),new THREE.MeshBasicMaterial({color:c}));q.position.set(x,y,z);q.lookAt(0,0,0);studio.add(q)});
+scene.environment=new THREE.PMREMGenerator(ren).fromScene(studio,.04).texture;
+const lathe=pts=>new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(p=>new THREE.Vector2(...p))).getPoints(48),96);
+const tube=(pts,r)=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(...p))),96,r,20);
+const M=(c,r=.6,m=0)=>new THREE.MeshPhysicalMaterial({color:c,roughness:r,metalness:m,clearcoat:.35,clearcoatRoughness:.35,envMapIntensity:.6});
+const rgbs=[],RGB=o=>{const m=M(0xff0000,.4);m.emissive=new THREE.Color();rgbs.push([m,o]);return m};
+const sph=new THREE.SphereGeometry(1,96,64),cyl=new THREE.CylinderGeometry(1,1,1,64),cone=new THREE.ConeGeometry(1,1,64),box=new THREE.BoxGeometry(1,1,1);
+function add(p,geo,mat,pos,s=[1,1,1],rot){const m=new THREE.Mesh(geo,mat);m.position.set(...pos);m.scale.set(...s);if(rot)m.rotation.set(...rot);m.castShadow=true;p.add(m);return m}
+const grp=(p,x=0,y=0,z=0)=>{const g=new THREE.Group();g.position.set(x,y,z);p.add(g);return g};
+const tor=(r,t,a=PI*2)=>new THREE.TorusGeometry(r,t,32,128,a);
+const skin=M(0x252b4a,.5),white=M(0xf6f7ff,.7),orange=M(0xffa126,.45),black=M(0x0b0c14,.2),hoodie=M(0x6a3df0,.85),hoodie2=M(0x4f2bc4,.85),metal=M(0x9aa2c4,.3,.7),pink=M(0xff7aa8,.8),sole=M(0xffffff,.5);
+
+// Pingo olha para +z
+const pet=grp(scene),body=grp(pet);
+add(body,sph,skin,[0,62,0],[36,44,33]);
+add(body,sph,white,[0,56,4],[29,35,27]);
+// moletom em peça única
+const coat=add(body,lathe([[31,37],[35.5,43],[38,54],[38.6,63],[37,72],[33.5,80]]),hoodie,[0,0,0],[1,1,.93]);coat.material.side=THREE.DoubleSide;
+add(body,tor(32.5,3.2),hoodie2,[0,38,0],[1,.93,1.3],[PI/2,0,0]);
+add(body,tor(33.5,3.8),hoodie2,[0,80,0],[1,.93,1.2],[PI/2,0,0]);
+add(body,sph,hoodie2,[0,80,-27],[23,15,13]); // capuz
+add(body,sph,hoodie2,[0,48,33],[20,9,7]); // bolso
+[-15,15].forEach(x=>{add(body,cyl,white,[x,64,38.5],[1.2,18,1.2],[-.08,0,0]);add(body,sph,RGB(.5),[x,54,39.5],[2.6,3.4,2.6])});
+// estampa </>
+const cv=document.createElement('canvas');cv.width=128;cv.height=64;const cx=cv.getContext('2d');cx.font='bold 46px monospace';cx.textAlign='center';cx.textBaseline='middle';cx.fillStyle='#fff';cx.fillText('</>',64,34);
+const logo=add(body,new THREE.PlaneGeometry(26,13),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true}),[0,65,37.3],[1.15,1.15,1],[-.07,0,0]);logo.castShadow=false;
+// mochila
+add(body,sph,M(0x161a30,.5),[0,62,-36],[22,24,13]);add(body,tor(13,1.8),RGB(.2),[0,62,-48]);add(body,box,RGB(.7),[0,48,-47],[20,3,3]);
+// rabo
+add(body,cone,skin,[0,30,-32],[11,22,7],[-2,0,0]);
+// cabeça
+const head=grp(body,0,104,0);
+add(head,sph,skin,[0,4,0],[31,29,29]);
+[-11,11].forEach(x=>add(head,sph,white,[x,3,17],[15,18,13]));
+add(head,sph,white,[0,-9,17],[20,12,13]);
+const eyes=[-12,12].map(x=>{const e=grp(head,x,7,28);add(e,sph,white,[0,0,0],[8.5,9.5,5]);const pu=grp(e,0,0,4);add(pu,sph,black,[0,0,0],[5,6,2.5]);add(pu,sph,new THREE.MeshBasicMaterial({color:0xffffff}),[1.8,2.4,2.4],[1.7,1.7,1]);return{e,pu}});
+const brows=[-12,12].map(x=>add(head,box,black,[x,21,29],[13,3.6,2.5]));
+// óculos: armação preta retangular, cor fixa, com hastes
+const frame=M(0x08080a,.18,.1);
+function rect(w,h,r,p){const x=-w/2,y=-h/2;p.moveTo(x+r,y);p.lineTo(x+w-r,y);p.quadraticCurveTo(x+w,y,x+w,y+r);p.lineTo(x+w,y+h-r);p.quadraticCurveTo(x+w,y+h,x+w-r,y+h);p.lineTo(x+r,y+h);p.quadraticCurveTo(x,y+h,x,y+h-r);p.lineTo(x,y+r);p.quadraticCurveTo(x,y,x+r,y);return p}
+const rimShape=rect(23,18,4,new THREE.Shape());rimShape.holes.push(rect(19,13.6,3,new THREE.Path()));
+const rimGeo=new THREE.ExtrudeGeometry(rimShape,{depth:1.6,bevelEnabled:true,bevelSize:.4,bevelThickness:.4,bevelSegments:2,curveSegments:8});
+[-13.5,13.5].forEach(x=>add(head,rimGeo,frame,[x,7,36]));
+add(head,box,frame,[0,12,37],[5,2.2,2]);
+[-1,1].forEach(k=>{const path=new THREE.CatmullRomCurve3([[24.5,12.5,37],[31,12.5,29],[34.5,11,12],[34.5,9,-2],[31,0,-13]].map(v=>new THREE.Vector3(v[0]*k,v[1],v[2])));add(head,new THREE.TubeGeometry(path,32,1.4,10),frame,[0,0,0])});
+// bico e bochechas
+add(head,cone,orange,[0,-4,35],[10,16,5],[PI/2,0,0]);
+const jaw=grp(head,0,-9,28);add(jaw,cone,M(0xe8840f,.5),[0,0,5],[8,11,3],[PI/2,0,0]);
+add(head,sph,M(0x14182c,.9),[0,-18.5,25],[6,4.5,3]); // cavanhaque
+// topete
+const hair=M(0x14182c,.55);
+[[-9,30,13,9,6,9],[0,33,15,11,8,10],[10,34,13,10,7,9],[17,32,10,7,5,7]].forEach(h=>add(head,sph,hair,h.slice(0,3),h.slice(3),[0,0,.3]));
+// headset
+const shell=M(0x1b1e2e,.28,.35),cushion=M(0x0e101a,.85);
+const arc=(r,y,a0,a1)=>[...Array(17)].map((_,i)=>{const a=a0+(a1-a0)*i/16;return[Math.cos(a)*r,y+Math.sin(a)*r,-3]});
+add(head,tube(arc(35,6,.12,PI-.12),2.6),shell,[0,0,0]);
+add(head,tube(arc(32.6,6,PI*.3,PI*.7),2.4),cushion,[0,0,0]);
+add(head,tube(arc(37.3,6,.45,PI-.45),.8),RGB(.35),[0,0,0]);
+const cup=lathe([[.01,-5],[9,-5],[12,-3],[12.8,0],[12,3],[9,5],[.01,5.4]]);
+[-1,1].forEach(k=>{const c=grp(head,k*35,5,-3);c.rotation.z=-k*PI/2; // eixo y local = para fora
+add(c,cup,shell,[0,0,0]);add(c,tor(8.6,3.6),cushion,[0,-5,0],[1,1,1],[PI/2,0,0]);
+add(c,cyl,metal,[0,5.2,0],[7.5,1,7.5]);add(c,tor(8.8,1),RGB(.6),[0,5.4,0],[1,1,1],[PI/2,0,0]);add(c,sph,RGB(.1),[0,5.8,0],[3,1,3]);
+add(head,tube([[k*35,19,-3],[k*39,12,-3],[k*39.5,5,-3]],1.4),metal,[0,0,0])});
+add(head,tube([[-37,0,2],[-37,-9,16],[-28,-13,29],[-17,-13,34]],1.1),metal,[0,0,0]);
+add(head,sph,cushion,[-15,-13,34.5],[4.8,3.4,3.4]);add(head,tor(3,.6),RGB(.85),[-18.5,-13,33.6],[1,1,1],[0,PI/2-.25,0]);
+// braços
+const wings=[-1,1].map(k=>{const s=grp(body,k*34,73,0);add(s,sph,hoodie,[k*3,-9,0],[9,15,12],[0,0,k*.25]);add(s,tor(6.5,2),RGB(.15),[k*7,-21,0],[1,1.3,1],[PI/2,0,0]);add(s,sph,skin,[k*8,-29,0],[5,13,9],[0,0,k*.2]);return s});
+// pernas e tênis
+const legs=[-1,1].map(k=>{const h=grp(pet,k*15,28,0);add(h,cyl,orange,[0,-10,0],[5,18,5]);const f=grp(h,0,-20,4);
+add(f,sph,M(0x1f7ae0,.5),[0,0,4],[11,8,16]);add(f,sph,sole,[0,-5,4],[12,3.5,17]);add(f,box,sole,[0,7,7],[10,1.5,3]);add(f,box,sole,[0,7,12],[9,1.5,3]);add(f,sph,RGB(k*.2+.5),[k*10.5,-1,0],[1.5,2.5,7]);return{h,f}});
+// notebook
+const lap=grp(pet,0,42,56);add(lap,box,metal,[0,0,0],[46,3,28]);add(lap,box,black,[0,1.8,-2],[38,1,16]);
+const lid=grp(lap,0,1,14);lid.rotation.x=.25;add(lid,box,metal,[0,15,0],[46,30,2.5]);add(lid,sph,RGB(.4),[0,15,2],[6,6,1]);
+const keys=[...Array(6)].map((_,i)=>add(lap,box,RGB(i/6),[-15+i*6,2.6,-6],[4,1,4]));
+// "!" do susto
+const bang=grp(pet,42,150,0);add(bang,cyl,orange,[0,8,0],[4,20,4]);add(bang,sph,orange,[0,-9,0],[4.5,4.5,4.5]);
+// confete
+const conf=[...Array(60)].map((_,i)=>{const c=add(scene,box,RGB(i/60),[0,0,0],[5,8,1]);c.userData={a:i*2.4,r:40+(i*37)%110,o:(i*.137)%1};return c});
+// chão
+const floor=new THREE.Mesh(new THREE.CircleGeometry(115,64),new THREE.ShadowMaterial({opacity:.45}));floor.rotation.x=-PI/2;floor.receiveShadow=true;scene.add(floor);
+const ring=add(scene,tor(115,1.2),RGB(0),[0,0,0],[1,1,1],[PI/2,0,0]);ring.castShadow=false;
+
+let state='andar',t0=0,time=0,turn=.55;
+const buttons=[...document.querySelectorAll('button')];
+function set(s){state=s;t0=time;buttons.forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===s))}
+buttons.forEach(b=>b.onclick=()=>set(b.dataset.s));
+let zoom=1;function size(){const w=stage.clientWidth,h=Math.max(360,innerHeight-stage.offsetTop);ren.setSize(w,h);cam.aspect=w/h;const d=(w/h<.8?590:480)*zoom;cam.position.set(0,70+d*.16,d);cam.lookAt(0,70,0);cam.updateProjectionMatrix()}
+addEventListener('resize',size);size();
+const el=ren.domElement,ray=new THREE.Raycaster();let down=null,moved=0;
+el.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.min(1.5,Math.max(.5,zoom*(e.deltaY>0?1.1:.9)));size()},{passive:false});
+el.onpointerdown=e=>{down=e.clientX;moved=0;el.setPointerCapture(e.pointerId)};
+el.onpointermove=e=>{if(down===null)return;const d=e.clientX-down;turn+=d*.01;moved+=Math.abs(d);down=e.clientX};
+el.onpointerup=e=>{down=null;if(moved>5)return;const r=el.getBoundingClientRect();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},cam);if(ray.intersectObject(pet,true).length)set('festa')};
+
+let last=performance.now();
+function loop(now){const dt=Math.min((now-last)/1000,.05);last=now;time+=dt;const k=time-t0;
+if((state==='susto'&&k>1.8)||(state==='festa'&&k>3))set('andar');
+rgbs.forEach(([m,o])=>{m.color.setHSL((time*.15+o)%1,.95,.6);m.emissive.copy(m.color).multiplyScalar(.35)});
+const walk=state==='andar',type=state==='digitar',scare=state==='susto',party=state==='festa',p=time*7;
+pet.position.set(0,0,0);pet.rotation.y=turn;body.position.y=Math.sin(time*2.5)*1.2;body.rotation.set(0,0,0);head.rotation.set(0,Math.sin(time*.8)*.15,0);
+legs.forEach((l,i)=>{const s=walk?Math.sin(p+i*PI):0;l.h.rotation.x=-s*.6;l.h.position.y=28+(walk?Math.max(0,Math.cos(p+i*PI))*7:0);l.f.rotation.x=s*.35});
+wings.forEach((w,i)=>{const k2=i?1:-1;w.rotation.set(0,0,k2*(.05+Math.sin(time*2.5)*.05))});
+if(walk){body.rotation.z=Math.sin(p)*.07;body.position.y=Math.abs(Math.cos(p))*3;wings.forEach((w,i)=>w.rotation.x=Math.sin(p+i*PI)*.55)}
+if(type){head.rotation.set(.2,Math.sin(time*1.5)*.08,0);wings.forEach((w,i)=>w.rotation.set(-1.15+Math.sin(time*18+i*PI)*.12,0,(i?-.2:.2)))}
+if(scare){pet.position.y=k<.5?Math.sin(k/.5*PI)*40:0;pet.position.x=k>.4?Math.sin(time*50)*1.5:0;wings.forEach((w,i)=>w.rotation.z=(i?1:-1)*(2.1+Math.sin(time*30)*.15));head.rotation.x=-.12}
+if(party){pet.position.y=Math.abs(Math.sin(k*6))*28;pet.rotation.y=turn+Math.min(1,k/1.2)*PI*2;body.rotation.z=Math.sin(k*9)*.15;wings.forEach((w,i)=>w.rotation.z=(i?1:-1)*(2.3+Math.sin(k*14)*.4))}
+const blink=!scare&&time%3.5<.13;
+eyes.forEach(({e,pu})=>{e.scale.set(scare?1.2:1,blink||party?.15:scare?1.3:1,1);pu.scale.setScalar(scare?.55:1);pu.position.y=type?-2.5:0});
+brows.forEach((b,i)=>{b.position.y=scare?26:party?22.5:21;b.rotation.z=type?(i?.2:-.2):scare?(i?-.25:.25):0});
+jaw.rotation.x=scare?.7:party?.4+Math.sin(time*12)*.2:0;
+lap.visible=type;bang.visible=scare;
+keys.forEach((m,i)=>m.position.y=2.6-(Math.sin(time*20+i*2)>.7?.8:0));
+conf.forEach(c=>{const u=c.userData,f=(u.o+k*.5)%1;c.visible=party;c.position.set(Math.cos(u.a)*u.r,210-f*200,Math.sin(u.a)*u.r);c.rotation.set(time*5+u.a,time*3,u.a)});
+ren.render(scene,cam);requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

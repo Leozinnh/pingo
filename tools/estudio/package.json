@@ -1,0 +1,20 @@
+{
+  "name": "pingo-estudio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "sprites": "node scripts/gerar.mjs",
+    "checar": "tsc --noEmit",
+    "foto": "node scripts/foto.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "puppeteer-core": "^26.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

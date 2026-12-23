@@ -1,0 +1,1 @@
+{"version":"0.0.1","configurations":[{"name":"estudio","runtimeExecutable":"npm","runtimeArgs":["--prefix","tools/estudio","run","dev"],"port":5180}]}

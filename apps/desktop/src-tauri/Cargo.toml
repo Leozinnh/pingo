@@ -1,0 +1,50 @@
+[package]
+name = "pingo"
+version = "0.1.0"
+edition = "2024"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+image-webp = "0.2.5"
+qoi = "0.4"
+# Mesma versão usada pelo Tauri, para não compilar duas.
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# Sem isto, abrir os sprites em modo de desenvolvimento levaria segundos.
+[profile.dev.package.image-webp]
+opt-level = 3
+
+[profile.dev.package.qoi]
+opt-level = 3
+
+[profile.dev.package.pingo]
+opt-level = 2
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.release.package.image-webp]
+opt-level = 3
+
+[profile.release.package.qoi]
+opt-level = 3
