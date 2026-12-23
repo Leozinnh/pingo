@@ -1,13 +1,19 @@
 // Sem a janela preta de console na versão final.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod atalho;
+mod banco;
 mod bandeja;
+mod listas;
 mod mascote;
 mod painel;
 
 use std::path::PathBuf;
 
+use atalho::Atalho;
+use listas::Listas;
 use mascote::Pedido;
+use painel::Painel;
 use tauri::{App, Manager, RunEvent};
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
 use windows::Win32::System::Threading::CreateMutexW;
@@ -22,14 +28,30 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        // Cada comando também precisa estar em `build.rs` e em `capabilities/painel.json`.
+        .invoke_handler(tauri::generate_handler![
+            listas::ler_listas,
+            listas::salvar,
+            listas::apagar,
+            listas::restaurar,
+            listas::abrir_link,
+            listas::comemorar,
+            atalho::atalho,
+            atalho::ligar_atalho,
+        ])
         .setup(|app| {
             let dados = pasta_de_dados(app)?;
+            app.manage(Listas::novas(dados.join("pingo.db")));
+            app.manage(Painel::novo(&dados, std::env::var_os(PASTA_DE_TESTE).is_some()));
+            app.manage(Atalho::default());
             let programa = app.handle().clone();
             let pingo = mascote::iniciar(dados.join("ajustes.json"), move |pedido| match pedido {
                 Pedido::Abrir(aba) => painel::abrir(&programa, aba),
                 Pedido::Fechar => programa.exit(0),
             })?;
+            app.manage(pingo);
             bandeja::criar(app, pingo)?;
+            atalho::iniciar(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())

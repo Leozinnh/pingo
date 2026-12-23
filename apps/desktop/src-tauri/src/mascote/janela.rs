@@ -44,6 +44,8 @@ use crate::painel::Aba;
 
 /// Pedido da bandeja para abrir o menu.
 const MSG_MENU: u32 = WM_APP + 1;
+/// Pedido do painel para comemorar. O `WM_APP + 2` é do menu.
+const MSG_COMEMORAR: u32 = WM_APP + 3;
 /// O mouse precisa andar isto, com o botão apertado, para ser arraste e não clique.
 const LIMIAR_ARRASTE: f64 = 5.0;
 /// Segundos entre as conferências da tela e da posição acima das outras janelas.
@@ -73,6 +75,13 @@ impl Controle {
         // Só falha se a janela não existir mais, e aí não há menu para abrir.
         unsafe {
             let _ = PostMessageW(Some(HWND(self.0 as _)), MSG_MENU, WPARAM(0), LPARAM(0));
+        }
+    }
+
+    /// Faz festa, como em um clique, se ele estiver à vista e não estiver caindo nem no arraste.
+    pub fn comemorar(self) {
+        unsafe {
+            let _ = PostMessageW(Some(HWND(self.0 as _)), MSG_COMEMORAR, WPARAM(0), LPARAM(0));
         }
     }
 }
@@ -208,6 +217,12 @@ unsafe extern "system" fn ao_receber(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
             }
             Some(())
         }
+        MSG_COMEMORAR => com_janela(|j| {
+            if !j.escondido && !j.tela_cheia {
+                j.maos.parar(&mut j.pingo);
+                j.pingo.clicou();
+            }
+        }),
         menu::MSG_ESCOLHA => {
             escolheram();
             Some(())
@@ -515,6 +530,7 @@ impl Janela {
     fn soltou(&mut self) {
         if self.aperto.is_some() && !self.pingo.arrastado() {
             self.pingo.clicou();
+            (self.pedir)(Pedido::Abrir(Aba::Listas));
         }
         self.perdeu_o_mouse();
         unsafe {

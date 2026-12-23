@@ -42,18 +42,45 @@ servidor, do login (fase 5) e da ligação entre os dois PCs (fases 6 e 8). Plan
 
 ### Painel (fase 3)
 
-Clicar no Pingo faz ele comemorar e abre um painel com quatro abas. O chat vira a quinta aba na fase 5.
+Clicar no Pingo faz ele comemorar e abre o painel nas tarefas, com o cursor pronto para digitar. Ctrl+Alt+P faz o mesmo
+de qualquer programa. São cinco abas, uma para cada coisa, com Ctrl+1 a 5:
 
-- **Tarefas:** criar, concluir, editar, apagar; prazo e prioridade opcionais; filtros "hoje" e "todas"
-- **Agenda:** data, hora opcional e aviso antecipado (ex.: "Virada do ano", 31/12, avisar um dia antes); repetir todo ano
-- **Compras e desejos:** várias listas (mercado, farmácia...); item com quantidade; marcar como comprado e limpar os comprados
-- **Notas:** vários blocos de texto, com busca e salvamento automático
+- **Tarefas:** Hoje (com as atrasadas) e Todas, em grupos por dia; prioridade; concluídas recolhidas. O campo entende a
+  data no texto ("pagar luz amanhã", "sexta", "25/12") e `!` ou `!!`, mostra o que entendeu e deixa recusar. O que é criado
+  em Hoje já nasce com a data de hoje. Arrastar para outro grupo muda o dia
+- **Compras:** várias listas; entende "2 leite", "leite 2x" e "1,5 kg de carne"; limpar comprados
+- **Desejos:** preço, link e o quanto se quer, com o total; os realizados ficam em uma gaveta
+- **Notas:** a primeira linha é o título; busca sem ligar para acentos, fixar no topo, salvamento automático
+- **Pomodoro**
 
-O botão direito no Pingo ganha atalhos: nova tarefa, item de compra, desejo, nota e compromisso. O menu ganha
-também falar ou ficar mudo, junto com a voz.
+A linha de luz sob as abas mostra o quanto do dia, ou da lista de compras, já foi feito. Tudo funciona só com o teclado; F1
+mostra os atalhos e liga ou desliga o Ctrl+Alt+P. O que se apaga ou conclui volta com Ctrl+Z.
 
-Os dados ficam em um banco SQLite no próprio PC (`%APPDATA%\br.pingo.desktop\pingo.db`). Cada registro já nasce com identificador único, data de alteração e
-marca de apagado, para a sincronização da fase 6 não exigir refazer nada.
+| Arquivo | Papel |
+|---|---|
+| `src-tauri/src/painel.rs` | A janela, que só existe aberta; lembra tamanho e posição em `painel.json` |
+| `src-tauri/src/atalho.rs` | O Ctrl+Alt+P, em uma linha de execução própria |
+| `src-tauri/src/banco.rs` | O SQLite: tabelas, migrações, gravar, apagar e restaurar |
+| `src-tauri/src/listas.rs` | Os comandos que a tela chama |
+| `painel/src/main.ts`, `casca.ts`, `avisos.ts`, `ajuda.ts` | Abas, linha de luz, recados com desfazer e a tela de atalhos |
+| `painel/src/abas/` | Uma tela por arquivo, que exporta `titulo` e `montar(onde)`, com o que fazer ao sair |
+| `painel/src/listas/dados.ts` | As listas na memória e a fila de gravação |
+| `painel/src/listas/lista.ts`, `campo.ts` | A lista (teclado, edição no lugar, arraste) e o campo de criar |
+| `painel/src/listas/leitura.ts` | Entende datas, quantidades, preços e links; testado em `painel/testes` |
+| `painel/src/tema.css`, `listas.css` | Cores e casca; as listas, tudo dentro de `.listas` |
+
+- **Dados:** SQLite em `%APPDATA%\br.pingo.desktop\pingo.db`, com WAL. Cada registro tem identificador único, criado em,
+  alterado em e apagado em. Apagar só marca, para a sincronização da fase 6 não exigir refazer nada. Mudanças de formato
+  entram em `MIGRACOES`, pelo `user_version`.
+- **Nada some em silêncio:** a tela muda na hora e a gravação vai para uma fila. Se falhar, um aviso fica na tela, a fila
+  espera, e a janela não fecha sem perguntar.
+- **Permissões:** a janela só chama os comandos declarados em `build.rs`, `capabilities/painel.json` e `main.rs`. Um comando
+  novo precisa entrar nos três, ou é recusado. O texto da pessoa só entra na tela como texto, e links só abrem com um
+  clique e se forem http ou https.
+- **Testar sem mexer nos dados de verdade:** abrir com a variável `PINGO_DADOS` valendo outra pasta.
+
+A **agenda** fica para depois: data, hora opcional e aviso antecipado (ex.: "Virada do ano", 31/12, avisar um dia antes);
+repetir todo ano. O chat ganha uma aba na fase 5. O menu ganha também falar ou ficar mudo, junto com a voz.
 
 ### Avisos no celular (a confirmar com o usuário)
 
@@ -88,7 +115,7 @@ Código em `apps/desktop/src-tauri/src`:
 | `mascote/balao.rs` | O balão de fala, que não recebe cliques nem o teclado |
 | `mascote/piadas.rs` | O que ele fala |
 | `mascote/menu.rs` | O painel do botão direito e do ícone, desenhado por nós |
-| `mascote/ajustes.rs` | Salva modo e tamanho em `ajustes.json` |
+| `mascote/ajustes.rs` | Salva modo, tamanho e se ele brinca em `ajustes.json` |
 | `bandeja.rs` | Ícone ao lado do relógio; clicar abre o menu |
 
 - **Movimento liso:** andando, ele acompanha as atualizações do monitor (`DwmFlush`), em pixels inteiros. Em um PC

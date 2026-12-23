@@ -3,5 +3,17 @@
   "identifier": "painel",
   "description": "O que a janela do painel pode pedir ao programa",
   "windows": ["painel"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-close",
+    "core:window:allow-destroy",
+    "allow-ler-listas",
+    "allow-salvar",
+    "allow-apagar",
+    "allow-restaurar",
+    "allow-abrir-link",
+    "allow-comemorar",
+    "allow-atalho",
+    "allow-ligar-atalho"
+  ]
 }

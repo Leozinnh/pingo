@@ -123,6 +123,102 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Enables the abrir_link command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-abrir-link",
+          "markdownDescription": "Enables the abrir_link command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the apagar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-apagar",
+          "markdownDescription": "Enables the apagar command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the atalho command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-atalho",
+          "markdownDescription": "Enables the atalho command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the comemorar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-comemorar",
+          "markdownDescription": "Enables the comemorar command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the ler_listas command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-ler-listas",
+          "markdownDescription": "Enables the ler_listas command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the ligar_atalho command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-ligar-atalho",
+          "markdownDescription": "Enables the ligar_atalho command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the restaurar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-restaurar",
+          "markdownDescription": "Enables the restaurar command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the salvar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-salvar",
+          "markdownDescription": "Enables the salvar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the abrir_link command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-abrir-link",
+          "markdownDescription": "Denies the abrir_link command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the apagar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-apagar",
+          "markdownDescription": "Denies the apagar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the atalho command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-atalho",
+          "markdownDescription": "Denies the atalho command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the comemorar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-comemorar",
+          "markdownDescription": "Denies the comemorar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the ler_listas command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-ler-listas",
+          "markdownDescription": "Denies the ler_listas command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the ligar_atalho command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-ligar-atalho",
+          "markdownDescription": "Denies the ligar_atalho command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the restaurar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-restaurar",
+          "markdownDescription": "Denies the restaurar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the salvar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-salvar",
+          "markdownDescription": "Denies the salvar command without any pre-configured scope."
+        },
+        {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",
           "type": "string",
           "const": "core:default",

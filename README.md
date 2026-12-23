@@ -15,8 +15,8 @@
 </p>
 
 > [!NOTE]
-> O projeto está na **fase 2 de 9**. Hoje o Pingo é um mascote: anda, reage ao mouse e guarda seus ajustes.
-> Agenda, tarefas, listas, notas, voz, chat e acesso remoto **ainda não existem**. Veja [o que vem depois](#o-que-vem-depois).
+> O projeto está na **fase 3 de 9**. Hoje o Pingo é um mascote que também cuida das suas tarefas, compras, desejos e notas.
+> Pomodoro, agenda, voz, chat e acesso remoto **ainda não existem**. Veja [o que vem depois](#o-que-vem-depois).
 
 ## Conheça o Pingo
 
@@ -28,7 +28,7 @@
   </tr>
   <tr>
     <td align="center"><img src="docs/imagens/susto.webp" width="200" alt="Pingo pulando de susto"><br><b>Susto</b><br>quando o mouse chega nele</td>
-    <td align="center"><img src="docs/imagens/festa.webp" width="200" alt="Pingo girando entre confetes"><br><b>Festa</b><br>quando você clica nele</td>
+    <td align="center"><img src="docs/imagens/festa.webp" width="200" alt="Pingo girando entre confetes"><br><b>Festa</b><br>quando você clica nele ou conclui uma tarefa</td>
     <td align="center"><img src="docs/imagens/digitar.webp" width="200" alt="Pingo digitando no notebook"><br><b>Digitar</b><br>animação pronta, ainda sem uso no app</td>
   </tr>
 </table>
@@ -39,6 +39,7 @@
 - **Se ajusta ao computador:** reconhece se ele é forte, médio ou fraco e escolhe os quadros por segundo sozinho.
 - **Senta na barra de tarefas** quando há espaço para as pernas.
 - **Reage ao mouse:** leva susto quando o cursor passa por cima e comemora quando você clica.
+- **Guarda suas listas:** um clique nele abre tarefas, compras, desejos e notas. [Veja como usar](#listas-do-dia-a-dia).
 - **Pode ser arrastado.** Solto, ele cai sentado e se levanta. Se for de muito alto, fica tonto, com passarinhos em
   volta da cabeça.
 - **Passeia entre os monitores:** passa andando de um para o outro e, se um for mais alto ou mais baixo, pula.
@@ -52,6 +53,24 @@
   - cinco tamanhos, do mini ao muito grande
   - esconder, mostrar ou fechar
 - **Lembra dos seus ajustes** na próxima vez que abrir.
+
+### Listas do dia a dia
+
+Clique no Pingo, ou aperte **Ctrl+Alt+P** em qualquer programa, e comece a digitar. Ele entende o que você escreve:
+
+| Você escreve | Ele entende |
+|---|---|
+| `pagar luz amanhã` | tarefa para amanhã |
+| `reunião sexta !!` | tarefa para sexta, urgente |
+| `1,5 kg de carne` | item de compra com quantidade |
+| `teclado R$ 350` | desejo com preço |
+
+- **Tarefas:** as de hoje e as atrasadas primeiro, com prazo e prioridade. Arraste para mudar a ordem ou o dia.
+- **Compras:** várias listas, como Mercado e Farmácia, e um botão para limpar o que já foi comprado.
+- **Desejos:** preço, link, quanto você quer e o total.
+- **Notas:** salvas enquanto você digita, com busca e as mais importantes no topo.
+
+Apagou ou concluiu sem querer? **Ctrl+Z** desfaz. Tudo funciona só com o teclado, e **F1** mostra os atalhos.
 
 ### Quanto ele pesa
 
@@ -96,13 +115,18 @@ Voz e avisos no celular também estão em estudo. Nada marcado como planejado ex
 
 ## Onde ficam os dados
 
-**Tudo é salvo no armazenamento do próprio computador.** Agenda, tarefas, lista de compras, lista de desejos e
-notas vão funcionar sem internet, sem conta e sem servidor.
+**Tudo é salvo no armazenamento do próprio computador.** Tarefas, compras, desejos e notas funcionam sem internet,
+sem conta e sem servidor. O que você apaga some da tela, mas ainda fica guardado no arquivo.
 
 | Dado | Onde fica | Situação |
 |---|---|---|
 | Ajustes (tamanho, onde ele fica) | `%APPDATA%\br.pingo.desktop\ajustes.json` | ✅ Pronto |
-| Agenda, tarefas, compras, desejos e notas | `%APPDATA%\br.pingo.desktop\pingo.db` (banco SQLite) | Planejado, fase 3 |
+| Tarefas, compras, desejos e notas | `%APPDATA%\br.pingo.desktop\pingo.db` (banco SQLite) | ✅ Pronto |
+| Tamanho e lugar da janela das listas | `%APPDATA%\br.pingo.desktop\painel.json` | ✅ Pronto |
+| Agenda | no mesmo `pingo.db` | Planejado, fase 3 |
+
+> [!WARNING]
+> O arquivo das listas não é criptografado. Não guarde senhas nas notas.
 
 Mais adiante, um **servidor próprio** vai compartilhar esses dados entre o PC pessoal e o da empresa (fase 6).
 Mesmo com ele, cada computador guarda a sua cópia: sem internet o Pingo continua funcionando e, quando a conexão
@@ -110,7 +134,8 @@ volta, os dois se atualizam. Até lá, cada computador tem os seus próprios dad
 
 ## Segurança
 
-**Hoje:** o código do Pingo não acessa a internet, não pede conta e só grava o arquivo de ajustes.
+**Hoje:** o código do Pingo não acessa a internet, não pede conta e só grava os arquivos da tabela acima.
+O link de um desejo só abre no navegador quando você clica nele.
 
 **Regras já definidas para as próximas fases:**
 
@@ -187,8 +212,8 @@ npm --prefix apps/desktop run build
 ```text
 pingo/
 ├─ apps/desktop/        o programa para Windows
-│  ├─ src-tauri/src/    código em Rust: janela, comportamento, menu e ajustes
-│  ├─ painel/           lugar do painel da fase 3 (por enquanto, só um aviso)
+│  ├─ src-tauri/src/    código em Rust: janela, comportamento, menu, ajustes e banco de dados
+│  ├─ painel/           janela das listas, em TypeScript
 │  └─ scripts/          medição de CPU, memória e fluidez
 ├─ tools/estudio/       estúdio 3D em TypeScript, que gera as animações
 ├─ assets/sprites/      animações prontas, usadas pelo programa

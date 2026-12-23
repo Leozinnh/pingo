@@ -1,0 +1,419 @@
+//! As listas no disco: um arquivo SQLite no próprio computador.
+//!
+//! Nada é apagado de verdade: apagar só anota a data, para dar para desfazer e para a futura
+//! sincronização saber o que saiu. Os textos são pessoais e nunca vão para mensagens de erro.
+
+use std::fmt;
+use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use rusqlite::types::{Value as Valor, ValueRef};
+use rusqlite::{Connection, ErrorCode, OptionalExtension, params_from_iter};
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+/// Uma linha de uma tabela, como o painel a recebe e envia.
+pub type Registro = Map<String, Value>;
+
+/// Cada texto leva o arquivo à versão seguinte. Os que já foram publicados não mudam mais: para
+/// alterar uma tabela, acrescente outro no fim.
+const MIGRACOES: &[&str] = &["
+    CREATE TABLE tarefas (
+        id TEXT PRIMARY KEY NOT NULL CHECK (id <> ''),
+        texto TEXT NOT NULL,
+        prazo TEXT CHECK (prazo GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]'),
+        prioridade INTEGER NOT NULL CHECK (prioridade BETWEEN 0 AND 2),
+        ordem REAL NOT NULL,
+        concluida_em INTEGER,
+        criado_em INTEGER NOT NULL, alterado_em INTEGER NOT NULL, apagado_em INTEGER
+    ) STRICT;
+    CREATE TABLE listas (
+        id TEXT PRIMARY KEY NOT NULL CHECK (id <> ''),
+        nome TEXT NOT NULL,
+        ordem REAL NOT NULL,
+        criado_em INTEGER NOT NULL, alterado_em INTEGER NOT NULL, apagado_em INTEGER
+    ) STRICT;
+    CREATE TABLE compras (
+        id TEXT PRIMARY KEY NOT NULL CHECK (id <> ''),
+        lista TEXT NOT NULL REFERENCES listas (id),
+        texto TEXT NOT NULL,
+        quantidade REAL CHECK (quantidade > 0),
+        unidade TEXT,
+        ordem REAL NOT NULL,
+        comprado_em INTEGER,
+        criado_em INTEGER NOT NULL, alterado_em INTEGER NOT NULL, apagado_em INTEGER
+    ) STRICT;
+    CREATE TABLE desejos (
+        id TEXT PRIMARY KEY NOT NULL CHECK (id <> ''),
+        texto TEXT NOT NULL,
+        centavos INTEGER CHECK (centavos >= 0),
+        link TEXT CHECK (link LIKE 'http://%' OR link LIKE 'https://%'),
+        prioridade INTEGER NOT NULL CHECK (prioridade BETWEEN 0 AND 2),
+        ordem REAL NOT NULL,
+        realizado_em INTEGER,
+        criado_em INTEGER NOT NULL, alterado_em INTEGER NOT NULL, apagado_em INTEGER
+    ) STRICT;
+    CREATE TABLE notas (
+        id TEXT PRIMARY KEY NOT NULL CHECK (id <> ''),
+        texto TEXT NOT NULL,
+        fixada INTEGER NOT NULL CHECK (fixada IN (0, 1)),
+        criado_em INTEGER NOT NULL, alterado_em INTEGER NOT NULL, apagado_em INTEGER
+    ) STRICT;
+    -- Identificadores fixos: em dois computadores são a mesma lista, e não duas repetidas.
+    INSERT INTO listas (id, nome, ordem, criado_em, alterado_em) VALUES
+        ('mercado', 'Mercado', 1, 0, 0),
+        ('farmacia', 'Farmácia', 2, 0, 0);
+"];
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tipo {
+    Tarefas,
+    Listas,
+    Compras,
+    Desejos,
+    Notas,
+}
+
+impl Tipo {
+    const TODOS: [Tipo; 5] = [Tipo::Tarefas, Tipo::Listas, Tipo::Compras, Tipo::Desejos, Tipo::Notas];
+
+    /// A tabela e as colunas que o painel preenche. Só estes nomes entram nos comandos do banco.
+    fn tabela(self) -> (&'static str, &'static [&'static str]) {
+        match self {
+            Tipo::Tarefas => ("tarefas", &["texto", "prazo", "prioridade", "ordem", "concluida_em"]),
+            Tipo::Listas => ("listas", &["nome", "ordem"]),
+            Tipo::Compras => {
+                ("compras", &["lista", "texto", "quantidade", "unidade", "ordem", "comprado_em"])
+            }
+            Tipo::Desejos => {
+                ("desejos", &["texto", "centavos", "link", "prioridade", "ordem", "realizado_em"])
+            }
+            Tipo::Notas => ("notas", &["texto", "fixada"]),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum Erro {
+    /// O arquivo foi criado por um Pingo mais novo que este.
+    VersaoNova,
+    Pasta,
+    Sqlite(rusqlite::Error),
+}
+
+impl From<rusqlite::Error> for Erro {
+    fn from(erro: rusqlite::Error) -> Erro {
+        Erro::Sqlite(erro)
+    }
+}
+
+impl fmt::Display for Erro {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let codigo = match self {
+            Erro::Sqlite(erro) => erro.sqlite_error_code(),
+            _ => None,
+        };
+        f.write_str(match (self, codigo) {
+            (Erro::VersaoNova, _) => "o arquivo é de uma versão mais nova do Pingo; atualize o Pingo",
+            (Erro::Pasta, _) => "não consegui criar a pasta dos dados",
+            (_, Some(ErrorCode::DiskFull)) => "o disco está cheio",
+            (_, Some(ErrorCode::ReadOnly | ErrorCode::PermissionDenied)) => {
+                "o Windows não deixou gravar no arquivo"
+            }
+            (_, Some(ErrorCode::CannotOpen)) => "não consegui abrir o arquivo",
+            (_, Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)) => {
+                "outro programa está usando o arquivo"
+            }
+            (_, Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt)) => "o arquivo está estragado",
+            (_, Some(ErrorCode::ConstraintViolation)) => "um dos valores não é aceito",
+            _ => "erro inesperado no arquivo",
+        })
+    }
+}
+
+pub type Resultado<T> = Result<T, Erro>;
+
+pub struct Banco(Connection);
+
+impl Banco {
+    /// Abre o arquivo, criando ou atualizando as tabelas se for preciso.
+    pub fn abrir(arquivo: &Path) -> Resultado<Banco> {
+        if let Some(pasta) = arquivo.parent() {
+            std::fs::create_dir_all(pasta).map_err(|_| Erro::Pasta)?;
+        }
+        let mut conexao = Connection::open(arquivo)?;
+        // Quem grava não estraga o arquivo se o programa cair no meio, e com FULL nem uma falta
+        // de luz leva o que já foi gravado.
+        conexao.pragma_update(None, "journal_mode", "WAL")?;
+        conexao.pragma_update(None, "synchronous", "FULL")?;
+        conexao.pragma_update(None, "foreign_keys", true)?;
+        migrar(&mut conexao, MIGRACOES)?;
+        Ok(Banco(conexao))
+    }
+
+    /// Tudo o que não foi apagado, por tabela.
+    pub fn ler(&self) -> Resultado<Value> {
+        let mut tudo = Map::new();
+        for tipo in Tipo::TODOS {
+            let (tabela, colunas) = tipo.tabela();
+            let sql = format!(
+                "SELECT id, alterado_em, {} FROM {tabela} WHERE apagado_em IS NULL",
+                colunas.join(", ")
+            );
+            let mut consulta = self.0.prepare(&sql)?;
+            let linhas = consulta.query_map([], |linha| {
+                let nomes = ["id", "alterado_em"].iter().chain(colunas);
+                nomes
+                    .enumerate()
+                    .map(|(i, nome)| Ok((nome.to_string(), para_json(linha.get_ref(i)?))))
+                    .collect::<rusqlite::Result<Registro>>()
+            })?;
+            let linhas = linhas.map(|l| l.map(Value::Object)).collect::<rusqlite::Result<Vec<_>>>()?;
+            tudo.insert(tabela.into(), linhas.into());
+        }
+        Ok(tudo.into())
+    }
+
+    /// Cria os registros novos e atualiza os que já existem: ou todos, ou nenhum.
+    pub fn salvar(&mut self, tipo: Tipo, registros: &[Registro]) -> Resultado<()> {
+        let (tabela, colunas) = tipo.tabela();
+        let trocas: String = colunas.iter().map(|c| format!("{c} = excluded.{c}, ")).collect();
+        let sql = format!(
+            "INSERT INTO {tabela} (id, criado_em, alterado_em, {}) VALUES (?1, ?2, ?2{})
+             ON CONFLICT (id) DO UPDATE SET {trocas} alterado_em = excluded.alterado_em",
+            colunas.join(", "),
+            (3..colunas.len() + 3).map(|n| format!(", ?{n}")).collect::<String>(),
+        );
+        let agora = Valor::Integer(agora());
+        let transacao = self.0.transaction()?;
+        {
+            let mut comando = transacao.prepare(&sql)?;
+            for registro in registros {
+                let valores = colunas.iter().map(|c| para_sql(registro.get(*c)));
+                let id = para_sql(registro.get("id"));
+                comando.execute(params_from_iter([id, agora.clone()].into_iter().chain(valores)))?;
+            }
+        }
+        Ok(transacao.commit()?)
+    }
+
+    /// Marca como apagados, ou desfaz isso.
+    pub fn apagar(&mut self, tipo: Tipo, ids: &[String], apagar: bool) -> Resultado<()> {
+        let tabela = tipo.tabela().0;
+        let agora = agora();
+        let transacao = self.0.transaction()?;
+        for id in ids {
+            transacao.execute(
+                &format!("UPDATE {tabela} SET apagado_em = ?2, alterado_em = ?3 WHERE id = ?1"),
+                (id, apagar.then_some(agora), agora),
+            )?;
+        }
+        Ok(transacao.commit()?)
+    }
+
+    pub fn link_do_desejo(&self, id: &str) -> Resultado<Option<String>> {
+        let link = self.0.query_row("SELECT link FROM desejos WHERE id = ?1", [id], |l| l.get(0));
+        Ok(link.optional()?.flatten())
+    }
+}
+
+/// Aplica as migrações que faltam. Se uma falhar, o arquivo fica como estava antes dela.
+fn migrar(conexao: &mut Connection, migracoes: &[&str]) -> Resultado<()> {
+    let versao: u32 = conexao.pragma_query_value(None, "user_version", |l| l.get(0))?;
+    let versao = versao as usize;
+    if versao > migracoes.len() {
+        return Err(Erro::VersaoNova);
+    }
+    for (i, sql) in migracoes.iter().enumerate().skip(versao) {
+        let transacao = conexao.transaction()?;
+        transacao.execute_batch(sql)?;
+        transacao.pragma_update(None, "user_version", i as u32 + 1)?;
+        transacao.commit()?;
+    }
+    Ok(())
+}
+
+/// Milissegundos desde 1970, como o `Date.now()` do painel.
+fn agora() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}
+
+/// As tabelas são STRICT: um valor do tipo errado vira erro no banco, e não dado estragado.
+fn para_sql(valor: Option<&Value>) -> Valor {
+    match valor {
+        Some(Value::String(texto)) => Valor::Text(texto.clone()),
+        Some(Value::Number(n)) => {
+            n.as_i64().map_or_else(|| Valor::Real(n.as_f64().unwrap_or(f64::NAN)), Valor::Integer)
+        }
+        _ => Valor::Null,
+    }
+}
+
+fn para_json(valor: ValueRef) -> Value {
+    match valor {
+        ValueRef::Integer(n) => n.into(),
+        ValueRef::Real(n) => n.into(),
+        ValueRef::Text(texto) => String::from_utf8_lossy(texto).into(),
+        ValueRef::Null | ValueRef::Blob(_) => Value::Null,
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use std::path::PathBuf;
+
+    use serde_json::json;
+
+    use super::*;
+
+    /// Um arquivo só deste teste, apagado no fim.
+    struct Pasta(PathBuf);
+
+    impl Pasta {
+        fn nova(nome: &str) -> Pasta {
+            let pasta = std::env::temp_dir().join(format!("pingo-banco-{nome}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&pasta);
+            Pasta(pasta)
+        }
+
+        fn arquivo(&self) -> PathBuf {
+            self.0.join("pingo.db")
+        }
+
+        fn abrir(&self) -> Banco {
+            Banco::abrir(&self.arquivo()).unwrap()
+        }
+    }
+
+    impl Drop for Pasta {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn registro(valor: Value) -> Registro {
+        valor.as_object().unwrap().clone()
+    }
+
+    fn tarefa(id: &str, texto: &str, ordem: f64) -> Registro {
+        registro(json!({ "id": id, "texto": texto, "prazo": null, "prioridade": 0, "ordem": ordem,
+                         "concluida_em": null }))
+    }
+
+    /// Os textos das tarefas, na ordem em que o painel mostra.
+    fn textos(banco: &Banco) -> Vec<String> {
+        let tudo = banco.ler().unwrap();
+        let mut tarefas = tudo["tarefas"].as_array().unwrap().clone();
+        tarefas.sort_by(|a, b| a["ordem"].as_f64().unwrap().total_cmp(&b["ordem"].as_f64().unwrap()));
+        tarefas.iter().map(|t| t["texto"].as_str().unwrap().into()).collect()
+    }
+
+    #[test]
+    fn cria_edita_apaga_desfaz_e_continua_la_ao_reabrir() {
+        let pasta = Pasta::nova("ciclo");
+        let mut banco = pasta.abrir();
+        let duas = [tarefa("a", "pagar luz", 1.0), tarefa("b", "comprar pão", 2.0)];
+        banco.salvar(Tipo::Tarefas, &duas).unwrap();
+        banco.salvar(Tipo::Tarefas, &[tarefa("a", "pagar água <img onerror=x>", 1.0)]).unwrap();
+        assert_eq!(textos(&banco), ["pagar água <img onerror=x>", "comprar pão"]);
+
+        banco.apagar(Tipo::Tarefas, &["a".into()], true).unwrap();
+        // Uma gravação atrasada não traz de volta o que foi apagado.
+        banco.salvar(Tipo::Tarefas, &[tarefa("a", "pagar água", 1.0)]).unwrap();
+        assert_eq!(textos(&banco), ["comprar pão"]);
+        drop(banco);
+
+        let mut banco = pasta.abrir();
+        assert_eq!(textos(&banco), ["comprar pão"]);
+        banco.apagar(Tipo::Tarefas, &["a".into()], false).unwrap();
+        assert_eq!(textos(&banco), ["pagar água", "comprar pão"]);
+    }
+
+    #[test]
+    fn reordena_e_guarda_as_datas_de_cada_registro() {
+        let pasta = Pasta::nova("ordem");
+        let mut banco = pasta.abrir();
+        let tres = [tarefa("a", "A", 1.0), tarefa("b", "B", 2.0), tarefa("c", "C", 3.0)];
+        banco.salvar(Tipo::Tarefas, &tres).unwrap();
+        banco.0.execute("UPDATE tarefas SET criado_em = 5, alterado_em = 5", []).unwrap();
+        banco.salvar(Tipo::Tarefas, &[tarefa("c", "C", 1.5)]).unwrap();
+        assert_eq!(textos(&banco), ["A", "C", "B"]);
+        let datas: (i64, i64, Option<i64>) = banco
+            .0
+            .query_row("SELECT criado_em, alterado_em, apagado_em FROM tarefas WHERE id = 'c'", [], |l| {
+                Ok((l.get(0)?, l.get(1)?, l.get(2)?))
+            })
+            .unwrap();
+        assert_eq!((datas.0, datas.2), (5, None));
+        assert!(datas.1 > 5);
+    }
+
+    #[test]
+    fn compras_desejos_e_notas_voltam_iguais() {
+        let pasta = Pasta::nova("tipos");
+        let mut banco = pasta.abrir();
+        let compra = json!({ "id": "c", "lista": "mercado", "texto": "arroz", "quantidade": 1.5,
+                             "unidade": "kg", "ordem": 1.0, "comprado_em": 9 });
+        let desejo = json!({ "id": "d", "texto": "teclado", "centavos": 35000,
+                             "link": "https://exemplo.com/a?b=c", "prioridade": 2, "ordem": 1.0,
+                             "realizado_em": null });
+        let nota = json!({ "id": "n", "texto": "linha 1\nlinha 2", "fixada": 1 });
+        for (tipo, valor) in [(Tipo::Compras, &compra), (Tipo::Desejos, &desejo), (Tipo::Notas, &nota)] {
+            banco.salvar(tipo, &[registro(valor.clone())]).unwrap();
+        }
+        let mut tudo = banco.ler().unwrap();
+        for (tabela, valor) in [("compras", compra), ("desejos", desejo), ("notas", nota)] {
+            let lido = tudo[tabela][0].as_object_mut().unwrap();
+            assert!(lido.remove("alterado_em").is_some());
+            assert_eq!(*lido, registro(valor));
+        }
+        assert_eq!(tudo["listas"].as_array().unwrap().len(), 2);
+        assert_eq!(banco.link_do_desejo("d").unwrap().unwrap(), "https://exemplo.com/a?b=c");
+        assert_eq!(banco.link_do_desejo("outro").unwrap(), None);
+    }
+
+    #[test]
+    fn valor_invalido_nao_grava_nada_do_grupo() {
+        let pasta = Pasta::nova("invalido");
+        let mut banco = pasta.abrir();
+        let mut ruim = tarefa("b", "B", 2.0);
+        ruim.insert("prazo".into(), "amanhã".into());
+        assert!(banco.salvar(Tipo::Tarefas, &[tarefa("a", "A", 1.0), ruim]).is_err());
+        assert!(textos(&banco).is_empty());
+        let desejo = json!({ "id": "d", "texto": "x", "centavos": null, "link": "javascript:alert(1)",
+                             "prioridade": 0, "ordem": 1.0, "realizado_em": null });
+        assert!(banco.salvar(Tipo::Desejos, &[registro(desejo)]).is_err());
+    }
+
+    #[test]
+    fn migracao_nova_conserva_os_dados_e_a_que_falha_nao_muda_nada() {
+        let pasta = Pasta::nova("migracao");
+        let mut banco = pasta.abrir();
+        banco.salvar(Tipo::Tarefas, &[tarefa("a", "A", 1.0)]).unwrap();
+        let quebrada = "ALTER TABLE tarefas ADD COLUMN x TEXT; isto não é SQL";
+        assert!(migrar(&mut banco.0, &[MIGRACOES[0], quebrada]).is_err());
+        let versao = |b: &Banco| b.0.pragma_query_value(None, "user_version", |l| l.get(0));
+        assert_eq!(versao(&banco), Ok(1));
+        assert!(banco.0.prepare("SELECT x FROM tarefas").is_err());
+
+        let boa = "ALTER TABLE tarefas ADD COLUMN x TEXT;";
+        migrar(&mut banco.0, &[MIGRACOES[0], boa]).unwrap();
+        assert_eq!(versao(&banco), Ok(2));
+        assert_eq!(textos(&banco), ["A"]);
+        drop(banco);
+        // Agora o arquivo é de um Pingo mais novo: este não mexe nele.
+        assert!(matches!(Banco::abrir(&pasta.arquivo()), Err(Erro::VersaoNova)));
+    }
+
+    #[test]
+    fn arquivo_estragado_vira_erro_e_nao_e_substituido() {
+        let pasta = Pasta::nova("estragado");
+        std::fs::create_dir_all(&pasta.0).unwrap();
+        let lixo = "isto não é um banco de dados ".repeat(200);
+        std::fs::write(pasta.arquivo(), &lixo).unwrap();
+        let erro = Banco::abrir(&pasta.arquivo()).err().unwrap();
+        assert_eq!(erro.to_string(), "o arquivo está estragado");
+        assert_eq!(std::fs::read_to_string(pasta.arquivo()).unwrap(), lixo);
+    }
+}

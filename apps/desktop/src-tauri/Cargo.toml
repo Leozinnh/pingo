@@ -28,6 +28,8 @@ windows = { version = "0.62", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+# Sem o SQLite embutido, seria preciso instalar um no computador.
+rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 
 # Sem isto, abrir os sprites em modo de desenvolvimento levaria segundos.
 [profile.dev.package.image-webp]

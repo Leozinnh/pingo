@@ -1,0 +1,301 @@
+/* Tarefas, compras, desejos e notas. Tudo dentro de `.listas`, para não mexer nas outras abas. */
+.listas {
+  max-width: 680px;
+  margin: 0 auto;
+
+  /* Título */
+  .topo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+  h1 {
+    font: 900 24px/1.2 "Segoe UI Black", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+  }
+  .placar { margin-left: auto; color: var(--texto-fraco); }
+  .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  /* Botões */
+  .so-icone {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    color: var(--texto-fraco);
+    background: none;
+  }
+  .so-icone:hover { color: var(--texto); background: var(--por-cima); }
+  .topo .so-icone { align-self: center; .icone { font-size: 14px; } }
+  .discreto { padding: 5px 10px; border: 0; border-radius: 8px; color: var(--azul); background: none; }
+  .discreto:hover { background: var(--por-cima); }
+  .quantos { color: var(--texto-fraco); font-variant-numeric: tabular-nums; }
+
+  /* O campo de criar fica parado no alto enquanto a lista rola */
+  .campo {
+    position: sticky;
+    top: -12px;
+    z-index: 2;
+    margin: 0 -16px;
+    padding: 12px 16px 8px;
+    background: var(--fundo-alto);
+  }
+  .entrada {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 5px 5px 5px 14px;
+    border: 1px solid var(--contorno);
+    border-radius: 14px;
+    background: var(--fundo-baixo);
+    > .icone { color: var(--azul); }
+    input { flex: 1; min-width: 0; padding: 7px 0; border: 0; outline: 0; background: none; font-size: 16px; text-overflow: ellipsis; }
+    button { padding: 7px 16px; border: 0; border-radius: 10px; background: var(--roxo); }
+    button:hover { background: #8c50f3; }
+  }
+  .entrada:focus-within { border-color: var(--azul); box-shadow: 0 0 0 1px var(--azul); }
+  .entrada button:focus-visible { outline-offset: -4px; outline-color: #fff; }
+
+  /* Fichas: o que foi entendido, e o que dá para escolher */
+  .fichas { display: flex; flex-wrap: wrap; gap: 6px; }
+  .campo .fichas { min-height: 30px; margin-top: 8px; }
+  .ajuda { align-self: center; color: var(--texto-fraco); font-size: 13px; }
+  .ficha {
+    display: inline-flex;
+    border: 1px solid var(--linha);
+    border-radius: 9px;
+    color: var(--texto-fraco);
+    font-size: 13px;
+    button { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 10px; border: 0; border-radius: 8px; background: none; }
+    button:hover { background: var(--por-cima); }
+    button:focus-visible { outline-offset: 0; }
+    .icone { font-size: 13px; }
+    .so-icone { width: 28px; height: auto; margin-left: -6px; color: inherit; .icone { font-size: 10px; } }
+  }
+  .ficha.ativa { border-color: var(--contorno); color: var(--texto); background: rgb(124 58 237 / 32%); }
+  .ficha.entendida { border-color: var(--azul); background: rgb(96 205 255 / 16%); }
+  .ficha.ativa.importante { border-color: var(--amarelo); background: rgb(255 200 87 / 14%); }
+  .ficha.ativa.urgente { border-color: var(--alerta); background: rgb(225 62 96 / 28%); }
+  /* Invisível, mas no lugar: é dele que o calendário se abre. */
+  .calendario { width: 0; height: 28px; padding: 0; margin: 0 -6px 0 0; border: 0; opacity: 0; pointer-events: none; }
+
+  /* Hoje e Todas; as listas de compras */
+  .visoes { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px -10px; }
+  .visoes button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border: 0;
+    border-radius: 9px;
+    color: var(--texto-fraco);
+    background: none;
+    .icone { font-size: 12px; }
+  }
+  .visoes button:hover { background: var(--por-cima); }
+  .visoes button[aria-pressed="true"] { color: var(--texto); font-weight: 600; background: rgb(183 170 222 / 18%); }
+  .visoes .criar { color: var(--azul); }
+  .nomear {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    input { flex: 1 1 160px; min-width: 0; }
+    button[type="submit"] { padding: 5px 14px; border: 0; border-radius: 9px; background: var(--roxo); }
+  }
+
+  /* Linhas */
+  .linhas { position: relative; margin: 0; padding: 0; list-style: none; }
+  .grupo { padding: 14px 0 4px; }
+  .grupo h2, .divisa h2 { font-size: 14px; font-weight: 600; color: var(--texto-fraco); }
+  .grupo.atrasadas h2 { color: var(--alerta); }
+  .divisa { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
+
+  .linha {
+    --anel: var(--texto-fraco);
+    display: flex;
+    align-items: flex-start;
+    min-height: 42px;
+    margin: 0 -10px;
+    cursor: pointer;
+    /* Com centenas de linhas, as de fora da tela não são desenhadas. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 42px;
+  }
+  /* Nem o campo parado no alto nem a beirada cobrem a linha em uso. */
+  .linha { scroll-margin: 110px 0 12px; }
+  .linha + .linha { box-shadow: 0 -1px var(--linha); }
+  .linha:is(:hover, :focus-visible, .editando, .arrastando, .nova) { border-radius: 10px; }
+  .linha:hover { background: var(--por-cima); }
+  .linha:focus-visible { outline-offset: -2px; background: var(--por-cima); }
+  .linha.importante { --anel: var(--amarelo); }
+  .linha.urgente { --anel: var(--alerta); }
+
+  .marca { flex: none; padding: 10px 12px 10px 10px; border: 0; background: none; }
+  .marca .icone {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border: 2px solid var(--anel);
+    border-radius: 50%;
+    color: transparent;
+    font-size: 12px;
+  }
+  .marca:hover .icone { color: var(--anel); }
+  .feita .marca .icone { border-color: var(--roxo); color: #fff; background: var(--roxo); }
+
+  .corpo { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; min-width: 0; padding: 10px 0; }
+  .texto { flex: 1 1 60%; overflow-wrap: anywhere; }
+  &.desejos .texto { flex-basis: 40%; }
+  .feita .texto { color: var(--texto-fraco); text-decoration: line-through; }
+  .nota { color: var(--texto-fraco); font-size: 13px; }
+  .importante .nota:not(.atraso) { color: var(--amarelo); }
+  .urgente .nota:not(.atraso), .atraso { color: var(--alerta); }
+  .feita .nota { color: var(--texto-fraco) !important; }
+
+  .linha .apagar { margin: 5px 0; opacity: 0; }
+  .linha:is(:hover, :focus) .apagar { opacity: 1; }
+  .linha .apagar:hover { color: var(--alerta); }
+  .pega { flex: none; align-self: stretch; display: grid; align-items: center; width: 26px; color: var(--texto-fraco); opacity: 0.55; cursor: grab; touch-action: none; .icone { font-size: 14px; } }
+  .linha:hover .pega { opacity: 1; }
+
+  .linha.arrastando { z-index: 3; position: relative; background: rgb(74 52 131 / 88%); box-shadow: 0 6px 18px rgb(0 0 0 / 45%); cursor: grabbing; }
+  /* Por cima da linha levada, para se ver onde ela vai cair. */
+  .destino { position: absolute; z-index: 4; left: -10px; right: -10px; height: 3px; margin-top: -2px; border-radius: 2px; background: var(--azul); pointer-events: none; }
+
+  .linha.nova { animation: chegar 0.7s ease-out; }
+  .linha:not(.editando) .marca[aria-checked="true"] .icone { animation: marcar 0.2s ease-out; }
+
+  /* Edição no lugar */
+  .linha.editando { display: block; padding: 10px; cursor: auto; background: var(--fundo-baixo); outline: 1px solid var(--contorno); outline-offset: -1px; box-shadow: none; content-visibility: visible; }
+  .editor input:not(.calendario), .nomear input {
+    width: 100%;
+    padding: 7px 10px;
+    border: 1px solid var(--contorno);
+    border-radius: 9px;
+    background: var(--fundo-alto);
+  }
+  .editor input:focus, .nomear input:focus { outline: 2px solid var(--azul); outline-offset: -1px; }
+  .opcoes { display: grid; gap: 8px; margin-top: 10px; }
+  .editor .passos { display: flex; align-items: center; gap: 4px; }
+  .editor input.quantia { width: 120px; text-align: center; }
+  .editor .dupla { display: grid; grid-template-columns: 130px 1fr; gap: 10px; }
+  .editor label { color: var(--texto-fraco); font-size: 13px; input { margin-top: 3px; color: var(--texto); font-size: 15px; } }
+  .problema { color: var(--alerta); font-size: 13px; }
+  .problema:empty { display: none; }
+
+  /* Compras e desejos */
+  .quantidade { min-width: 34px; padding: 0 7px; border-radius: 7px; background: rgb(124 58 237 / 45%); text-align: center; font-variant-numeric: tabular-nums; }
+  .feita .quantidade { background: var(--linha); color: var(--texto-fraco); }
+  .preco { font-variant-numeric: tabular-nums; }
+  .embaixo { flex-basis: 100%; }
+  .link { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 0; border: 0; color: var(--azul); background: none; font-size: 13px; overflow-wrap: anywhere; .icone { font-size: 11px; } }
+  .link:hover { text-decoration: underline; }
+  .coracoes { position: relative; white-space: nowrap; color: var(--alerta); .icone { font-size: 11px; letter-spacing: 2px; } }
+
+  /* O que já foi feito */
+  .gaveta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 14px 0 2px -10px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 9px;
+    color: var(--texto-fraco);
+    background: none;
+    .icone { font-size: 11px; transition: rotate 0.15s; }
+  }
+  .gaveta:hover { background: var(--por-cima); }
+  .gaveta[aria-expanded="true"] .icone { rotate: 90deg; }
+
+  /* Telas vazias: o Pingo sentado em uma linha */
+  .vazio {
+    display: grid;
+    justify-items: center;
+    padding: 20px 0 12px;
+    text-align: center;
+    img { height: 116px; border-bottom: 2px solid var(--contorno); padding: 0 28px; margin-bottom: 14px; }
+    h2 { font: 700 18px/1.3 "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+    p { max-width: 38ch; margin-top: 4px; color: var(--texto-fraco); }
+  }
+  .exemplo { margin-top: 12px; padding: 7px 16px; border: 1px dashed var(--azul); border-radius: 10px; color: var(--texto); background: none; }
+  .exemplo:hover { background: rgb(96 205 255 / 14%); }
+}
+
+/* Notas: em janela estreita, a lista ou a nota; em janela larga, as duas */
+.listas.notas {
+  max-width: none;
+  height: 100%;
+
+  .indice { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+  .entrada { flex: none; }
+  .cartoes { flex: 1; overflow: auto; margin: 10px -8px 0; padding: 2px; list-style: none; scrollbar-color: var(--contorno) transparent; }
+  .cartao {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: baseline;
+    gap: 1px 8px;
+    width: 100%;
+    padding: 9px 10px;
+    border: 0;
+    border-radius: 10px;
+    text-align: left;
+    background: none;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 60px;
+    strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .icone { font-size: 12px; color: var(--amarelo); }
+    .quando { grid-column: 3; color: var(--texto-fraco); font-size: 13px; }
+    .previa { grid-column: 1 / -1; min-height: 1.4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texto-fraco); }
+  }
+  .cartao:hover { background: var(--por-cima); }
+  .cartao:focus-visible { outline-offset: -2px; }
+  .cartao[aria-current="true"] { background: rgb(124 58 237 / 38%); }
+  mark { border-radius: 3px; color: #1c1235; background: var(--amarelo); }
+
+  .folha { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+  .ferramentas { display: flex; align-items: center; gap: 4px; padding-bottom: 8px; }
+  .situacao { flex: 1; padding: 0 6px; color: var(--texto-fraco); font-size: 13px; }
+  [aria-pressed="true"] { color: var(--amarelo); }
+  textarea {
+    flex: 1;
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--contorno);
+    border-radius: 14px;
+    outline: 0;
+    resize: none;
+    background: var(--fundo-baixo);
+    font-size: 16px;
+    line-height: 1.5;
+    scrollbar-color: var(--contorno) transparent;
+  }
+  textarea:focus { border-color: var(--azul); box-shadow: 0 0 0 1px var(--azul); }
+  .sem-folha { display: none; }
+}
+.listas.notas.com-nota .indice { display: none; }
+
+@media (max-width: 440px) {
+  .listas {
+    h1 { font-size: 22px; }
+    .entrada { gap: 7px; padding-left: 11px; input { font-size: 15px; } button { padding: 7px 12px; } }
+  }
+}
+
+@media (min-width: 680px) {
+  .listas.notas {
+    display: grid;
+    grid-template-columns: minmax(250px, 34%) 1fr;
+    grid-template-rows: 100%;
+    gap: 18px;
+    .voltar { display: none; }
+    .sem-folha { display: block; place-self: center; color: var(--texto-fraco); }
+  }
+  .listas.notas.com-nota .indice { display: flex; }
+}
+
+@keyframes chegar { from { background: rgb(96 205 255 / 35%); } }
+@keyframes marcar { from { scale: 0.6; } }

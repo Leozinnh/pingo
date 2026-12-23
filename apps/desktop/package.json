@@ -7,7 +7,7 @@
     "dev": "tauri dev",
     "build": "tauri build --no-bundle",
     "painel": "tsc -p painel && vite build painel --outDir ../dist --emptyOutDir",
-    "test": "npm run painel && cargo test --manifest-path src-tauri/Cargo.toml"
+    "test": "npm run painel && node --test \"painel/testes/*.test.ts\" && cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1",

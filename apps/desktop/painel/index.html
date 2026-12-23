@@ -5,10 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Pingo</title>
     <link rel="stylesheet" href="/src/tema.css">
+    <link rel="stylesheet" href="/src/listas.css">
   </head>
   <body>
-    <nav id="abas" role="tablist"></nav>
+    <nav id="abas" role="tablist" aria-label="Partes do painel"></nav>
+    <div id="luz" aria-hidden="true"></div>
+    <div id="falha" role="alert" hidden></div>
     <main id="conteudo" role="tabpanel"></main>
+    <div id="avisos" aria-live="polite"></div>
+    <footer>
+      <p id="dica"></p>
+      <button id="abrir-ajuda" type="button" title="F1">Atalhos</button>
+    </footer>
+    <dialog id="ajuda" aria-labelledby="titulo-da-ajuda"></dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
