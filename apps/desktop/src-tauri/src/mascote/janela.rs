@@ -53,8 +53,9 @@ const LIMIAR_ARRASTE: f64 = 5.0;
 const CONFERENCIA: f64 = 1.0;
 /// Segundos em que a imagem de uma ação se dissolve na da seguinte.
 const DISSOLVER: f64 = 0.12;
-/// O mesmo ao começar e terminar um giro. Mais que isto encobriria a virada.
-const DISSOLVER_GIRO: f64 = 0.05;
+/// O mesmo ao começar e terminar um giro, e na batida da queda. Mais que isto encobriria
+/// o movimento.
+const DISSOLVER_RAPIDO: f64 = 0.05;
 /// A partir destes quadros por segundo, vale esperar o monitor em vez do relógio comum.
 const FPS_LISO: f64 = 30.0;
 
@@ -382,11 +383,11 @@ impl Janela {
         let Some(folha) = self.acervo.folha(cena.anim) else { return };
         if self.anim != Some(cena.anim) {
             if let Some(antes) = self.anim {
-                let giro = antes == Anim::Girar || cena.anim == Anim::Girar;
+                let rapido = [antes, cena.anim].iter().any(|a| matches!(a, Anim::Girar | Anim::Tombo));
                 self.anterior = Some(Anterior {
                     imagem: std::mem::take(&mut self.atual),
                     desde: Instant::now(),
-                    duracao: if giro { DISSOLVER_GIRO } else { DISSOLVER },
+                    duracao: if rapido { DISSOLVER_RAPIDO } else { DISSOLVER },
                 });
             }
             self.anim = Some(cena.anim);
@@ -474,7 +475,9 @@ impl Janela {
     }
 
     fn apertou(&mut self) {
-        self.aperto = Some(mouse());
+        let onde = mouse();
+        self.aperto = Some(onde);
+        self.pingo.apertou(onde.x as f64, onde.y as f64);
         // Continua recebendo o mouse mesmo que ele saia de cima do Pingo.
         unsafe { SetCapture(self.hwnd) };
     }

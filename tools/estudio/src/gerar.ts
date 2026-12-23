@@ -112,9 +112,8 @@ function gerar(nome: string, a: Animacao, giro: number) {
     arquivos[`${nome}${camada === 'led' ? '.led' : ''}.webp`] = folha.c.toDataURL('image/webp', QUALIDADE).split(',')[1];
   }
 
-  // a âncora gira junto com o modelo
-  const ponto = new THREE.Vector3(...(a.ancora ?? [0, 0, 0])).applyAxisAngle(new THREE.Vector3(0, 1, 0), giro);
-  const anc = projetar(camera, ponto.x, ponto.y, ponto.z);
+  // ponto do chão entre os pés: é por ele que o app posiciona todas as animações
+  const anc = projetar(camera, 0, 0, 0);
   const arred = (n: number) => Math.round(n * 100) / 100;
   const info = {
     largura: l / MAIOR, altura: h / MAIOR, colunas, quadros: a.quadros, fps: a.fps, repete: a.repete,

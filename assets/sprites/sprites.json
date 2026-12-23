@@ -171,7 +171,7 @@
     }
   },
   "arrastado": {
-    "largura": 156,
+    "largura": 140,
     "altura": 184,
     "colunas": 7,
     "quadros": 36,
@@ -179,8 +179,60 @@
     "repete": true,
     "giro": 0.2,
     "ancora": {
-      "x": 75.17,
-      "y": 9.86
+      "x": 68,
+      "y": 164.31
+    }
+  },
+  "cair": {
+    "largura": 148,
+    "altura": 193,
+    "colunas": 6,
+    "quadros": 20,
+    "fps": 30,
+    "repete": true,
+    "giro": 0.2,
+    "ancora": {
+      "x": 70,
+      "y": 178.31
+    }
+  },
+  "tombo": {
+    "largura": 160,
+    "altura": 186,
+    "colunas": 6,
+    "quadros": 30,
+    "fps": 30,
+    "repete": false,
+    "giro": 0.2,
+    "ancora": {
+      "x": 77,
+      "y": 177.31
+    }
+  },
+  "tonto": {
+    "largura": 146,
+    "altura": 188,
+    "colunas": 8,
+    "quadros": 48,
+    "fps": 30,
+    "repete": true,
+    "giro": 0.2,
+    "ancora": {
+      "x": 73,
+      "y": 179.31
+    }
+  },
+  "recuperar": {
+    "largura": 150,
+    "altura": 208,
+    "colunas": 8,
+    "quadros": 45,
+    "fps": 30,
+    "repete": false,
+    "giro": 0.2,
+    "ancora": {
+      "x": 76,
+      "y": 199.31
     }
   }
 }

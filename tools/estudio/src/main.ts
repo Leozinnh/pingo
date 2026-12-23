@@ -8,8 +8,10 @@ import { carregar, carregarMapa, desenhar } from './sprites';
 const NOMES: Record<string, string> = {
   andar: 'Andar', parado: 'Parado', sentar: 'Sentar', sentado: 'Sentado',
   girar: 'Girar', digitar: 'Programar', susto: 'Assustar', festa: 'Comemorar', arrastado: 'Arrastado',
+  cair: 'Cair', tombo: 'Tombo', tonto: 'Tonto', recuperar: 'Recuperar',
 };
 const PAUSA = 0.8; // segundos entre repetições das animações que tocam uma vez
+const PENDURADO = new Set(['arrastado', 'cair']);
 const NA_JANELA = new Set(['sentar', 'sentado', 'digitar']);
 
 let atual = location.hash.slice(1) in ANIMACOES ? location.hash.slice(1) : 'andar';
@@ -60,7 +62,7 @@ async function quadro(agora: number) {
   cenas.forEach(({ e, c }) => {
     desenhar(c, f, imgs, quadroEm(f, s), agora / 1000);
     c.style.left = `${Math.round(e.clientWidth / 2 - f.ancora.x)}px`;
-    c.style.top = `${Math.round((atual === 'arrastado' ? 60 : 225) - f.ancora.y)}px`;
+    c.style.top = `${Math.round(225 - f.ancora.y)}px`;
   });
 
   // área de trabalho simulada
@@ -75,7 +77,7 @@ async function quadro(agora: number) {
   const fm = mapa[nomeMesa], naJanela = NA_JANELA.has(atual);
   desenhar(naMesa, fm, await carregar(nomeMesa), quadroEm(fm, s), agora / 1000);
   const px = naJanela ? janela.offsetLeft + 90 : x;
-  const py = atual === 'arrastado' ? 40 : naJanela ? janela.offsetTop : barra.offsetTop;
+  const py = PENDURADO.has(atual) ? 200 : naJanela ? janela.offsetTop : barra.offsetTop;
   naMesa.style.left = `${Math.round(px - fm.ancora.x)}px`;
   naMesa.style.top = `${Math.round(py - fm.ancora.y)}px`;
 

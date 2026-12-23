@@ -21,8 +21,7 @@ export function torno(perfil: [number, number][]) {
 }
 
 /** Tubo ao longo de uma curva; `raio` pode variar de 0 (início) a 1 (fim). */
-export function tubo(pontos: V3[], raio: number | ((t: number) => number), lados = 14) {
-  const passos = 48;
+export function tubo(pontos: V3[], raio: number | ((t: number) => number), lados = 14, passos = 48) {
   const curva = new THREE.CatmullRomCurve3(pontos.map(vec));
   const geo = new THREE.TubeGeometry(curva, passos, 1, lados);
   const pos = geo.attributes.position;
@@ -43,6 +42,24 @@ export function tubo(pontos: V3[], raio: number | ((t: number) => number), lados
 /** Mecha de cabelo: base arredondada que afina até a ponta. */
 export const mecha = (pontos: V3[], raio: number) =>
   tubo(pontos, t => raio * Math.max(0, 1 - t ** 2.2) ** 0.75 * Math.min(1, 0.3 + t * 2.6) + 0.05);
+
+/** Espiral no plano XY, do centro para fora. */
+export const espiral = (raio: number, voltas: number, grossura: number) =>
+  tubo(Array.from({ length: 40 }, (_, i): V3 => {
+    const t = i / 39, a = t * voltas * Math.PI * 2;
+    return [Math.cos(a) * raio * t, Math.sin(a) * raio * t, 0];
+  }), grossura, 10, 160);
+
+/** Estrela de cinco pontas com volume, no plano XY. */
+export function estrela(fora: number, dentro: number, espessura: number) {
+  const forma = new THREE.Shape(Array.from({ length: 10 }, (_, i) => {
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2, r = i % 2 ? dentro : fora;
+    return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r);
+  }));
+  return new THREE.ExtrudeGeometry(forma, {
+    depth: espessura, bevelEnabled: true, bevelSize: 0.9, bevelThickness: 0.9, bevelSegments: 4,
+  }).center();
+}
 
 /** Fita achatada (hastes dos óculos): altura no eixo Y, espessura na lateral. */
 export function fita(pontos: V3[], altura: (t: number) => number, espessura: number) {

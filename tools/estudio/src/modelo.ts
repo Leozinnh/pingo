@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
-  type V3, bico, capsula, contornoLente, cupula, esfera, fita, mecha, retalho, texturaTexto, torno, toro, tubo, vec,
+  type V3, bico, capsula, contornoLente, cupula, esfera, espiral, estrela, fita, mecha, retalho, texturaTexto, torno, toro, tubo, vec,
 } from './formas';
 
 const PI = Math.PI;
@@ -160,7 +160,12 @@ export function criarPingo() {
     const luz2 = por(aberto, esfera, brilho, [-1.8, -2.8, 2.6], [1, 1.1, 0.6]);
     luz1.castShadow = luz2.castShadow = false;
     const feliz = por(olho, toro(5, 1.35, PI), pupila, [0, -2, 1.6]);
-    return { olho, aberto, feliz };
+    const tonto = por(olho, espiral(7, 2.1, 1.15), pupila, [0, 0, 2]);
+    tonto.castShadow = false;
+    // olho espremido de dor: "> <"
+    const dor = por(olho, tubo([[k * 4.6, 4.4, 1.4], [k * -3.6, 0, 2.6], [k * 4.6, -4.4, 1.4]], 1.4), pupila);
+    dor.castShadow = false;
+    return { olho, aberto, feliz, tonto, dor };
   });
   const sobrancelhas = [-1, 1].map(k => {
     const s = grupo(cabeca, k * 13.5, 16.5, 27);
@@ -296,9 +301,41 @@ export function criarPingo() {
   const confete = Array.from({ length: 26 }, (_, i) =>
     por(giro, new THREE.BoxGeometry(4.6, 6.6, 0.8), coresConfete[i % 5]));
 
+  // passarinhos e estrelas que giram em volta da cabeça depois de um tombo; olham para +z
+  const amarelo = material(0xffcf33, 0.55, { clearcoat: 0.2 });
+  const amareloEscuro = material(0xf2a413, 0.6);
+  const passaros = [0, 1, 2].map(() => {
+    const g = grupo(giro, 0, 0, 0);
+    por(g, esfera, amarelo, [0, 0, 0], [6.2, 5.8, 7.6]);
+    por(g, esfera, amarelo, [0, 5.4, 5], [4.9, 4.7, 4.9]);
+    por(g, bico(2.2, 1.5, 4.6, -0.4), laranja, [0, 4.8, 9]);
+    por(g, esfera, amareloEscuro, [0, 1.4, -8.4], [2.6, 1.1, 4.4], [0.5, 0, 0]);
+    for (const k of [-1, 1]) {
+      por(g, esfera, pupila, [k * 3.1, 6.6, 8.3], [1.15, 1.4, 0.9]);
+      por(g, mecha([[0, 9, 4], [k * 0.6, 12, 3.4], [k * 1.8, 13.4, 1.6]], 1.1), amareloEscuro);
+    }
+    const asas = [-1, 1].map(k => {
+      const asa = grupo(g, k * 4.6, 2, 0);
+      por(asa, esfera, amareloEscuro, [k * 4.6, 0, -1], [5.4, 1.2, 3.8]);
+      return asa;
+    });
+    return { g, asas };
+  });
+  const estrelas = [0, 1, 2].map(() => por(giro, estrela(6, 2.8, 1.8), material(0xffd84a, 0.35, { emissive: 0xff9d00, emissiveIntensity: 0.35 })));
+  const po = material(0xe9e6f7, 0.95);
+  // cada nuvenzinha são três bolas coladas
+  const poeira = Array.from({ length: 8 }, () => {
+    const g = grupo(giro, 0, 0, 0);
+    por(g, esfera, po, [0, 0.15, 0]);
+    por(g, esfera, po, [0.95, -0.2, 0.2], [0.7, 0.65, 0.7]);
+    por(g, esfera, po, [-0.9, -0.25, 0.1], [0.62, 0.58, 0.62]);
+    g.children.forEach(o => { o.castShadow = o.receiveShadow = false; });
+    return g;
+  });
+
   return {
     giro, raiz, corpo, cabeca, topete, olhos, sobrancelhas, mandibula, bracos, pernas,
-    notebook, teclas, luzTela, alerta, confete, leds, lente,
+    notebook, teclas, luzTela, alerta, confete, passaros, estrelas, poeira, leds, lente,
   };
 }
 

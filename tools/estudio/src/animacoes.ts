@@ -14,7 +14,7 @@ const TORNOZELO = 10;   // altura do tornozelo com o tênis no chão
 const PASSO = 15;       // meio passo, em unidades do modelo
 const GIRO_MAXIMO = 0.95; // andando, de perfil
 const GIRO_PARADO = 0.42; // parado, de três quartos
-const PEGADA: V3 = [0, 150, -4]; // ponto por onde o mouse o segura
+const PEITO: V3 = [0, 85, 0];   // centro do balanço quando está pendurado
 
 interface Pose { maos: [V3, V3]; pes: [V3, V3]; giroPes: [V3, V3]; quadris: [V3, V3]; dobraJoelho: V3 }
 
@@ -24,12 +24,12 @@ function neutra(p: Pingo): Pose {
   p.corpo.position.set(0, 0, 0); p.corpo.rotation.set(0, 0, 0); p.corpo.scale.set(1, 1, 1);
   p.cabeca.rotation.set(0, 0, 0); p.topete.scale.set(1, 1, 1); p.topete.rotation.set(0, 0, 0);
   p.mandibula.rotation.x = 0;
-  p.olhos.forEach(o => { o.aberto.visible = true; o.aberto.scale.set(1, 1, 1); o.aberto.position.set(0, 0, 0); o.feliz.visible = false; });
+  p.olhos.forEach(o => { o.aberto.visible = true; o.aberto.scale.set(1, 1, 1); o.aberto.position.set(0, 0, 0); o.feliz.visible = o.tonto.visible = o.dor.visible = false; });
   p.sobrancelhas.forEach((s, i) => { s.position.y = 16.5; s.rotation.z = LADOS[i] * -0.1; });
   p.notebook.visible = p.alerta.visible = false;
   p.luzTela.intensity = 0;
   p.teclas.forEach(t => { t.position.y = 2.2; });
-  p.confete.forEach(c => { c.visible = false; });
+  [...p.confete, ...p.estrelas, ...p.poeira, ...p.passaros.map(b => b.g)].forEach(o => { o.visible = false; });
   return {
     maos: [[-46, 42, 7], [46, 42, 7]],
     pes: [[-14, TORNOZELO, 0], [14, TORNOZELO, 0]],
@@ -55,6 +55,10 @@ function piscar(p: Pingo, u: number, centro: number, largura: number) {
 
 function felizes(p: Pingo) {
   p.olhos.forEach(o => { o.aberto.visible = false; o.feliz.visible = true; });
+}
+
+function espremidos(p: Pingo) {
+  p.olhos.forEach(o => { o.aberto.visible = false; o.dor.visible = true; });
 }
 
 function andar(p: Pingo, u: number) {
@@ -227,11 +231,10 @@ function festa(p: Pingo, u: number) {
 
 function arrastado(p: Pingo, u: number) {
   const pose = neutra(p);
-  const g = onda(u) * 0.13;
-  // gira em torno do ponto em que o mouse segura
+  const g = onda(u) * 0.09;
   p.raiz.rotation.z = g;
-  const pega = new THREE.Vector3(...PEGADA);
-  p.raiz.position.copy(pega).sub(pega.clone().applyEuler(p.raiz.rotation));
+  const centro = new THREE.Vector3(...PEITO);
+  p.raiz.position.copy(centro).sub(centro.clone().applyEuler(p.raiz.rotation));
   p.cabeca.rotation.set(-0.05, 0, g * -0.5);
   p.olhos.forEach(o => o.aberto.scale.setScalar(1.1));
   p.sobrancelhas.forEach((s, i) => { s.position.y = 17.8; s.rotation.z = LADOS[i] * -0.3; });
@@ -246,6 +249,134 @@ function arrastado(p: Pingo, u: number) {
   aplicar(p, pose);
 }
 
+/** Caindo de um lugar alto: braços e pernas se debatendo. */
+function cair(p: Pingo, u: number) {
+  const pose = neutra(p);
+  p.raiz.rotation.z = onda(u) * 0.05;
+  p.corpo.scale.set(0.98, 1.03, 0.98);
+  p.corpo.rotation.x = -0.06;
+  p.cabeca.rotation.set(0.1, 0, onda(u) * -0.06);
+  p.topete.scale.y = 1.4;
+  p.olhos.forEach(o => o.aberto.scale.setScalar(1.2));
+  p.sobrancelhas.forEach((s, i) => { s.position.y = 18.4; s.rotation.z = LADOS[i] * -0.35; });
+  p.mandibula.rotation.x = 0.75;
+  LADOS.forEach((k, i) => {
+    const a = (u * 2 + i * 0.5) * DUAS;
+    pose.maos[i] = [k * (57 + Math.cos(a) * 5), 100 + Math.sin(a) * 9, 10 + Math.cos(a) * 9];
+    pose.pes[i] = [k * (19 + Math.sin(a) * 4), 10 + Math.max(0, Math.sin(a)) * 9, Math.cos(a) * 14];
+    pose.giroPes[i] = [0.3 + Math.cos(a) * 0.4, k * 0.25, k * 0.15];
+  });
+  aplicar(p, pose);
+}
+
+/**
+ * Passarinhos e estrelas em volta da cabeça. `volta` = 1 é uma volta inteira; `tamanho` 0 some.
+ * Em 1/3 de volta cada passarinho precisa chegar igual ao seguinte: por isso a frequência das
+ * asas (19) e do sobe e desce (4) deixa resto 1 na divisão por 3.
+ */
+function rodear(p: Pingo, volta: number, tamanho: number, sobe = 0) {
+  const lugar = (o: THREE.Object3D, fracao: number, altura: number) => {
+    const a = fracao * DUAS;
+    o.visible = tamanho > 0.02;
+    o.scale.setScalar(Math.max(0.02, tamanho));
+    // roda inclinada: quem passa atrás fica mais alto e não some atrás de quem passa na frente
+    o.position.set(Math.cos(a) * (52 + sobe * 0.25), altura - Math.sin(a) * 10 + sobe, Math.sin(a) * 44);
+    return a;
+  };
+  p.passaros.forEach((b, i) => {
+    const a = lugar(b.g, volta + i / 3, 144 + onda(volta * 4, 1, i / 3) * 2);
+    b.g.scale.multiplyScalar(1.25);
+    b.g.rotation.y = -a; // olha para onde está voando
+    b.asas.forEach((asa, k) => { asa.rotation.z = LADOS[k] * (0.25 + onda(volta * 19, 1, i / 3) * 0.75); });
+  });
+  p.estrelas.forEach((e, i) => {
+    lugar(e, volta + i / 3 + 1 / 6, 139);
+    e.rotation.set(0, 0, volta * 3 * DUAS / 5 * 2);
+  });
+}
+
+function olhosTontos(p: Pingo, voltas: number) {
+  p.olhos.forEach((o, i) => { o.aberto.visible = false; o.tonto.visible = true; o.tonto.rotation.z = LADOS[i] * voltas * DUAS; });
+}
+
+/** Sentado no chão depois do tombo. `tontura` balança o corpo em círculo. */
+function sentadoNoChao(p: Pingo, k: number, u: number, tontura: number) {
+  const pose = sentar(p, k, true);
+  // os pés vão para a frente antes de o corpo descer (e voltam depois), senão atravessam a barriga
+  const desce = suave(clamp(k / 0.7, 0, 1)), senta = suave(clamp((k - 0.3) / 0.7, 0, 1));
+  p.corpo.position.y = -18 * senta; // o corpo encosta no chão, sem afundar
+  p.corpo.rotation.x += onda(u, 1, 0.25) * 0.05 * tontura;
+  p.corpo.rotation.z = onda(u) * 0.09 * tontura;
+  p.cabeca.rotation.set(0.05 * tontura + onda(u, 1, 0.25) * 0.09 * tontura, 0, onda(u, 1, -0.12) * 0.17 * tontura);
+  p.mandibula.rotation.x = 0.28 * tontura;
+  LADOS.forEach((s, i) => {
+    // pernas abertas em V, com o calcanhar no chão
+    pose.quadris[i] = [s * 13.5, lerp(30, 9, senta), lerp(0, 22, desce)];
+    pose.pes[i] = [s * lerp(14, 27, desce), lerp(TORNOZELO, 12.5, desce) + Math.sin(k * PI) * 3, lerp(0, 40, desce)];
+    pose.giroPes[i] = [-0.8 * desce, s * lerp(0.14, 0.75, desce), 0];
+    // as mãos escorregam para o chão, ao lado do corpo
+    const m = pose.maos[i];
+    pose.maos[i] = [lerp(m[0], s * 47, tontura), lerp(m[1], 37, tontura), lerp(m[2], 10, tontura)];
+    p.sobrancelhas[i].position.y = lerp(16.5, 18, tontura);
+    p.sobrancelhas[i].rotation.z = s * lerp(-0.1, -0.32, tontura);
+  });
+  return pose;
+}
+
+/** Bate no chão, achata, quica duas vezes e fica tonto. */
+function tombo(p: Pingo, u: number) {
+  const tontura = smoothstep(u, 0.45, 1);
+  const pose = sentadoNoChao(p, smoothstep(u, 0, 0.1), 0, tontura);
+  const quica = (de: number, ate: number, altura: number) => Math.sin(clamp((u - de) / (ate - de), 0, 1) * PI) * altura;
+  const salto = quica(0.2, 0.52, 24) + quica(0.56, 0.74, 7);
+  const amassa = quica(0, 0.22, 0.3) + quica(0.5, 0.6, 0.12) + quica(0.73, 0.84, 0.05);
+  p.raiz.position.y = salto;
+  p.raiz.rotation.z = quica(0.2, 0.56, 0.07) - quica(0.56, 0.76, 0.03);
+  p.corpo.scale.set(1 + amassa * 0.45, 1 - amassa, 1 + amassa * 0.45);
+  p.corpo.position.y += amassa * 18; // achata contra o chão, e não para dentro dele
+  p.topete.scale.y = 1 - amassa * 0.5 + salto * 0.012;
+  p.mandibula.rotation.x = lerp(0.6, 0.28, tontura);
+  // os braços sobem com o impacto e depois caem
+  const bracos = 1 - smoothstep(u, 0.3, 0.62);
+  LADOS.forEach((k, i) => {
+    const m = pose.maos[i];
+    pose.maos[i] = [lerp(m[0], k * 60, bracos), lerp(m[1], 92, bracos), lerp(m[2], 12, bracos)];
+    pose.pes[i][1] += salto * 0.25;
+  });
+  if (u > 0.42) olhosTontos(p, 0); else espremidos(p);
+  rodear(p, 0, smoothstep(u, 0.55, 1));
+  p.poeira.forEach((o, i) => {
+    const a = ((i + 0.5) / p.poeira.length) * DUAS, q = clamp((u - 0.03) / 0.5, 0, 1), longe = 1 - (1 - q) ** 3;
+    const r = Math.sin(Math.sqrt(q) * PI) * (8 + (i % 3) * 1.8);
+    o.visible = q > 0 && q < 1;
+    o.position.set(Math.cos(a) * (38 + longe * 30), r * 0.8 + longe * (3 + (i % 3) * 4), Math.sin(a) * (30 + longe * 18));
+    o.scale.setScalar(Math.max(0.01, r));
+  });
+  aplicar(p, pose);
+}
+
+/** Um terço de volta: como os passarinhos são iguais, o ciclo emenda. */
+function tonto(p: Pingo, u: number) {
+  const pose = sentadoNoChao(p, 1, u, 1);
+  olhosTontos(p, u);
+  rodear(p, u / 3, 1);
+  aplicar(p, pose);
+}
+
+/** Sacode a cabeça, espanta os passarinhos e se levanta. */
+function recuperar(p: Pingo, u: number) {
+  const passa = 1 - smoothstep(u, 0, 0.35);
+  const pose = sentadoNoChao(p, 1 - smoothstep(u, 0.55, 0.95), 0, passa);
+  const sacode = smoothstep(u, 0.06, 0.16) * (1 - smoothstep(u, 0.38, 0.5));
+  p.cabeca.rotation.y = Math.sin(u * DUAS * 9) * 0.42 * sacode;
+  p.topete.rotation.z = Math.sin(u * DUAS * 9 - 0.8) * 0.16 * sacode;
+  if (u < 0.1) olhosTontos(p, 0); else if (u < 0.42) espremidos(p);
+  piscar(p, u, 0.5, 0.05);
+  const voo = smoothstep(u, 0.08, 0.5);
+  rodear(p, voo * 0.5, 1 - smoothstep(voo, 0.45, 1), voo * 38);
+  aplicar(p, pose);
+}
+
 export interface Animacao {
   pose: (p: Pingo, u: number) => void;
   quadros: number; fps: number; repete: boolean;
@@ -255,8 +386,6 @@ export interface Animacao {
   doisLados: boolean;
   /** Unidades percorridas por ciclo, para a janela andar no ritmo dos pés. */
   avanco?: number;
-  /** Ponto do modelo que fica preso ao chão, à borda da janela ou ao mouse. */
-  ancora?: V3;
 }
 
 export const ANIMACOES: Record<string, Animacao> = {
@@ -268,7 +397,11 @@ export const ANIMACOES: Record<string, Animacao> = {
   digitar: { pose: digitar, quadros: 60, fps: 30, repete: true, giro: 0.85, doisLados: true },
   susto: { pose: susto, quadros: 40, fps: 30, repete: false, giro: 0.3, doisLados: false },
   festa: { pose: festa, quadros: 60, fps: 30, repete: true, giro: 0.3, doisLados: false },
-  arrastado: { pose: arrastado, quadros: 36, fps: 30, repete: true, giro: 0.2, doisLados: false, ancora: PEGADA },
+  arrastado: { pose: arrastado, quadros: 36, fps: 30, repete: true, giro: 0.2, doisLados: false },
+  cair: { pose: cair, quadros: 20, fps: 30, repete: true, giro: 0.2, doisLados: false },
+  tombo: { pose: tombo, quadros: 30, fps: 30, repete: false, giro: 0.2, doisLados: false },
+  tonto: { pose: tonto, quadros: 48, fps: 30, repete: true, giro: 0.2, doisLados: false },
+  recuperar: { pose: recuperar, quadros: 45, fps: 30, repete: false, giro: 0.2, doisLados: false },
 };
 
 /** u de cada quadro: no ciclo, o último não repete o primeiro. */

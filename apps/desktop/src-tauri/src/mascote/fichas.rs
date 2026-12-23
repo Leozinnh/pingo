@@ -21,6 +21,12 @@ pub enum Anim {
     Susto,
     Festa,
     Arrastado,
+    Cair,
+    /// A batida no chão.
+    Tombo,
+    /// Sentado, com passarinhos em volta da cabeça.
+    Tonto,
+    Recuperar,
 }
 
 #[derive(Deserialize, Debug)]
@@ -38,7 +44,7 @@ pub struct Ficha {
     pub colunas: usize,
     pub quadros: usize,
     pub fps: f64,
-    /// Ponto do quadro que fica preso ao chão ou ao mouse.
+    /// Ponto do quadro que fica no chão, entre os pés.
     pub ancora: Ponto,
     /// Para onde o corpo aponta, em radianos: positivo é a direita da tela.
     /// Em `Girar`, é o maior ângulo; a animação vai dele negativo ao positivo.
@@ -50,12 +56,16 @@ pub struct Ficha {
 
 impl Anim {
     /// Na ordem em que são abertas: primeiro o que aparece ao iniciar.
-    pub const TODAS: [Anim; 12] = [
-        Anim::Arrastado,
+    pub const TODAS: [Anim; 16] = [
+        Anim::Cair,
+        Anim::Tombo,
+        Anim::Tonto,
+        Anim::Recuperar,
         Anim::Parado(Lado::Dir),
         Anim::Girar,
         Anim::Andar(Lado::Dir),
         Anim::Andar(Lado::Esq),
+        Anim::Arrastado,
         Anim::Susto,
         Anim::Festa,
         Anim::Parado(Lado::Esq),
@@ -79,6 +89,10 @@ impl Anim {
             Anim::Susto => "susto",
             Anim::Festa => "festa",
             Anim::Arrastado => "arrastado",
+            Anim::Cair => "cair",
+            Anim::Tombo => "tombo",
+            Anim::Tonto => "tonto",
+            Anim::Recuperar => "recuperar",
         }
     }
 

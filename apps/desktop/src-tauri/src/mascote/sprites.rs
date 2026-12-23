@@ -12,7 +12,7 @@ const ORIGEM: f64 = 2.0;
 /// LED mais fraco que isto é sobra da compressão, não luz.
 const LED_MINIMO: u8 = 6;
 /// Memória para as animações abertas. A 100% cabem todas.
-const LIMITE: usize = 32 * 1024 * 1024;
+const LIMITE: usize = 48 * 1024 * 1024;
 
 macro_rules! par {
     ($nome:literal) => {
@@ -37,6 +37,10 @@ fn arquivos(anim: Anim) -> (&'static [u8], &'static [u8]) {
         Anim::Susto => par!("susto"),
         Anim::Festa => par!("festa"),
         Anim::Arrastado => par!("arrastado"),
+        Anim::Cair => par!("cair"),
+        Anim::Tombo => par!("tombo"),
+        Anim::Tonto => par!("tonto"),
+        Anim::Recuperar => par!("recuperar"),
     }
 }
 
