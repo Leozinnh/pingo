@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     CLEARTYPE_NATURAL_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, DEFAULT_CHARSET, DRAW_TEXT_FORMAT,
-    DT_CENTER, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, FONT_QUALITY,
-    GdiFlush, GetMonitorInfoW, HFONT, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+    DT_CENTER, DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW,
+    FONT_QUALITY, GdiFlush, GetMonitorInfoW, HFONT, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
     OUT_DEFAULT_PRECIS, SelectObject, SetBkMode, SetTextCharacterExtra, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -27,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WA_INACTIVE, WM_ACTIVATE, WM_APP, WM_KEYDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_TIMER, WNDCLASSW,
     WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
-use windows::core::{Result, w};
+use windows::core::{PCWSTR, Result, w};
 
 use super::ajustes::{Ajustes, Tamanho};
 use super::estado::Modo;
@@ -41,9 +41,13 @@ pub const MSG_ESCOLHA: u32 = WM_APP + 2;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Escolha {
     Abrir(Aba),
+    /// Liga ou desliga o Pomodoro.
+    Pomodoro(bool),
     Modo(Modo),
     Tamanho(Tamanho),
     Brincar(bool),
+    /// Abrir junto com o Windows.
+    Inicio(bool),
     Esconder(bool),
     Fechar,
 }
@@ -51,7 +55,14 @@ pub enum Escolha {
 impl Escolha {
     /// Ajustes deixam o menu aberto, para ver o resultado e trocar de novo.
     fn mantem_aberto(self) -> bool {
-        matches!(self, Escolha::Modo(_) | Escolha::Tamanho(_) | Escolha::Brincar(_))
+        matches!(
+            self,
+            Escolha::Modo(_)
+                | Escolha::Tamanho(_)
+                | Escolha::Brincar(_)
+                | Escolha::Inicio(_)
+                | Escolha::Pomodoro(_)
+        )
     }
 }
 
@@ -60,6 +71,10 @@ impl Escolha {
 pub struct Vista {
     pub ajustes: Ajustes,
     pub escondido: bool,
+    /// Abre junto com o Windows.
+    pub inicio: bool,
+    /// A fase e o tempo que falta, se ele estiver ligado.
+    pub pomodoro: Option<String>,
     /// Uma linha abaixo do nome, sobre o computador.
     pub resumo: String,
 }
@@ -73,14 +88,16 @@ const TITULO: f64 = 30.0;
 const TAMANHOS_ALTURA: f64 = 66.0;
 const BORDA: f64 = 10.0;
 const RAIO: f64 = 16.0;
+/// O espaço da chave que liga o Pomodoro, no fim da linha dele.
+const CHAVE: f64 = 54.0;
 
-type Cor = [u8; 3];
-const FUNDO_ALTO: Cor = [49, 32, 89];
-const FUNDO_BAIXO: Cor = [24, 17, 46];
-const CONTORNO: Cor = [118, 82, 206];
-const ROXO: Cor = [124, 58, 237];
-const TEXTO: Cor = [245, 242, 255];
-const TEXTO_FRACO: Cor = [183, 170, 222];
+pub type Cor = [u8; 3];
+pub const FUNDO_ALTO: Cor = [49, 32, 89];
+pub const FUNDO_BAIXO: Cor = [24, 17, 46];
+pub const CONTORNO: Cor = [118, 82, 206];
+pub const ROXO: Cor = [124, 58, 237];
+pub const TEXTO: Cor = [245, 242, 255];
+pub const TEXTO_FRACO: Cor = [183, 170, 222];
 const AZUL: Cor = [96, 205, 255];
 const VERMELHO: Cor = [225, 62, 96];
 
@@ -89,19 +106,19 @@ const RELOGIO: usize = 1;
 const RELOGIO_MS: u32 = 40;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Area {
-    x: f64,
-    y: f64,
-    l: f64,
-    a: f64,
+pub struct Area {
+    pub x: f64,
+    pub y: f64,
+    pub l: f64,
+    pub a: f64,
 }
 
 impl Area {
-    fn contem(&self, x: f64, y: f64) -> bool {
+    pub fn contem(&self, x: f64, y: f64) -> bool {
         (self.x..self.x + self.l).contains(&x) && (self.y..self.y + self.a).contains(&y)
     }
 
-    fn encolher(&self, dx: f64, dy: f64) -> Area {
+    pub fn encolher(&self, dx: f64, dy: f64) -> Area {
         Area { x: self.x + dx, y: self.y + dy, l: self.l - 2.0 * dx, a: self.a - 2.0 * dy }
     }
 }
@@ -132,13 +149,25 @@ fn montar(vista: &Vista) -> Desenho {
 
     titulos.push((y, "ABRIR"));
     y += TITULO;
-    for (texto, icone, aba) in
-        [("Minhas listas", "\u{E8FD}", Aba::Listas), ("Pomodoro", "\u{E916}", Aba::Pomodoro)]
-    {
+    for (texto, icone, aba) in [
+        ("Minhas listas", "\u{E8FD}", Aba::Listas),
+        ("Agenda", "\u{E787}", Aba::Agenda),
+        ("Pomodoro", "\u{E916}", Aba::Pomodoro),
+    ] {
         let area = Area { x: esquerda, y, l: util, a: LINHA };
+        let l = if aba == Aba::Pomodoro { util - CHAVE } else { util };
+        let area = Area { l, ..area };
         itens.push(Item { area, texto, icone, marcado: false, escolha: Escolha::Abrir(aba) });
         y += LINHA;
     }
+    let ligado = vista.pomodoro.is_some();
+    itens.push(Item {
+        area: Area { x: esquerda + util - CHAVE, y: y - LINHA, l: CHAVE, a: LINHA },
+        texto: "",
+        icone: "",
+        marcado: ligado,
+        escolha: Escolha::Pomodoro(!ligado),
+    });
 
     y += 4.0;
     titulos.push((y, "COMPORTAMENTO"));
@@ -184,6 +213,14 @@ fn montar(vista: &Vista) -> Desenho {
 
     let divisoria = y;
     y += 8.0;
+    itens.push(Item {
+        area: Area { x: esquerda, y, l: util, a: LINHA },
+        texto: "Abrir com o Windows",
+        icone: "\u{E7B5}",
+        marcado: vista.inicio,
+        escolha: Escolha::Inicio(!vista.inicio),
+    });
+    y += LINHA;
     let (texto, icone) = if vista.escondido { ("Mostrar", "\u{E7B3}") } else { ("Esconder", "\u{ED1A}") };
     for (texto, icone, escolha) in
         [(texto, icone, Escolha::Esconder(!vista.escondido)), ("Fechar o Pingo", "\u{E7E8}", Escolha::Fechar)]
@@ -208,6 +245,29 @@ fn posicionar(mouse: POINT, tamanho: SIZE, folga: i32, util: RECT) -> POINT {
     }
 }
 
+/// Uma fonte do Windows, com a altura em pixels. Quem pede deve apagar com `DeleteObject`.
+pub fn fonte(altura: f64, peso: i32, nome: PCWSTR) -> HFONT {
+    unsafe {
+        CreateFontW(
+            // Negativo: a altura é a da letra, sem as folgas da linha.
+            -altura.round() as i32,
+            0,
+            0,
+            0,
+            peso,
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS,
+            CLIP_DEFAULT_PRECIS,
+            FONT_QUALITY(CLEARTYPE_NATURAL_QUALITY as u8),
+            0,
+            nome,
+        )
+    }
+}
+
 struct Fontes {
     nome: HFONT,
     texto: HFONT,
@@ -218,24 +278,8 @@ struct Fontes {
 
 impl Fontes {
     fn novas(escala: f64) -> Fontes {
-        let fonte = |altura: f64, peso: i32, icones: bool| unsafe {
-            CreateFontW(
-                // Negativo: a altura é a da letra, sem as folgas da linha.
-                -(altura * escala).round() as i32,
-                0,
-                0,
-                0,
-                peso,
-                0,
-                0,
-                0,
-                DEFAULT_CHARSET,
-                OUT_DEFAULT_PRECIS,
-                CLIP_DEFAULT_PRECIS,
-                FONT_QUALITY(CLEARTYPE_NATURAL_QUALITY as u8),
-                0,
-                if icones { w!("Segoe MDL2 Assets") } else { w!("Segoe UI") },
-            )
+        let fonte = |altura: f64, peso, icones: bool| {
+            fonte(altura * escala, peso, if icones { w!("Segoe MDL2 Assets") } else { w!("Segoe UI") })
         };
         Fontes {
             nome: fonte(20.0, 700, false),
@@ -546,8 +590,16 @@ impl Menu {
         for (i, item) in self.desenho.itens.iter().enumerate() {
             let focado = self.foco == Some(i);
             let fundo = item.area.encolher(2.0, 2.0);
-            // Liga e desliga à parte dos modos, por isso é uma chave.
-            let chave = matches!(item.escolha, Escolha::Brincar(_));
+            // Ligam e desligam à parte dos modos, por isso são chaves.
+            if let Escolha::Pomodoro(_) = item.escolha {
+                // Só a chave: o nome ao lado dela abre a aba.
+                if focado {
+                    p.caixa(fundo, 10.0, [255; 3], [255; 3], 0.13);
+                }
+                p.chave(item.area, item.marcado);
+                continue;
+            }
+            let chave = matches!(item.escolha, Escolha::Brincar(_) | Escolha::Inicio(_));
             if item.marcado && !chave {
                 p.caixa(fundo, 10.0, [139, 82, 246], [104, 44, 214], 1.0);
             }
@@ -574,6 +626,10 @@ impl Menu {
                 p.texto(item.icone, icone, self.fontes.icone, cor, DT_CENTER);
                 let nome = Area { x: item.area.x + 44.0, l: item.area.l - 74.0, ..item.area };
                 p.texto(item.texto, nome, self.fontes.texto, TEXTO, DT_LEFT);
+                if let (Escolha::Abrir(Aba::Pomodoro), Some(tempo)) = (item.escolha, &self.vista.pomodoro) {
+                    let fim = Area { x: nome.x + 68.0, l: item.area.l - 116.0, ..item.area };
+                    p.texto(tempo, fim, self.fontes.miudo, AZUL, DT_RIGHT);
+                }
                 if chave {
                     p.chave(item.area, item.marcado);
                 } else if item.marcado {
@@ -596,10 +652,7 @@ impl Menu {
         let largura = self.tela.largura;
         let pixels = self.tela.pixels();
         for x in inicio..fim {
-            let onde = (x - inicio) as f64 / (fim - inicio) as f64 * 3.0;
-            let (a, b) = (cores[onde as usize % 3], cores[(onde as usize + 1) % 3]);
-            let [r, g, b] =
-                [0, 1, 2].map(|c| (a[c] as f64 + (b[c] as f64 - a[c] as f64) * onde.fract()) as u8);
+            let [r, g, b] = cor_da_luz(cores, (x - inicio) as f64 / (fim - inicio) as f64);
             for y in alto..baixo {
                 pixels[(y * largura + x) * 4..][..4].copy_from_slice(&[b, g, r, 255]);
             }
@@ -609,15 +662,22 @@ impl Menu {
     }
 }
 
-/// Desenha na tela do menu, com medidas a 100% de escala.
-struct Pincel<'a> {
-    tela: &'a mut Tela,
-    escala: f64,
+/// A cor neste ponto da linha de luz, de 0 a 1.
+pub fn cor_da_luz(cores: [Cor; 3], ponto: f64) -> Cor {
+    let onde = ponto * 3.0;
+    let (a, b) = (cores[onde as usize % 3], cores[(onde as usize + 1) % 3]);
+    [0, 1, 2].map(|c| (a[c] as f64 + (b[c] as f64 - a[c] as f64) * onde.fract()) as u8)
+}
+
+/// Desenha em uma tela, com medidas a 100% de escala.
+pub struct Pincel<'a> {
+    pub tela: &'a mut Tela,
+    pub escala: f64,
 }
 
 impl Pincel<'_> {
     /// Retângulo de cantos redondos, com a cor mudando de cima para baixo.
-    fn caixa(&mut self, area: Area, raio: f64, alto: Cor, baixo: Cor, opacidade: f64) {
+    pub fn caixa(&mut self, area: Area, raio: f64, alto: Cor, baixo: Cor, opacidade: f64) {
         let e = self.escala;
         let (x0, y0, l, a) = (area.x * e, area.y * e, area.l * e, area.a * e);
         let raio = (raio * e).min(l / 2.0).min(a / 2.0);
@@ -677,7 +737,7 @@ impl Pincel<'_> {
         }
     }
 
-    fn texto(&mut self, texto: &str, area: Area, fonte: HFONT, cor: Cor, alinhar: DRAW_TEXT_FORMAT) {
+    pub fn texto(&mut self, texto: &str, area: Area, fonte: HFONT, cor: Cor, alinhar: DRAW_TEXT_FORMAT) {
         let px = |v: f64| (v * self.escala).round() as i32;
         let mut caixa = RECT {
             left: px(area.x),
@@ -725,7 +785,13 @@ mod testes {
     use super::*;
 
     fn vista() -> Vista {
-        Vista { ajustes: Ajustes::default(), escondido: false, resumo: "PC forte · 60 FPS".into() }
+        Vista {
+            ajustes: Ajustes::default(),
+            escondido: false,
+            inicio: false,
+            pomodoro: None,
+            resumo: "PC forte · 60 FPS".into(),
+        }
     }
 
     #[test]
@@ -756,6 +822,20 @@ mod testes {
             [Escolha::Modo(Modo::Cantinho), Escolha::Brincar(false), Escolha::Tamanho(Tamanho::Mini)]
         );
         assert!(desenho.itens.iter().any(|i| i.escolha == Escolha::Esconder(false) && i.texto == "Mostrar"));
+    }
+
+    /// Desenha sem abrir janela. `PINGO_FOTOS` é a pasta de destino.
+    #[test]
+    #[ignore = "só para ver como ficou"]
+    fn fotos() {
+        let pasta = std::path::PathBuf::from(std::env::var("PINGO_FOTOS").unwrap());
+        let vista = Vista { inicio: true, pomodoro: Some("24:10".into()), ..vista() };
+        let mut menu = unsafe { criar(HWND::default(), HWND::default(), POINT::default(), vista) }.unwrap();
+        menu.redesenhar();
+        menu.tela.salvar(&pasta.join("menu.bmp"));
+        unsafe {
+            let _ = DestroyWindow(menu.hwnd);
+        }
     }
 
     #[test]

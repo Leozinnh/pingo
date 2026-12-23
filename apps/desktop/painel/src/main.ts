@@ -1,5 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import * as agenda from "./abas/agenda";
 import * as compras from "./abas/compras";
 import * as desejos from "./abas/desejos";
 import * as notas from "./abas/notas";
@@ -19,6 +20,7 @@ export interface Aba {
 
 const abas: { nome: string; aba: Aba; desenho: NomeDoIcone }[] = [
   { nome: "tarefas", aba: tarefas, desenho: "tarefas" },
+  { nome: "agenda", aba: agenda, desenho: "data" },
   { nome: "compras", aba: compras, desenho: "compras" },
   { nome: "desejos", aba: desejos, desenho: "coracaoCheio" },
   { nome: "notas", aba: notas, desenho: "notas" },

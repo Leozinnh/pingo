@@ -117,6 +117,21 @@ impl Tela {
     }
 }
 
+#[cfg(test)]
+impl Tela {
+    /// Grava como BMP, para conferir um desenho sem abrir janela.
+    pub fn salvar(&mut self, arquivo: &std::path::Path) {
+        let (largura, altura) = (self.largura as u32, self.altura as u32);
+        let mut dados = b"BM".to_vec();
+        for v in [54 + largura * altura * 4, 0, 54, 40, largura, altura.wrapping_neg(), 1 | 32 << 16] {
+            dados.extend(v.to_le_bytes());
+        }
+        dados.extend([0; 24]);
+        dados.extend_from_slice(self.pixels());
+        std::fs::write(arquivo, dados).unwrap();
+    }
+}
+
 impl Drop for Tela {
     fn drop(&mut self) {
         unsafe {

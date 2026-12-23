@@ -10,6 +10,7 @@ mod brincadeiras;
 mod estado;
 mod fichas;
 mod janela;
+mod janelas;
 mod maos;
 mod menu;
 mod piadas;
@@ -18,4 +19,11 @@ mod sprites;
 mod tela;
 mod tela_cheia;
 
+pub use fichas::{Anim, Lado};
 pub use janela::{Controle, Pedido, iniciar};
+pub use menu::{
+    Area, CONTORNO, Cor, FUNDO_ALTO, FUNDO_BAIXO, Pincel, ROXO, TEXTO, TEXTO_FRACO, cor_da_luz, fonte,
+};
+pub use sprites::{Folha, cores_rgb};
+pub use tela::Tela;
+pub use tela_cheia::monitores as telas_cheias;

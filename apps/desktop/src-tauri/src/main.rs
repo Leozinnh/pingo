@@ -1,12 +1,15 @@
 // Sem a janela preta de console na versão final.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agenda;
 mod atalho;
 mod banco;
 mod bandeja;
+mod inicio;
 mod listas;
 mod mascote;
 mod painel;
+mod pomodoro;
 
 use std::path::PathBuf;
 
@@ -24,6 +27,10 @@ use windows::core::w;
 const PASTA_DE_TESTE: &str = "PINGO_DADOS";
 
 fn main() {
+    if let Some(resta) = pomodoro::descanso::pedido() {
+        // Este processo é só a tela que cobre os monitores no descanso.
+        pomodoro::descanso::viver(resta);
+    }
     if std::env::var_os(PASTA_DE_TESTE).is_none() && ja_esta_aberto() {
         return;
     }
@@ -38,6 +45,8 @@ fn main() {
             listas::comemorar,
             atalho::atalho,
             atalho::ligar_atalho,
+            pomodoro::pomodoro,
+            pomodoro::pomodoro_pedir,
         ])
         .setup(|app| {
             let dados = pasta_de_dados(app)?;
@@ -45,11 +54,16 @@ fn main() {
             app.manage(Painel::novo(&dados, std::env::var_os(PASTA_DE_TESTE).is_some()));
             app.manage(Atalho::default());
             let programa = app.handle().clone();
-            let pingo = mascote::iniciar(dados.join("ajustes.json"), move |pedido| match pedido {
-                Pedido::Abrir(aba) => painel::abrir(&programa, aba),
-                Pedido::Fechar => programa.exit(0),
-            })?;
+            let pomodoro = pomodoro::Controle::novo(dados.join("pomodoro.json"));
+            app.manage(pomodoro.clone());
+            let pingo =
+                mascote::iniciar(dados.join("ajustes.json"), pomodoro.clone(), move |pedido| match pedido {
+                    Pedido::Abrir(aba) => painel::abrir(&programa, aba),
+                    Pedido::Fechar => programa.exit(0),
+                })?;
             app.manage(pingo);
+            pomodoro.iniciar(pingo)?;
+            agenda::iniciar(dados.join("pingo.db"), pingo)?;
             bandeja::criar(app, pingo)?;
             atalho::iniciar(app.handle());
             Ok(())

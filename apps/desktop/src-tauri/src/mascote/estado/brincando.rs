@@ -68,7 +68,15 @@ impl Passo {
 impl Pingo {
     /// Em pé no chão, sem nada importante para terminar.
     pub fn livre(&self) -> bool {
-        self.giro.is_none() && matches!(self.estado, Estado::Parado { .. } | Estado::Andando { .. })
+        self.giro.is_none()
+            && self.apoio.is_none()
+            && matches!(self.estado, Estado::Parado { .. } | Estado::Andando { .. })
+    }
+
+    /// No chão ou em cima da janela, sem estar no meio de nada: dá para falar com calma.
+    pub fn sossegado(&self) -> bool {
+        self.giro.is_none()
+            && matches!(self.estado, Estado::Parado { .. } | Estado::Andando { .. } | Estado::Sentado { .. })
     }
 
     pub fn sentado(&self) -> bool {

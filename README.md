@@ -38,6 +38,8 @@
 - **Passeia pela tela** no ritmo do monitor, girando o corpo para mudar de direção.
 - **Se ajusta ao computador:** reconhece se ele é forte, médio ou fraco e escolhe os quadros por segundo sozinho.
 - **Senta na barra de tarefas** quando há espaço para as pernas.
+- **Senta na janela que você está usando:** de vez em quando pula para a borda de cima dela, longe dos botões, e vai
+  junto se você a mover. Se ela for minimizada, fechada ou coberta, ele cai de volta no chão.
 - **Reage ao mouse:** leva susto quando o cursor passa por cima e comemora quando você clica.
 - **Guarda suas listas:** um clique nele abre tarefas, compras, desejos e notas. [Veja como usar](#listas-do-dia-a-dia).
 - **Pode ser arrastado.** Solto, ele cai sentado e se levanta. Se for de muito alto, fica tonto, com passarinhos em
@@ -49,8 +51,9 @@
   o que está escrito nas janelas.
 - **Tem um menu com a cara dele**, com o botão direito nele ou pelo ícone ao lado do relógio:
   - passear pela tela, ficar parado ou ficar no cantinho
-  - ligar e desligar as brincadeiras
+  - ligar e desligar as brincadeiras e o Pomodoro
   - cinco tamanhos, do mini ao muito grande
+  - abrir junto com o Windows (vem desligado)
   - esconder, mostrar ou fechar
 - **Lembra dos seus ajustes** na próxima vez que abrir.
 
@@ -71,6 +74,19 @@ Clique no Pingo, ou aperte **Ctrl+Alt+P** em qualquer programa, e comece a digit
 - **Notas:** salvas enquanto você digita, com busca e as mais importantes no topo.
 
 Apagou ou concluiu sem querer? **Ctrl+Z** desfaz. Tudo funciona só com o teclado, e **F1** mostra os atalhos.
+
+### Pomodoro
+
+Ligue no menu do botão direito quando quiser e desligue quando não quiser. Na aba **Pomodoro** você escolhe os tempos
+de foco e de descanso e o que acontece quando o foco termina:
+
+- **Só avisar:** um balão ao lado do Pingo, que não atrapalha a digitação.
+- **Obrigar:** uma tela de descanso cobre os monitores até o tempo acabar. Em uma emergência, segure o botão ou Esc por
+  5 segundos para sair. Ela espera se houver vídeo, jogo ou apresentação em tela cheia.
+
+> [!IMPORTANT]
+> O Pingo só reconhece uma chamada de vídeo se ela estiver em tela cheia. Antes de uma reunião em janela, desligue o
+> Pomodoro ou use **Só avisar**.
 
 ### Quanto ele pesa
 
@@ -122,6 +138,7 @@ sem conta e sem servidor. O que você apaga some da tela, mas ainda fica guardad
 |---|---|---|
 | Ajustes (tamanho, onde ele fica) | `%APPDATA%\br.pingo.desktop\ajustes.json` | ✅ Pronto |
 | Tarefas, compras, desejos e notas | `%APPDATA%\br.pingo.desktop\pingo.db` (banco SQLite) | ✅ Pronto |
+| Pomodoro: tempos e contagem do dia | `%APPDATA%\br.pingo.desktop\pomodoro.json` | ✅ Pronto |
 | Tamanho e lugar da janela das listas | `%APPDATA%\br.pingo.desktop\painel.json` | ✅ Pronto |
 | Agenda | no mesmo `pingo.db` | Planejado, fase 3 |
 
@@ -148,7 +165,7 @@ O link de um desejo só abre no navegador quando você clica nele.
 
 ## Como rodar
 
-Ainda não há instalador: é preciso gerar o programa a partir do código.
+Ainda não há um instalador publicado para baixar: é preciso gerar o programa a partir do código.
 
 **Você vai precisar de:**
 
@@ -172,6 +189,21 @@ A primeira geração leva alguns minutos. Depois, é só abrir:
 ```powershell
 .\apps\desktop\src-tauri\target\release\pingo.exe
 ```
+
+### Gerar o instalador
+
+```powershell
+npm --prefix apps/desktop run instalador
+```
+
+Na primeira vez, o Tauri baixa sozinho as ferramentas de instalador (cerca de 2,5 MB). O arquivo sai em
+`apps\desktop\src-tauri\target\release\bundle\nsis` e serve para levar o Pingo a outro computador:
+
+- instala só para o seu usuário, sem pedir senha de administrador
+- baixa o WebView2 se o computador ainda não tiver
+- ao desinstalar, mantém suas listas, a não ser que você marque a opção de apagar os dados
+
+O instalador não tem assinatura digital, então o Windows pode mostrar um aviso de "editor desconhecido".
 
 ## Testar e medir
 
@@ -212,7 +244,7 @@ npm --prefix apps/desktop run build
 ```text
 pingo/
 ├─ apps/desktop/        o programa para Windows
-│  ├─ src-tauri/src/    código em Rust: janela, comportamento, menu, ajustes e banco de dados
+│  ├─ src-tauri/src/    código em Rust: janela, comportamento, menu, Pomodoro e banco de dados
 │  ├─ painel/           janela das listas, em TypeScript
 │  └─ scripts/          medição de CPU, memória e fluidez
 ├─ tools/estudio/       estúdio 3D em TypeScript, que gera as animações

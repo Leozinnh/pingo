@@ -29,6 +29,7 @@ const ALTURA: f64 = 680.0;
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Aba {
     Listas,
+    Agenda,
     Pomodoro,
 }
 
@@ -37,6 +38,7 @@ impl Aba {
     fn nome(self) -> &'static str {
         match self {
             Aba::Listas => "listas",
+            Aba::Agenda => "agenda",
             Aba::Pomodoro => "pomodoro",
         }
     }

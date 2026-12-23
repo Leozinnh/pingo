@@ -2,7 +2,8 @@
 //! recebe cliques nem o teclado e some sozinha.
 //!
 //! Serve a qualquer texto: `dizer` mostra, `seguir` mantém o balão junto do Pingo e
-//! `calar` o tira da tela. Calado, ele não ocupa memória nem processador.
+//! `calar` o tira da tela. `avisar` é para o que não pode passar batido: fica bem mais tempo.
+//! Calado, ele não ocupa memória nem processador.
 
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -38,6 +39,8 @@ const TEXTO: [f64; 3] = [36.0, 30.0, 66.0];
 /// Segundos para aparecer e para sumir.
 const APARECER: f64 = 0.18;
 const SUMIR: f64 = 0.25;
+/// Segundos que um aviso espera por um clique.
+pub const AVISO: f64 = 30.0;
 
 /// Onde o balão pode ficar: a tela sem a barra de tarefas.
 #[derive(Clone, Copy, Debug)]
@@ -57,6 +60,7 @@ struct Fala {
     texto: String,
     passou: f64,
     dura: f64,
+    aviso: bool,
     janela: Option<Janela>,
 }
 
@@ -64,8 +68,17 @@ impl Balao {
     /// Troca o que ele está dizendo e devolve por quantos segundos o balão fica.
     pub fn dizer(&mut self, texto: &str) -> f64 {
         let dura = tempo_de_leitura(texto);
-        self.fala = Some(Fala { texto: texto.into(), passou: 0.0, dura, janela: None });
+        self.fala = Some(Fala { texto: texto.into(), passou: 0.0, dura, aviso: false, janela: None });
         dura
+    }
+
+    /// Mostra um aviso, no lugar do que ele estiver dizendo.
+    pub fn avisar(&mut self, texto: &str) {
+        self.fala = Some(Fala { texto: texto.into(), passou: 0.0, dura: AVISO, aviso: true, janela: None });
+    }
+
+    pub fn avisando(&self) -> bool {
+        self.fala.as_ref().is_some_and(|f| f.aviso)
     }
 
     pub fn calar(&mut self) {
@@ -93,6 +106,8 @@ impl Balao {
                 let sobe = (1.0 - entrada).powi(2) * 8.0 * janela.escala;
                 janela.mostrar(x, y, sobe, opaco, area);
             }
+            // Um aviso não se perde: tenta de novo no próximo quadro.
+            None if fala.aviso => {}
             _ => self.fala = None,
         }
     }

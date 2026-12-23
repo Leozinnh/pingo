@@ -60,6 +60,8 @@ export function criarCampo({ rotulo, exemplo, rascunho, fichas, criar }: Opcoes)
   return {
     elemento,
     focar: () => entrada.focus(),
+    /** Mostra o novo estado sem tirar o foco de onde ele está. */
+    renovar: atualizar,
     /** Depois de mexer em uma ficha: mostra o novo estado e volta para o texto. */
     atualizar: () => {
       atualizar();
@@ -108,6 +110,32 @@ export function calendario(escolheu: (dia: string | null) => void) {
     elemento: entrada,
     abrir(dia: string | null) {
       entrada.value = dia ?? "";
+      entrada.showPicker();
+    },
+  };
+}
+
+/**
+ * Abre o relógio do Windows embaixo de um botão. Diferente do calendário, ele avisa a cada número
+ * escolhido e continua aberto: por isso o elemento não pode sair do lugar enquanto isso.
+ * Quando ele se fecha, a próxima tecla é de quem `voltar` puser em uso.
+ */
+export function relogio(escolheu: (hora: string | null) => void, voltar: () => void) {
+  const entrada = el("input", { type: "time", className: "calendario relogio", tabIndex: -1, ariaHidden: "true" });
+  entrada.onchange = () => escolheu(entrada.value || null);
+  entrada.onkeydown = (e) => {
+    if (e.key === "Escape") e.preventDefault();
+    voltar();
+  };
+  return {
+    elemento: entrada,
+    abrir(hora: string | null, botao: Element) {
+      const lugar = entrada.offsetParent!.getBoundingClientRect();
+      const { left, top } = botao.getBoundingClientRect();
+      entrada.style.left = `${left - lugar.left}px`;
+      entrada.style.top = `${top - lugar.top}px`;
+      entrada.value = hora ?? "";
+      entrada.focus();
       entrada.showPicker();
     },
   };

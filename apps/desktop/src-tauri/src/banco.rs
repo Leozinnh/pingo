@@ -8,16 +8,19 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::types::{Value as Valor, ValueRef};
-use rusqlite::{Connection, ErrorCode, OptionalExtension, params_from_iter};
+use rusqlite::{Connection, ErrorCode, OptionalExtension, TransactionBehavior, params_from_iter};
 use serde::Deserialize;
 use serde_json::{Map, Value};
+
+use crate::agenda::contas::{self, AJUSTE_DO_RELOGIO, Compromisso, Data, Repetir};
 
 /// Uma linha de uma tabela, como o painel a recebe e envia.
 pub type Registro = Map<String, Value>;
 
 /// Cada texto leva o arquivo à versão seguinte. Os que já foram publicados não mudam mais: para
 /// alterar uma tabela, acrescente outro no fim.
-const MIGRACOES: &[&str] = &["
+const MIGRACOES: &[&str] = &[
+    "
     CREATE TABLE tarefas (
         id TEXT PRIMARY KEY NOT NULL CHECK (id <> ''),
         texto TEXT NOT NULL,
@@ -63,9 +66,35 @@ const MIGRACOES: &[&str] = &["
     INSERT INTO listas (id, nome, ordem, criado_em, alterado_em) VALUES
         ('mercado', 'Mercado', 1, 0, 0),
         ('farmacia', 'Farmácia', 2, 0, 0);
-"];
+",
+    "
+    CREATE TABLE compromissos (
+        id TEXT PRIMARY KEY NOT NULL CHECK (id <> ''),
+        texto TEXT NOT NULL,
+        -- O primeiro dia. Os outros, se ele se repete, saem deste.
+        dia TEXT NOT NULL CHECK (dia GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]'),
+        -- Sem hora, é o dia todo.
+        hora TEXT CHECK (hora GLOB '[0-2][0-9]:[0-5][0-9]' AND hora < '24:00'),
+        repetir TEXT NOT NULL CHECK (repetir IN ('nunca', 'semana', 'mes', 'ano')),
+        -- A soma de: 1 na hora, 2 dez minutos, 4 uma hora e 8 um dia antes.
+        avisos INTEGER NOT NULL CHECK (avisos BETWEEN 0 AND 15),
+        -- Os avisos até este instante já foram dados, ou já tinham passado quando ele foi marcado.
+        -- É do Pingo, e não do painel: quem o preenche são os gatilhos e o próprio aviso.
+        avisado_ate INTEGER NOT NULL DEFAULT 0,
+        criado_em INTEGER NOT NULL, alterado_em INTEGER NOT NULL, apagado_em INTEGER
+    ) STRICT;
+    CREATE TRIGGER compromisso_marcado AFTER INSERT ON compromissos BEGIN
+        UPDATE compromissos SET avisado_ate = new.alterado_em WHERE id = new.id;
+    END;
+    CREATE TRIGGER compromisso_remarcado AFTER UPDATE OF dia, hora, repetir, avisos ON compromissos
+    WHEN (old.dia, old.hora, old.repetir, old.avisos) IS NOT (new.dia, new.hora, new.repetir, new.avisos)
+    BEGIN
+        UPDATE compromissos SET avisado_ate = new.alterado_em WHERE id = new.id;
+    END;
+",
+];
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Tipo {
     Tarefas,
@@ -73,10 +102,12 @@ pub enum Tipo {
     Compras,
     Desejos,
     Notas,
+    Compromissos,
 }
 
 impl Tipo {
-    const TODOS: [Tipo; 5] = [Tipo::Tarefas, Tipo::Listas, Tipo::Compras, Tipo::Desejos, Tipo::Notas];
+    const TODOS: [Tipo; 6] =
+        [Tipo::Tarefas, Tipo::Listas, Tipo::Compras, Tipo::Desejos, Tipo::Notas, Tipo::Compromissos];
 
     /// A tabela e as colunas que o painel preenche. Só estes nomes entram nos comandos do banco.
     fn tabela(self) -> (&'static str, &'static [&'static str]) {
@@ -90,6 +121,7 @@ impl Tipo {
                 ("desejos", &["texto", "centavos", "link", "prioridade", "ordem", "realizado_em"])
             }
             Tipo::Notas => ("notas", &["texto", "fixada"]),
+            Tipo::Compromissos => ("compromissos", &["texto", "dia", "hora", "repetir", "avisos"]),
         }
     }
 }
@@ -216,6 +248,45 @@ impl Banco {
         let link = self.0.query_row("SELECT link FROM desejos WHERE id = ?1", [id], |l| l.get(0));
         Ok(link.optional()?.flatten())
     }
+
+    /// Os compromissos que ainda podem ter algum aviso a dar.
+    pub fn compromissos(&self) -> Resultado<Vec<Compromisso>> {
+        let mut consulta = self.0.prepare(
+            "SELECT id, texto, dia, hora, repetir, avisos, avisado_ate FROM compromissos
+             WHERE apagado_em IS NULL AND avisos <> 0",
+        )?;
+        let linhas = consulta.query_map([], |l| {
+            let (dia, hora): (String, Option<String>) = (l.get(2)?, l.get(3)?);
+            let repetir: String = l.get(4)?;
+            // O banco só confere o formato; um 31/02 fica de fora.
+            let Some(dia) = Data::ler(&dia) else { return Ok(None) };
+            Ok(Some(Compromisso {
+                id: l.get(0)?,
+                texto: l.get(1)?,
+                dia,
+                hora: hora.as_deref().and_then(contas::ler_hora),
+                repetir: Repetir::ler(&repetir),
+                avisos: l.get(5)?,
+                avisado_ate: l.get(6)?,
+            }))
+        })?;
+        Ok(linhas.collect::<rusqlite::Result<Vec<_>>>()?.into_iter().flatten().collect())
+    }
+
+    /// Anota que os avisos destes compromissos, até este instante, já foram dados.
+    pub fn avisados(&mut self, vistos: &[(String, i64)]) -> Resultado<()> {
+        let transacao = self.0.transaction()?;
+        for (id, ate) in vistos {
+            // Se ele foi remarcado enquanto isso, vale o mais novo; a não ser que o relógio
+            // estivesse adiantado.
+            transacao.execute(
+                "UPDATE compromissos SET avisado_ate = ?2
+                 WHERE id = ?1 AND avisado_ate NOT BETWEEN ?2 AND ?2 + ?3",
+                (id, ate, AJUSTE_DO_RELOGIO),
+            )?;
+        }
+        Ok(transacao.commit()?)
+    }
 }
 
 /// Aplica as migrações que faltam. Se uma falhar, o arquivo fica como estava antes dela.
@@ -226,7 +297,12 @@ fn migrar(conexao: &mut Connection, migracoes: &[&str]) -> Resultado<()> {
         return Err(Erro::VersaoNova);
     }
     for (i, sql) in migracoes.iter().enumerate().skip(versao) {
-        let transacao = conexao.transaction()?;
+        let transacao = conexao.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        // A agenda e o painel abrem o arquivo cada um por si; o outro pode ter chegado antes.
+        let versao: u32 = transacao.pragma_query_value(None, "user_version", |l| l.get(0))?;
+        if versao as usize > i {
+            continue;
+        }
         transacao.execute_batch(sql)?;
         transacao.pragma_update(None, "user_version", i as u32 + 1)?;
         transacao.commit()?;
@@ -392,18 +468,92 @@ mod testes {
         let mut banco = pasta.abrir();
         banco.salvar(Tipo::Tarefas, &[tarefa("a", "A", 1.0)]).unwrap();
         let quebrada = "ALTER TABLE tarefas ADD COLUMN x TEXT; isto não é SQL";
-        assert!(migrar(&mut banco.0, &[MIGRACOES[0], quebrada]).is_err());
-        let versao = |b: &Banco| b.0.pragma_query_value(None, "user_version", |l| l.get(0));
-        assert_eq!(versao(&banco), Ok(1));
+        let com = |nova| [MIGRACOES, &[nova]].concat();
+        let publicadas = MIGRACOES.len() as u32;
+        assert!(migrar(&mut banco.0, &com(quebrada)).is_err());
+        let versao = |b: &Banco| b.0.pragma_query_value(None, "user_version", |l| l.get::<_, u32>(0));
+        assert_eq!(versao(&banco), Ok(publicadas));
         assert!(banco.0.prepare("SELECT x FROM tarefas").is_err());
 
         let boa = "ALTER TABLE tarefas ADD COLUMN x TEXT;";
-        migrar(&mut banco.0, &[MIGRACOES[0], boa]).unwrap();
-        assert_eq!(versao(&banco), Ok(2));
+        migrar(&mut banco.0, &com(boa)).unwrap();
+        assert_eq!(versao(&banco), Ok(publicadas + 1));
         assert_eq!(textos(&banco), ["A"]);
         drop(banco);
         // Agora o arquivo é de um Pingo mais novo: este não mexe nele.
         assert!(matches!(Banco::abrir(&pasta.arquivo()), Err(Erro::VersaoNova)));
+    }
+
+    #[test]
+    fn arquivo_da_versao_anterior_ganha_a_agenda_sem_perder_nada() {
+        let pasta = Pasta::nova("anterior");
+        std::fs::create_dir_all(&pasta.0).unwrap();
+        let mut antigo = Connection::open(pasta.arquivo()).unwrap();
+        migrar(&mut antigo, &MIGRACOES[..1]).unwrap();
+        antigo
+            .execute(
+                "INSERT INTO tarefas (id, texto, prioridade, ordem, criado_em, alterado_em)
+                 VALUES ('a', 'A', 0, 1.0, 1, 1)",
+                [],
+            )
+            .unwrap();
+        drop(antigo);
+        let banco = pasta.abrir();
+        assert_eq!(textos(&banco), ["A"]);
+        assert_eq!(banco.ler().unwrap()["compromissos"], json!([]));
+    }
+
+    fn compromisso(dia: &str, hora: Value, avisos: i64) -> Registro {
+        registro(json!({ "id": "c", "texto": "dentista", "dia": dia, "hora": hora, "repetir": "nunca",
+                         "avisos": avisos }))
+    }
+
+    #[test]
+    fn compromisso_volta_igual_e_so_remarcar_esquece_o_que_ja_avisou() {
+        let pasta = Pasta::nova("agenda");
+        let mut banco = pasta.abrir();
+        let salvo = compromisso("2026-12-31", "14:30".into(), 12);
+        banco.salvar(Tipo::Compromissos, std::slice::from_ref(&salvo)).unwrap();
+        let mut lido = banco.ler().unwrap()["compromissos"][0].as_object().unwrap().clone();
+        assert!(lido.remove("alterado_em").is_some());
+        assert_eq!(lido, salvo);
+
+        let ate = |banco: &Banco| banco.compromissos().unwrap()[0].avisado_ate;
+        // O que já tinha passado quando ele foi marcado não vira aviso.
+        assert!(ate(&banco) > 0);
+        let futuro = agora() + 1_000_000;
+        banco.avisados(&[("c".into(), futuro)]).unwrap();
+        banco.avisados(&[("c".into(), futuro - 5)]).unwrap();
+        // Trocar só o nome não faz avisar de novo.
+        let mut outro_nome = salvo.clone();
+        outro_nome.insert("texto".into(), "dentista da Ana".into());
+        banco.salvar(Tipo::Compromissos, &[outro_nome]).unwrap();
+        assert_eq!((ate(&banco), banco.compromissos().unwrap()[0].hora), (futuro, Some(14 * 60 + 30)));
+        banco.salvar(Tipo::Compromissos, &[compromisso("2027-01-02", Value::Null, 8)]).unwrap();
+        assert!(ate(&banco) < futuro);
+        // Anotado com o relógio adiantado, volta atrás.
+        banco.avisados(&[("c".into(), 5)]).unwrap();
+        assert_eq!(ate(&banco), 5);
+
+        banco.apagar(Tipo::Compromissos, &["c".into()], true).unwrap();
+        assert!(banco.compromissos().unwrap().is_empty());
+    }
+
+    #[test]
+    fn compromisso_invalido_e_recusado() {
+        let pasta = Pasta::nova("agenda-invalida");
+        let mut banco = pasta.abrir();
+        for ruim in [
+            compromisso("amanhã", Value::Null, 8),
+            compromisso("2026-12-31", "24:00".into(), 8),
+            compromisso("2026-12-31", "9:30".into(), 8),
+            compromisso("2026-12-31", Value::Null, 16),
+        ] {
+            assert!(banco.salvar(Tipo::Compromissos, &[ruim]).is_err());
+        }
+        // Passa no formato, mas não existe no calendário.
+        banco.salvar(Tipo::Compromissos, &[compromisso("2026-02-31", Value::Null, 8)]).unwrap();
+        assert!(banco.compromissos().unwrap().is_empty());
     }
 
     #[test]

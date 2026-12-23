@@ -1,19 +1,20 @@
 /**
- * Entende o que a pessoa digita: datas ("pagar luz amanhã"), quantidades ("2 leite") e preços
- * ("teclado R$ 350"). Não conhece a tela, por isso é testado sozinho, em `painel/testes`.
+ * Entende o que a pessoa digita: datas ("pagar luz amanhã"), horas ("dentista sexta 14h"),
+ * quantidades ("2 leite") e preços ("teclado R$ 350"). Não conhece a tela, por isso é testado
+ * sozinho, em `painel/testes`.
  *
  * Os dias são textos "AAAA-MM-DD", que já se comparam em ordem e não mudam com o fuso.
  */
 
 const SEMANA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
-const MESES = [
+export const MESES = [
   "janeiro", "fevereiro", "março", "abril", "maio", "junho",
   "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
 ];
 
 const doisDigitos = (n: number) => String(n).padStart(2, "0");
 const escrever = (ano: number, mes: number, dia: number) => `${ano}-${doisDigitos(mes)}-${doisDigitos(dia)}`;
-const maiuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
+export const maiuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
 export function hoje(agora = new Date()): string {
   return escrever(agora.getFullYear(), agora.getMonth() + 1, agora.getDate());
@@ -28,10 +29,11 @@ export function somarDias(dia: string, quantos: number): string {
   return data.toISOString().slice(0, 10);
 }
 
-const diferenca = (de: string, ate: string) => (abrir(ate).getTime() - abrir(de).getTime()) / 86_400_000;
+/** Quantos dias há de um até o outro. */
+export const diferenca = (de: string, ate: string) => (abrir(ate).getTime() - abrir(de).getTime()) / 86_400_000;
 
 /** O dia, se ele existir no calendário: 31/02 não existe. */
-function montarDia(ano: number, mes: number, dia: number): string | null {
+export function montarDia(ano: number, mes: number, dia: number): string | null {
   const texto = escrever(ano, mes, dia);
   const data = abrir(texto);
   return !Number.isNaN(data.getTime()) && data.toISOString().startsWith(texto) ? texto : null;
@@ -76,6 +78,7 @@ const FIM = "(?![\\p{L}\\p{N}/])";
 /** "para sexta", "até o dia 25", "na segunda": sai junto com a data. */
 const ANTES = "(?:(?:para|pra|pro|ate|em|no|na|neste|nesta|esse|essa|este|esta) )?(?:o |a )?";
 /** "segunda via", "terça parte": não são dias. */
+const DIAS_DA_SEMANA = "domingo|segunda|terca|quarta|quinta|sexta|sabado";
 const NAO_E_DIA = "(?! (?:via|vez|parte|etapa|fase|opcao|chance|versao|serie|tentativa|mao|camada|dose|rodada)s?\\b)";
 
 type Regra = [padrao: string, achar: (partes: string[], agora: string) => string | null];
@@ -90,7 +93,7 @@ const REGRAS: Regra[] = [
   ],
   ["semana que vem", (_, agora) => somarDias(agora, 7 - ((abrir(agora).getUTCDay() + 6) % 7))],
   [
-    `(proxim[oa] )?(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:-feira| feira)?${NAO_E_DIA}( que vem)?`,
+    `(proxim[oa] )?(${DIAS_DA_SEMANA})(?:-feira| feira)?${NAO_E_DIA}( que vem)?`,
     ([, , nome, queVem], agora) => {
       const alvo = SEMANA.findIndex((dia) => simplificar(dia) === nome);
       const semana = abrir(agora).getUTCDay();
@@ -161,22 +164,209 @@ export function lerTarefa(digitado: string, agora: string, comData = true): Tare
     const resto = arrumar(texto.replace(exclamacoes[0], " "));
     if (resto) [texto, prioridade] = [resto, Math.min(exclamacoes[1]!.length, 2)];
   }
-  if (!comData) return { texto, prazo: null, trecho: "", prioridade };
+  const achado = comData ? acharDia(texto, agora) : null;
+  return achado
+    ? { texto: achado.texto, prazo: achado.dia, trecho: achado.trecho, prioridade }
+    : { texto, prazo: null, trecho: "", prioridade };
+}
 
+/** A primeira data do texto, e o que sobra dele sem ela. */
+function acharDia(texto: string, agora: string, podeSobrarNada = false) {
   const simples = simplificar(texto);
   for (const { padrao, achar } of PADROES) {
     const achado = padrao.exec(simples);
     if (!achado) continue;
-    let prazo = achar(achado as string[], agora);
-    if (prazo?.startsWith("+")) prazo = somarDias(agora, Number(prazo));
-    const fim = achado.index + achado[0].length;
-    const resto = arrumar(`${texto.slice(0, achado.index)} ${texto.slice(fim)}`).replace(/^[,;:-] ?| ?[,;:-]$/g, "");
-    if (prazo && resto) return { texto: resto, prazo, trecho: texto.slice(achado.index, fim), prioridade };
+    let dia = achar(achado as string[], agora);
+    if (dia?.startsWith("+")) dia = somarDias(agora, Number(dia));
+    const { resto, trecho } = tirar(texto, achado);
+    if (dia && (resto || podeSobrarNada)) return { texto: resto, dia, trecho };
   }
-  return { texto, prazo: null, trecho: "", prioridade };
+  return null;
+}
+
+/** Separa do texto o pedaço achado na versão simplificada dele, que tem o mesmo tamanho. */
+function tirar(texto: string, achado: RegExpExecArray) {
+  const fim = achado.index + achado[0].length;
+  const resto = arrumar(`${texto.slice(0, achado.index)} ${texto.slice(fim)}`).replace(/^[,;:-] ?| ?[,;:-]$/g, "");
+  return { resto, trecho: texto.slice(achado.index, fim) };
 }
 
 const arrumar = (texto: string) => texto.replace(/\s+/g, " ").trim();
+
+/** Um instante no relógio da parede: "AAAA-MM-DD" e "HH:MM". */
+export interface Momento {
+  dia: string;
+  hora: string;
+}
+
+export const momento = (agora = new Date()): Momento => ({
+  dia: hoje(agora),
+  hora: `${doisDigitos(agora.getHours())}:${doisDigitos(agora.getMinutes())}`,
+});
+
+export function somarMinutos({ dia, hora }: Momento, minutos: number): Momento {
+  const data = new Date(`${dia}T${hora}Z`);
+  data.setUTCMinutes(data.getUTCMinutes() + minutos);
+  const texto = data.toISOString();
+  return { dia: texto.slice(0, 10), hora: texto.slice(11, 16) };
+}
+
+/** "14h" ou "9h30". */
+export const escreverHora = (hora: string) => `${Number(hora.slice(0, 2))}h${hora.endsWith("00") ? "" : hora.slice(3)}`;
+
+export type Repetir = "nunca" | "semana" | "mes" | "ano";
+/** Os avisos de um compromisso são a soma destes números, como em `src-tauri/src/agenda/contas.rs`. */
+export const AVISO = { naHora: 1, dezMinutos: 2, umaHora: 4, umDia: 8 } as const;
+
+type Parte = "dia" | "hora" | "repetir" | "avisos";
+
+export interface CompromissoLido {
+  texto: string;
+  dia: string | null;
+  hora: string | null;
+  repetir: Repetir | null;
+  avisos: number | null;
+  /** Os pedaços do texto que viraram cada coisa. */
+  trechos: Record<Parte, string>;
+}
+
+const regra = (padrao: string) => new RegExp(`${INICIO}${padrao}${FIM}`, "u");
+
+const ANTECEDENCIA =
+  "(?:(?:10|dez) ?min(?:utos?)?(?: antes)?|(?:1|uma) ?h(?:ora)?(?: antes)?|(?:1|um) dia(?: antes)?" +
+  "|na vespera|no dia anterior|na (?:mesma )?hora(?! d[aeo]s? )|no dia(?! \\d))";
+const AVISAR = regra(
+  `(?:(?:e |para |pra )?(?:me )?(?:avisa|avise|avisar|lembra|lembre|lembrar)(?:-me| me)? )(${ANTECEDENCIA}(?:(?:,| e|, e) ${ANTECEDENCIA})*)`,
+);
+const NAO_AVISAR = regra("(?:sem avisos?|nao (?:me )?avis(?:a|e|ar))(?! )");
+
+/** "toda sexta" e "todo dia 5" dizem de uma vez o dia e a repetição. */
+const TODA_SEXTA = regra(`tod[ao]s?(?: [ao]s)? (${DIAS_DA_SEMANA})s?(?:-feiras?| feiras?)?`);
+const TODO_DIA_5 = regra("todo(?: o)? dia (\\d{1,2})(?! ?(?:h|:))");
+const REPETICOES: [padrao: RegExp, repetir: Repetir][] = [
+  [regra("(?:tod[ao]s?(?: as)? semanas?|semanalmente|a cada semana)"), "semana"],
+  [regra("(?:todo(?:s os)? (?:mes|meses)|mensalmente|a cada mes)"), "mes"],
+  [regra("(?:todo(?:s os)? anos?|anualmente|a cada ano)"), "ano"],
+];
+
+// O "às" com crase vira "@s" antes de comparar: ele anuncia uma hora, e "as 14 cadeiras" não.
+const AS = "(?:(?:a partir d|d|para |pra |ate )?[@a]s )?";
+const PERIODO = "(?: (?:da|de) (manha|tarde|noite|madrugada))?";
+/** "curso de 8h" e "por 2h" são duração. "2h antes" é de um aviso que não existe. */
+const NAO_E_DURACAO = "(?<!(?:de|por|durante|cada) )";
+const HORAS = [
+  `${NAO_E_DURACAO}${AS}(\\d{1,2})(?:h|:)(\\d{2})(?: ?(?:hs?|hrs|min))?${PERIODO}`,
+  `${NAO_E_DURACAO}${AS}(\\d{1,2}) ?(?:hs?|hrs?|horas?)(?: e (meia))?${PERIODO}(?! antes)`,
+  `(?:a partir d|d)?@s (\\d{1,2})(?: e (meia))?${PERIODO}`,
+  `as (\\d{1,2})(?: e (meia))?${PERIODO}$`,
+  `(\\d{1,2})(?: e (meia))? da (manha|tarde|noite|madrugada)`,
+  "(?:ao )?(meio)[- ]dia(?: e (meia))?",
+].map(regra);
+/** "14h às 16h": só o começo vira hora, e o texto fica inteiro para não perder o fim. */
+const ATE = /^ ?(?:-|ate|a|[@a]s)(?: [@a]s)? ?\d{1,2}(?:[:h]| |$)/;
+const DAQUI_A = regra("(?:daqui(?: a)?|em) (\\d{1,3}|uma|meia) ?(min(?:utos?)?|h(?:oras?)?)");
+
+const comCrase = (texto: string) => simplificar(texto.replace(/às /gi, "@s "));
+
+/**
+ * Separa a data, a hora, a repetição e os avisos do nome do compromisso. O que estiver em
+ * `recusados` não é procurado, e continua no texto. Sem nada além da data, o texto sai vazio.
+ */
+export function lerCompromisso(
+  digitado: string,
+  agora: Momento,
+  recusados: Partial<Record<Parte, boolean>> = {},
+): CompromissoLido {
+  const lido: CompromissoLido = {
+    texto: arrumar(digitado),
+    dia: null,
+    hora: null,
+    repetir: null,
+    avisos: null,
+    trechos: { dia: "", hora: "", repetir: "", avisos: "" },
+  };
+  /** Procura no que ainda não foi entendido. Se `usar` recusar o que foi achado, o texto não muda. */
+  const procurar = (padrao: RegExp, usar: (partes: string[]) => Parte[] | null) => {
+    const achado = padrao.exec(comCrase(lido.texto));
+    const partes = achado && usar(achado as string[]);
+    if (!partes) return false;
+    const { resto, trecho } = tirar(lido.texto, achado);
+    lido.texto = resto;
+    for (const parte of partes) lido.trechos[parte] = trecho;
+    return true;
+  };
+
+  // Os avisos primeiro: "avisar 1h antes" não é uma hora do dia.
+  if (!recusados.avisos) {
+    procurar(NAO_AVISAR, () => ((lido.avisos = 0), ["avisos"])) ||
+      procurar(AVISAR, ([, quais]) => ((lido.avisos = lerAvisos(quais!)), ["avisos"]));
+  }
+  if (!recusados.dia && !recusados.hora) {
+    procurar(DAQUI_A, ([, quantos, unidade]) => {
+      const numero = quantos === "uma" ? 1 : quantos === "meia" ? 0.5 : Number(quantos);
+      Object.assign(lido, somarMinutos(agora, unidade!.startsWith("h") ? numero * 60 : numero));
+      return ["dia", "hora"];
+    });
+  }
+  if (!recusados.hora && !lido.hora) {
+    const simples = comCrase(lido.texto);
+    for (const padrao of HORAS) {
+      const achado = padrao.exec(simples);
+      const hora = achado && lerHora(achado as string[]);
+      if (!hora) continue;
+      lido.hora = hora;
+      const { resto, trecho } = tirar(lido.texto, achado);
+      lido.trechos.hora = trecho;
+      if (!ATE.test(simples.slice(achado.index + achado[0].length))) lido.texto = resto;
+      break;
+    }
+  }
+  if (!recusados.dia && !lido.dia) {
+    const repete = (repetir: Repetir): Parte[] => {
+      if (recusados.repetir) return ["dia"];
+      lido.repetir = repetir;
+      return ["dia", "repetir"];
+    };
+    procurar(TODA_SEXTA, ([, nome]) => {
+      const alvo = SEMANA.findIndex((dia) => simplificar(dia) === nome);
+      const falta = (alvo - abrir(agora.dia).getUTCDay() + 7) % 7;
+      // Hoje também vale, se a hora ainda não passou.
+      const passou = falta === 0 && lido.hora !== null && lido.hora <= agora.hora;
+      lido.dia = somarDias(agora.dia, passou ? 7 : falta);
+      return repete("semana");
+    }) ||
+      procurar(TODO_DIA_5, ([, numero]) => {
+        lido.dia = acharDia(`dia ${numero}`, agora.dia, true)?.dia ?? null;
+        return lido.dia ? repete("mes") : null;
+      });
+  }
+  if (!recusados.repetir && !lido.repetir) {
+    REPETICOES.some(([padrao, repetir]) => procurar(padrao, () => ((lido.repetir = repetir), ["repetir"])));
+  }
+  if (!recusados.dia && !lido.dia) {
+    const achado = acharDia(lido.texto, agora.dia, true);
+    if (achado) {
+      lido.dia = achado.dia;
+      lido.texto = achado.texto;
+      lido.trechos.dia = achado.trecho;
+    }
+  }
+  return lido;
+}
+
+const lerAvisos = (quais: string) =>
+  (/na (?:mesma )?hora|no dia(?! anterior)/.test(quais) ? AVISO.naHora : 0) |
+  (/min/.test(quais) ? AVISO.dezMinutos : 0) |
+  (/(?:1|uma) ?h/.test(quais) ? AVISO.umaHora : 0) |
+  (/(?:1|um) dia|vespera|anterior/.test(quais) ? AVISO.umDia : 0);
+
+function lerHora([, numero, minutos, periodo]: string[]): string | null {
+  let hora = numero === "meio" ? 12 : Number(numero);
+  // "8 da noite" são 20h. "Meio-dia" não tem período.
+  if (/tarde|noite/.test(periodo ?? "") && hora < 12) hora += 12;
+  const minuto = minutos === "meia" ? 30 : Number(minutos ?? 0);
+  return hora < 24 && minuto < 60 ? `${doisDigitos(hora)}:${doisDigitos(minuto)}` : null;
+}
 
 const UNIDADE = "(kg|quilos?|g|gramas?|l|litros?|ml|cx|caixas?|pct|pacotes?|d[uú]zias?|un|unidades?|latas?|garrafas?)";
 const NUMERO = "(\\d{1,4}(?:[.,]\\d{1,3})?)";

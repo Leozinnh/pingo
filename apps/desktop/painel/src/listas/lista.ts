@@ -1,6 +1,6 @@
 /**
  * Uma lista de linhas que se marcam, editam, apagam e reordenam, com o mouse ou só com o teclado.
- * Tarefas, compras e desejos usam a mesma; cada aba diz o que há dentro da linha.
+ * Tarefas, agenda, compras e desejos usam a mesma; cada aba diz o que há dentro da linha.
  */
 import { dica } from "../casca";
 import { botaoDeIcone, el, icone } from "../dom";
@@ -20,11 +20,12 @@ export interface Editor {
 interface Modelo<T> {
   rotulo: string;
   /** Nome da ação de marcar, para quem não vê o desenho. */
-  nomeDeMarcar: string;
-  feito(item: T): boolean;
+  nomeDeMarcar?: string;
+  feito?(item: T): boolean;
+  /** Sem isto, as linhas não têm onde marcar. */
+  marcar?(item: T): void;
   corpo(item: T): (Node | null | false)[];
   classe?(item: T): string;
-  marcar(item: T): void;
   apagar(item: T): void;
   editar(item: T): Editor;
   /** Sem isto, a lista não se reordena. `posicao` já desconta a própria linha. */
@@ -59,7 +60,7 @@ export class Lista<T extends { id: string }> {
       dica(
         this.editando
           ? "Enter salva  ·  Esc cancela"
-          : `Espaço marca  ·  Enter edita  ·  Del apaga${this.modelo.mover ? "  ·  Alt+↑↓ move" : ""}`,
+          : `${this.modelo.marcar ? "Espaço marca  ·  " : ""}Enter edita  ·  Del apaga${this.modelo.mover ? "  ·  Alt+↑↓ move" : ""}`,
       );
     });
     this.elemento.addEventListener("focusout", () => {
@@ -135,19 +136,19 @@ export class Lista<T extends { id: string }> {
     if (this.editando?.id === item.id) {
       return el("li", { className: "linha editando" }, this.editando.editor.elemento);
     }
-    const feito = modelo.feito(item);
+    const feito = modelo.feito?.(item) ?? false;
     const marca = el(
       "button",
       { type: "button", className: "marca", role: "checkbox", tabIndex: -1, ariaChecked: String(feito) },
       icone("feito"),
     );
-    marca.ariaLabel = marca.title = feito ? "Desmarcar" : modelo.nomeDeMarcar;
+    marca.ariaLabel = marca.title = feito ? "Desmarcar" : (modelo.nomeDeMarcar ?? "");
     const lixo = botaoDeIcone("lixo", "Apagar", () => {}, "apagar");
     lixo.tabIndex = -1;
     const linha = el(
       "li",
       { className: `linha ${feito ? "feita" : ""} ${modelo.classe?.(item) ?? ""}`, tabIndex: item.id === this.atual ? 0 : -1 },
-      marca,
+      modelo.marcar && marca,
       el("div", { className: "corpo" }, ...modelo.corpo(item)),
       lixo,
       modelo.mover && el("span", { className: "pega", title: "Arraste para mudar a ordem" }, icone("pega")),
@@ -211,7 +212,7 @@ export class Lista<T extends { id: string }> {
     else if (e.key === "ArrowDown") ir(Math.min(indice + 1, this.itens.length - 1));
     else if (e.key === "Home") ir(0);
     else if (e.key === "End") ir(this.itens.length - 1);
-    else if (e.key === " ") this.modelo.marcar(item);
+    else if (e.key === " ") this.modelo.marcar?.(item);
     else if (e.key === "Enter" || e.key === "F2") this.editar(item.id);
     else if (e.key === "Delete") this.modelo.apagar(item);
     else return;
@@ -235,7 +236,7 @@ export class Lista<T extends { id: string }> {
     const item = this.itens.find((i) => i.id === id);
     if (!item) return;
     this.atual = item.id;
-    if (alvo.closest(".marca")) this.modelo.marcar(item);
+    if (alvo.closest(".marca")) this.modelo.marcar?.(item);
     else if (alvo.closest(".apagar")) this.modelo.apagar(item);
     else if (!alvo.closest("button, .pega")) this.editar(item.id);
   }

@@ -8,9 +8,11 @@ use serde::{Deserialize, Serialize};
 use super::fichas::{Anim, Lado};
 
 mod brincando;
+mod poleiro;
 
 use brincando::Passo;
 pub use brincando::mao_ate_os_pes;
+pub use poleiro::Borda;
 
 /// O que ele faz quando ninguém mexe com ele.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,6 +40,17 @@ pub struct Mundo {
     pub pode_sentar: bool,
     /// 1.0 em um monitor a 100%.
     pub escala: f64,
+}
+
+/// Por que ele deixa o passeio de lado por um tempo.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Pausa {
+    #[default]
+    Nenhuma,
+    /// Está falando em um balão: fica onde está, para dar para clicar.
+    Conversa,
+    /// Descansa junto com a pessoa, sentado.
+    Descanso,
 }
 
 /// O que a janela deve desenhar: o ponto entre os pés fica em (`x`, `y`).
@@ -143,6 +156,7 @@ const ALTURA_DO_PULO: f64 = 90.0;
 pub struct Pingo {
     estado: Estado,
     modo: Modo,
+    pausa: Pausa,
     lado: Lado,
     /// Quadro da animação; a parte quebrada é o tempo já passado dentro dele.
     quadro: f64,
@@ -161,6 +175,12 @@ pub struct Pingo {
     ocupadas: Vec<Mundo>,
     /// O monitor para onde está indo a pé.
     viagem: Option<Mundo>,
+    /// A janela em que ele pode sentar agora.
+    borda: Option<Borda>,
+    /// A caminho dela: em que ponto vai sentar, contado da esquerda da janela.
+    subida: Option<f64>,
+    /// Está nela, ou no pulo até ela, neste ponto.
+    apoio: Option<f64>,
     /// Segundos que faltam para ele poder se assustar de novo.
     calma: f64,
     acaso: Acaso,
@@ -174,8 +194,10 @@ impl Pingo {
         let (min, max) = limites(&mundo);
         let x = acaso.entre(min, max);
         Pingo {
-            estado: Estado::Caindo { velocidade: 0.0, de: mundo.topo },
+            // Chega caindo do alto, mas sem ficar tonto toda vez que abre.
+            estado: Estado::Caindo { velocidade: 0.0, de: altura_sem_tontura(&mundo) },
             modo,
+            pausa: Pausa::Nenhuma,
             lado: Lado::Dir,
             quadro: 0.0,
             giro: None,
@@ -187,6 +209,9 @@ impl Pingo {
             telas,
             ocupadas: Vec::new(),
             viagem: None,
+            borda: None,
+            subida: None,
+            apoio: None,
             calma: 0.0,
             acaso,
         }
@@ -327,6 +352,20 @@ impl Pingo {
         }
     }
 
+    /// Só muda o que ele faz por conta própria: queda, arraste e festa seguem até o fim.
+    pub fn pausar(&mut self, pausa: Pausa) {
+        if std::mem::replace(&mut self.pausa, pausa) == pausa {
+            return;
+        }
+        match (pausa, self.estado) {
+            (Pausa::Conversa, _) => self.esperou(),
+            (Pausa::Descanso, Estado::Parado { .. } | Estado::Andando { .. }) => {
+                self.mudar(Estado::Parado { resta: 0.2 });
+            }
+            _ => {}
+        }
+    }
+
     /// Para de andar, para não fugir de quem está falando com ele.
     pub fn esperou(&mut self) {
         if matches!(self.estado, Estado::Andando { .. }) {
@@ -391,6 +430,8 @@ impl Pingo {
                 self.prender_na_tela();
                 self.mudar(Estado::Caindo { velocidade: 0.0, de: self.y });
             }
+            // A janela em que ele está não saiu do lugar.
+            _ if self.apoio.is_some() => {}
             _ => {
                 self.prender_na_tela();
                 self.y = mundo.chao;
@@ -456,7 +497,13 @@ impl Pingo {
         self.estado = estado;
         self.quadro = 0.0;
         if !matches!(estado, Estado::Andando { .. }) {
-            self.viagem = None;
+            (self.viagem, self.subida) = (None, None);
+        }
+        if matches!(
+            estado,
+            Estado::Andando { .. } | Estado::Arrastado | Estado::Caindo { .. } | Estado::Brincando(_)
+        ) {
+            self.apoio = None;
         }
         let para = self.anim().ficha().giro;
         let falta = (para - self.angulo).abs();
@@ -498,6 +545,18 @@ impl Pingo {
     }
 
     fn decidir(&mut self) {
+        if self.pausa == Pausa::Descanso && (self.mundo.pode_sentar || self.apoio.is_some()) {
+            return self.mudar(Estado::Sentando);
+        }
+        if self.pausa != Pausa::Nenhuma {
+            return self.ficar_parado();
+        }
+        if self.apoio.is_some() {
+            return self.decidir_na_janela();
+        }
+        if self.modo == Modo::Passear && self.quis_subir() {
+            return;
+        }
         let (min, max) = limites(&self.mundo);
         let destino = match self.modo {
             Modo::Cantinho if max - self.x >= 1.0 => Some(max),
@@ -561,9 +620,13 @@ impl Pingo {
 
     fn pular_para(&mut self, tela: Mundo) {
         let (min, max) = limites(&tela);
-        let para = (self.x.clamp(min, max), tela.chao);
+        self.apoio = None;
+        self.pular_ate_ponto((self.x.clamp(min, max), tela.chao));
+    }
+
+    fn pular_ate_ponto(&mut self, para: (f64, f64)) {
         let escala = self.mundo.escala;
-        // O arco que passa `sobra` acima do mais alto dos dois chãos, na gravidade da queda.
+        // O arco que passa `sobra` acima do mais alto dos dois pontos, na gravidade da queda.
         let (desnivel, sobra) = ((para.1 - self.y).abs(), ALTURA_DO_PULO * escala);
         let arco = (desnivel + 2.0 * sobra + 2.0 * (sobra * (desnivel + sobra)).sqrt()) / 4.0;
         let duracao = (8.0 * arco / (GRAVIDADE * escala)).sqrt();
@@ -578,8 +641,15 @@ impl Pingo {
         self.estado = Estado::Pulando(pulo);
         if t == 1.0 {
             self.mundo = self.tela_perto(self.x, self.y - 10.0);
-            self.y = self.mundo.chao;
-            self.ficar_parado();
+            if self.apoio.is_some() {
+                self.mudar(Estado::Sentando);
+            } else if self.y < self.mundo.chao - 1.0 {
+                // A janela saiu de lá durante o pulo.
+                self.escorregar();
+            } else {
+                self.y = self.mundo.chao;
+                self.ficar_parado();
+            }
         }
     }
 
@@ -618,9 +688,10 @@ impl Pingo {
         let falta = destino - self.x;
         if falta.abs() <= passo {
             self.x = destino;
-            match self.viagem {
-                Some(tela) => self.pular_para(tela),
-                None => self.ficar_parado(),
+            match (self.viagem, self.subida) {
+                (Some(tela), _) => self.pular_para(tela),
+                (None, Some(ponto)) => self.subir(ponto),
+                (None, None) => self.ficar_parado(),
             }
             return;
         }
@@ -639,16 +710,19 @@ impl Pingo {
 
     fn cair(&mut self, velocidade: f64, de: f64, dt: f64) {
         let velocidade = velocidade + GRAVIDADE * self.mundo.escala * dt;
+        let (piso, apoio) = self.embaixo();
         self.y += velocidade * dt;
-        if self.y < self.mundo.chao {
+        if self.y < piso {
             self.estado = Estado::Caindo { velocidade, de };
             return;
         }
-        self.y = self.mundo.chao;
+        (self.y, self.apoio) = (piso, apoio);
         // Conta a altura que se vê na tela, e não a força da batida: assim vale o mesmo para
         // qualquer tamanho do Pingo.
         let maior = (self.mundo.chao - self.mundo.topo - ALTURA * self.mundo.escala).max(1.0);
-        match (self.mundo.chao - de) / maior {
+        match (piso - de) / maior {
+            // Colocado em cima da janela, senta logo.
+            queda if queda < QUEDA_TOMBO && apoio.is_some() => self.mudar(Estado::Sentando),
             queda if queda < QUEDA_TOMBO => self.ficar_parado(),
             queda if queda < QUEDA_TONTO => self.mudar(Estado::Tombo { voltas: 0 }),
             queda if queda < QUEDA_MUITO_TONTO => self.mudar(Estado::Tombo { voltas: 1 }),
@@ -660,6 +734,11 @@ impl Pingo {
         let (min, max) = limites(&self.mundo);
         self.x = self.x.clamp(min, max);
     }
+}
+
+/// De onde ele pode cair neste monitor sem ficar tonto, por mais alto que esteja.
+fn altura_sem_tontura(m: &Mundo) -> f64 {
+    m.chao - (m.chao - m.topo - ALTURA * m.escala) * QUEDA_TONTO * 0.99
 }
 
 fn limites(m: &Mundo) -> (f64, f64) {
@@ -884,6 +963,40 @@ mod testes {
     }
 
     #[test]
+    fn conversando_fica_onde_esta_e_descansando_senta() {
+        let mut p = no_chao(MUNDO, 3);
+        ate(&mut p, |p| matches!(p.estado, Estado::Andando { .. }));
+        p.pausar(Pausa::Conversa);
+        let x = p.cena().x;
+        for _ in 0..20_000 {
+            p.tique(DT);
+        }
+        assert_eq!(p.cena().x, x);
+        p.pausar(Pausa::Descanso);
+        ate(&mut p, |p| matches!(p.estado, Estado::Sentado { .. }));
+        assert_eq!(p.cena().x, x);
+        p.pausar(Pausa::Nenhuma);
+        ate(&mut p, |p| matches!(p.estado, Estado::Andando { .. }));
+    }
+
+    #[test]
+    fn pausa_nao_interrompe_arraste_nem_queda() {
+        let mut p = no_chao(MUNDO, 3);
+        p.apertou(500.0, 900.0);
+        p.arrastou(500.0, 100.0);
+        for pausa in [Pausa::Descanso, Pausa::Conversa] {
+            p.pausar(pausa);
+            p.clicou();
+            assert!(p.arrastado());
+        }
+        p.soltou(500.0, 100.0);
+        p.pausar(Pausa::Descanso);
+        p.clicou();
+        assert!(matches!(p.estado, Estado::Caindo { .. }));
+        ate(&mut p, |p| matches!(p.estado, Estado::Sentado { .. }));
+    }
+
+    #[test]
     fn nao_senta_sem_espaco_para_as_pernas() {
         let mut p = no_chao(Mundo { pode_sentar: false, ..MUNDO }, 3);
         for _ in 0..50_000 {
@@ -987,6 +1100,17 @@ mod testes {
                 assert!((segundos < 1.5) == (voltas == 0), "levou {segundos} s");
             }
         }
+    }
+
+    #[test]
+    fn chega_do_alto_sem_ficar_tonto() {
+        let mut p = Pingo::novo(vec![MUNDO], Modo::Passear, 7);
+        assert_eq!(p.cena().y, MUNDO.topo);
+        ate(&mut p, |p| {
+            assert!(!matches!(p.estado, Estado::Tonto { .. }));
+            matches!(p.estado, Estado::Parado { .. })
+        });
+        assert_eq!(p.cena().y, MUNDO.chao);
     }
 
     #[test]

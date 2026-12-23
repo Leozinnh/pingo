@@ -159,6 +159,18 @@
           "markdownDescription": "Enables the ligar_atalho command without any pre-configured scope."
         },
         {
+          "description": "Enables the pomodoro command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pomodoro",
+          "markdownDescription": "Enables the pomodoro command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pomodoro_pedir command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pomodoro-pedir",
+          "markdownDescription": "Enables the pomodoro_pedir command without any pre-configured scope."
+        },
+        {
           "description": "Enables the restaurar command without any pre-configured scope.",
           "type": "string",
           "const": "allow-restaurar",
@@ -205,6 +217,18 @@
           "type": "string",
           "const": "deny-ligar-atalho",
           "markdownDescription": "Denies the ligar_atalho command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pomodoro command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pomodoro",
+          "markdownDescription": "Denies the pomodoro command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pomodoro_pedir command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pomodoro-pedir",
+          "markdownDescription": "Denies the pomodoro_pedir command without any pre-configured scope."
         },
         {
           "description": "Denies the restaurar command without any pre-configured scope.",

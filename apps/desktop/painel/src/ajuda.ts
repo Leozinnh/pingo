@@ -11,9 +11,9 @@ const TECLAS: [parte: string, linhas: [teclas: string, efeito: string][]][] = [
   [
     "No painel",
     [
-      ["Ctrl+1 a 5", "Muda de aba"],
+      ["Ctrl+1 a 6", "Muda de aba"],
       ["Ctrl+N", "Vai para o campo de criar"],
-      ["Ctrl+T", "Troca entre Hoje e Todas, ou de lista de compras"],
+      ["Ctrl+T", "Troca entre Hoje e Todas, de lista de compras, ou vai para o calendário da agenda"],
       ["Ctrl+F", "Busca nas notas"],
       ["Ctrl+Z", "Desfaz"],
       ["Esc", "Cancela ou, se não houver o que cancelar, fecha o painel"],
@@ -30,10 +30,22 @@ const TECLAS: [parte: string, linhas: [teclas: string, efeito: string][]][] = [
     ],
   ],
   [
+    "No calendário da agenda",
+    [
+      ["↑ ↓ ← →", "Anda pelos dias"],
+      ["Page Up, Page Down", "Muda de mês"],
+      ["Home", "Volta para hoje"],
+      ["Enter", "Mostra o dia, e o que você criar entra nele. Esc volta aos próximos"],
+    ],
+  ],
+  [
     "Ao escrever",
     [
-      ["amanhã, sexta, 25/12", "Vira a data da tarefa"],
+      ["amanhã, sexta, 25/12", "Vira a data da tarefa ou do compromisso"],
       ["! ou !!", "Tarefa importante ou urgente"],
+      ["14h, 9:30", "Vira a hora do compromisso"],
+      ["toda semana, todo ano", "O compromisso se repete"],
+      ["avisar 1h antes", "Muda quando o Pingo avisa"],
       ["2 leite, 1,5 kg de carne", "Vira a quantidade na lista de compras"],
       ["R$ 350", "Vira o preço do desejo"],
     ],

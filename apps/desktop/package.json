@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build --no-bundle",
+    "instalador": "tauri build --bundles nsis",
     "painel": "tsc -p painel && vite build painel --outDir ../dist --emptyOutDir",
     "test": "npm run painel && node --test \"painel/testes/*.test.ts\" && cargo test --manifest-path src-tauri/Cargo.toml"
   },

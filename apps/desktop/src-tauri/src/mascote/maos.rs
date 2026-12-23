@@ -14,7 +14,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON, VK_XBUTTON1,
     VK_XBUTTON2,
 };
-use windows::Win32::UI::Shell::{QUNS_ACCEPTS_NOTIFICATIONS, QUNS_QUIET_TIME, SHQueryUserNotificationState};
+use windows::Win32::UI::Shell::{
+    QUNS_ACCEPTS_NOTIFICATIONS, QUNS_NOT_PRESENT, QUNS_QUIET_TIME, SHQueryUserNotificationState,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     CURSOR_SHOWING, CURSORINFO, EnumWindows, GUI_INMOVESIZE, GUITHREADINFO, GW_OWNER, GWL_EXSTYLE, GWL_STYLE,
     GetClassNameW, GetCursorInfo, GetCursorPos, GetGUIThreadInfo, GetWindow, GetWindowLongW, GetWindowRect,
@@ -25,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::BOOL;
 
-use super::balao::{Area, Balao};
+use super::balao::{self, Area, Balao};
 use super::brincadeiras::{Agora, Brincadeiras, Computador, Retangulo, Vista};
 use super::estado::Pingo;
 use super::tela_cheia;
@@ -33,7 +35,7 @@ use super::tela_cheia;
 /// O papel de parede e os ícones: não contam como janela.
 const FUNDO: [&str; 2] = ["Progman", "WorkerW"];
 /// Partes do Windows em que não se mexe.
-const SISTEMA: [&str; 4] =
+pub const SISTEMA: [&str; 4] =
     ["Shell_TrayWnd", "Shell_SecondaryTrayWnd", "NotifyIconOverflowWindow", "Windows.UI.Core.CoreWindow"];
 
 pub struct Maos {
@@ -58,8 +60,26 @@ impl Maos {
         self.brincadeiras.parar(pingo, &mut self.windows);
     }
 
+    /// Diz um aviso e fica parado ao lado dele.
+    pub fn avisar(&mut self, texto: &str, pingo: &mut Pingo) {
+        self.parar(pingo);
+        self.windows.balao.avisar(texto);
+        pingo.ficar_quieto(balao::AVISO);
+    }
+
+    /// Há um aviso no balão.
+    pub fn avisando(&self) -> bool {
+        self.windows.balao.avisando()
+    }
+
+    pub fn tirar_aviso(&mut self) {
+        self.windows.balao.calar();
+    }
+
     pub fn tique(&mut self, dt: f64, pingo: &mut Pingo) {
-        self.brincadeiras.tique(dt, pingo, &mut self.windows);
+        if !self.avisando() {
+            self.brincadeiras.tique(dt, pingo, &mut self.windows);
+        }
         let (cena, mundo) = (pingo.cena(), pingo.mundo());
         let cabeca = cena.y - cena.anim.ficha().ancora.y * mundo.escala;
         let area =
@@ -121,16 +141,7 @@ impl Computador for Windows {
     }
 
     fn janelas(&self) -> Vec<Vista> {
-        unsafe extern "system" fn anotar(hwnd: HWND, lista: LPARAM) -> BOOL {
-            // SAFETY: `lista` é o vetor logo abaixo, vivo durante toda a chamada.
-            unsafe { (*(lista.0 as *mut Vec<Vista>)).extend(olhar(hwnd)) };
-            true.into()
-        }
-        let mut lista = Vec::new();
-        unsafe {
-            let _ = EnumWindows(Some(anotar), LPARAM(&raw mut lista as isize));
-        }
-        lista
+        listar()
     }
 
     fn janela(&self, id: isize) -> Agora {
@@ -169,8 +180,25 @@ impl Computador for Windows {
     }
 
     fn calar(&mut self) {
-        self.balao.calar();
+        // As brincadeiras não apagam um aviso.
+        if !self.balao.avisando() {
+            self.balao.calar();
+        }
     }
+}
+
+/// As janelas que aparecem na tela, da frente para trás.
+pub fn listar() -> Vec<Vista> {
+    unsafe extern "system" fn anotar(hwnd: HWND, lista: LPARAM) -> BOOL {
+        // SAFETY: `lista` é o vetor logo abaixo, vivo durante toda a chamada.
+        unsafe { (*(lista.0 as *mut Vec<Vista>)).extend(olhar(hwnd)) };
+        true.into()
+    }
+    let mut lista = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(anotar), LPARAM(&raw mut lista as isize));
+    }
+    lista
 }
 
 fn retangulo(r: &RECT) -> Retangulo {
@@ -180,7 +208,7 @@ fn retangulo(r: &RECT) -> Retangulo {
 /// Descreve uma janela, se ela aparece na tela e não é do Pingo.
 ///
 /// Nada aqui espera resposta da outra janela: tudo é perguntado ao próprio Windows.
-unsafe fn olhar(hwnd: HWND) -> Option<Vista> {
+pub unsafe fn olhar(hwnd: HWND) -> Option<Vista> {
     unsafe {
         if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
             return None;
@@ -232,6 +260,11 @@ unsafe fn olhar(hwnd: HWND) -> Option<Vista> {
             && !protegido(processo);
         Some(Vista { id: hwnd.0 as isize, inteira: retangulo(&inteira), visivel: retangulo(&visivel), comum })
     }
+}
+
+/// Ninguém vê a tela agora.
+pub fn tela_bloqueada() -> bool {
+    unsafe { SHQueryUserNotificationState() }.is_ok_and(|estado| estado == QUNS_NOT_PRESENT)
 }
 
 /// O programa roda como administrador. Na dúvida, sim.

@@ -43,11 +43,14 @@ servidor, do login (fase 5) e da ligação entre os dois PCs (fases 6 e 8). Plan
 ### Painel (fase 3)
 
 Clicar no Pingo faz ele comemorar e abre o painel nas tarefas, com o cursor pronto para digitar. Ctrl+Alt+P faz o mesmo
-de qualquer programa. São cinco abas, uma para cada coisa, com Ctrl+1 a 5:
+de qualquer programa. São seis abas, uma para cada coisa, com Ctrl+1 a 6:
 
 - **Tarefas:** Hoje (com as atrasadas) e Todas, em grupos por dia; prioridade; concluídas recolhidas. O campo entende a
   data no texto ("pagar luz amanhã", "sexta", "25/12") e `!` ou `!!`, mostra o que entendeu e deixa recusar. O que é criado
   em Hoje já nasce com a data de hoje. Arrastar para outro grupo muda o dia
+- **Agenda:** os próximos compromissos em grupos por dia e o calendário do mês, com uma marca nos dias que têm algo. Clicar
+  em um dia mostra só ele, e o que for criado entra ali. O campo entende dia, hora, repetição e avisos ("dentista sexta 14h",
+  "aniversário da mãe 12/03 todo ano", "reunião amanhã 9:30 avisar 1h antes")
 - **Compras:** várias listas; entende "2 leite", "leite 2x" e "1,5 kg de carne"; limpar comprados
 - **Desejos:** preço, link e o quanto se quer, com o total; os realizados ficam em uma gaveta
 - **Notas:** a primeira linha é o título; busca sem ligar para acentos, fixar no topo, salvamento automático
@@ -62,11 +65,14 @@ mostra os atalhos e liga ou desliga o Ctrl+Alt+P. O que se apaga ou conclui volt
 | `src-tauri/src/atalho.rs` | O Ctrl+Alt+P, em uma linha de execução própria |
 | `src-tauri/src/banco.rs` | O SQLite: tabelas, migrações, gravar, apagar e restaurar |
 | `src-tauri/src/listas.rs` | Os comandos que a tela chama |
+| `src-tauri/src/agenda.rs` | A linha de execução que dorme até o próximo aviso da agenda |
+| `src-tauri/src/agenda/contas.rs` | Quando avisar e o que dizer. Recebe a hora de fora, por isso é testado sem esperar |
 | `painel/src/main.ts`, `casca.ts`, `avisos.ts`, `ajuda.ts` | Abas, linha de luz, recados com desfazer e a tela de atalhos |
 | `painel/src/abas/` | Uma tela por arquivo, que exporta `titulo` e `montar(onde)`, com o que fazer ao sair |
 | `painel/src/listas/dados.ts` | As listas na memória e a fila de gravação |
 | `painel/src/listas/lista.ts`, `campo.ts` | A lista (teclado, edição no lugar, arraste) e o campo de criar |
-| `painel/src/listas/leitura.ts` | Entende datas, quantidades, preços e links; testado em `painel/testes` |
+| `painel/src/listas/mes.ts`, `repeticao.ts` | O calendário do mês; em que dias um compromisso acontece, com as mesmas contas de `contas.rs` |
+| `painel/src/listas/leitura.ts` | Entende datas, horas, quantidades, preços e links; testado em `painel/testes` |
 | `painel/src/tema.css`, `listas.css` | Cores e casca; as listas, tudo dentro de `.listas` |
 
 - **Dados:** SQLite em `%APPDATA%\br.pingo.desktop\pingo.db`, com WAL. Cada registro tem identificador único, criado em,
@@ -77,10 +83,19 @@ mostra os atalhos e liga ou desliga o Ctrl+Alt+P. O que se apaga ou conclui volt
 - **Permissões:** a janela só chama os comandos declarados em `build.rs`, `capabilities/painel.json` e `main.rs`. Um comando
   novo precisa entrar nos três, ou é recusado. O texto da pessoa só entra na tela como texto, e links só abrem com um
   clique e se forem http ou https.
+- **Avisos da agenda:** quem avisa é o Pingo, no balão, mesmo com o painel fechado. Podem ser vários: na hora, 10 minutos,
+  1 hora e 1 dia antes. O padrão é 1 dia antes e, com hora marcada, também 1 hora antes. Os de dia todo saem às 9h.
+  - A linha de execução dorme até o próximo aviso, no máximo 1 minuto por vez, por causa da suspensão e de mudanças no
+    relógio. Sem nada marcado, dorme até algo ser salvo. O banco só é aberto quando algo muda ou para anotar o que já foi
+    avisado (`avisado_ate`), que é o que impede um aviso de se repetir quando o Pingo é reaberto.
+  - O balão fica 30 segundos ou até o clique, que abre a agenda. Ele não recebe o teclado. Com o Pingo escondido, algo em
+    tela cheia ou o PC bloqueado, o aviso espera.
+  - Aviso perdido com o PC desligado sai na próxima abertura, até 1 dia depois do compromisso ("Era hoje às 14h: ...").
+    Vários juntos viram um balão só.
+  - Dia 31 em mês curto vale o último dia do mês, e 29/02 em ano comum vale 28/02.
 - **Testar sem mexer nos dados de verdade:** abrir com a variável `PINGO_DADOS` valendo outra pasta.
 
-A **agenda** fica para depois: data, hora opcional e aviso antecipado (ex.: "Virada do ano", 31/12, avisar um dia antes);
-repetir todo ano. O chat ganha uma aba na fase 5. O menu ganha também falar ou ficar mudo, junto com a voz.
+O chat ganha uma aba na fase 5. O menu ganha também falar ou ficar mudo, junto com a voz.
 
 ### Avisos no celular (a confirmar com o usuário)
 
@@ -111,12 +126,15 @@ Código em `apps/desktop/src-tauri/src`:
 | `mascote/janela.rs` | A janela transparente e o mouse |
 | `mascote/brincadeiras.rs` | Escolhe quando e como ele brinca, sem nada de Windows |
 | `mascote/estado/brincando.rs` | Os movimentos do corpo nas brincadeiras |
+| `mascote/estado/poleiro.rs` | Subir, sentar, acompanhar e cair da janela ativa |
+| `mascote/janelas.rs` | Diz ao mascote onde está a borda da janela ativa e se ela está à vista |
 | `mascote/maos.rs` | Mexe no ponteiro e nas janelas, a pedido de `brincadeiras` |
 | `mascote/balao.rs` | O balão de fala, que não recebe cliques nem o teclado |
 | `mascote/piadas.rs` | O que ele fala |
 | `mascote/menu.rs` | O painel do botão direito e do ícone, desenhado por nós |
 | `mascote/ajustes.rs` | Salva modo, tamanho e se ele brinca em `ajustes.json` |
 | `bandeja.rs` | Ícone ao lado do relógio; clicar abre o menu |
+| `inicio.rs` | Liga e desliga a abertura junto com o Windows |
 
 - **Movimento liso:** andando, ele acompanha as atualizações do monitor (`DwmFlush`), em pixels inteiros. Em um PC
   forte são 60 passos por segundo em um monitor de 60 Hz e 55 em um de 165 Hz.
@@ -136,10 +154,40 @@ Código em `apps/desktop/src-tauri/src`:
   teclado e sem nada em tela cheia. O ponteiro desce uns 34 pixels e a janela anda no máximo 10, voltando ao lugar. Clique,
   digitação, menu ou arraste encerram na hora. Janelas maximizadas, encaixadas, do sistema ou abertas como administrador
   ficam de fora.
+- **Sentar na janela ativa:** só no modo passear e por sorteio. Ele procura a janela da frente a cada meio segundo e pula
+  para a metade direita da borda de cima, longe dos botões. Sentado nela, lê a posição a cada quadro para ir junto.
+  Minimizada, maximizada, fechada ou coberta naquele ponto, ele cai, sem ficar tonto. Solto com o mouse acima dela,
+  também pousa. Só lê a posição da janela, nunca o conteúdo.
 - **Sem virada brusca:** o corpo gira por quadros próprios, e toda troca de ação se dissolve em 0,12 s (0,05 s no giro).
 - Parado ou sentado, são só 20 quadros por segundo. Escondido, ele não gasta CPU.
 - As imagens ficam compactadas (QOI) na memória, com limite de 48 MB. Passando disso, sai a usada há mais tempo.
 - O chão é a borda de cima da barra de tarefas. Sem espaço para as pernas abaixo dela, ele não senta.
+
+## Pomodoro
+
+Fica em `src-tauri/src/pomodoro/`. As regras estão em `ciclo.rs`, sem nada do Windows e testadas com um relógio falso.
+
+- **Sempre começa desligado.** Liga e desliga no menu do botão direito ou na aba. Os tempos e a contagem do dia ficam em
+  `pomodoro.json`, na pasta de dados.
+- **Relógio:** conta o tempo de verdade, inclusive com o computador suspenso. Tela bloqueada ou suspensão que dure o
+  descanso inteiro vale como descanso e começa um foco novo. Se durar menos, o foco continua de onde parou.
+- **Só avisar:** um balão nativo ao lado dele, que não pega o teclado. Com ele escondido, o balão sai no canto da tela.
+- **Obrigar:** a tela de descanso é outro processo do mesmo programa (`--descanso`), sem navegador, e só existe durante o
+  descanso. Ela some se o tempo acabar, se o Pingo fechar ou ficar 10 s sem responder, e por um limite próprio de
+  tempo. Segurar o botão ou Esc por 5 s sempre sai. Não há ganchos de teclado nem mudança no Windows.
+- **Tela cheia:** com vídeo, jogo ou apresentação em qualquer monitor, a tela de descanso espera.
+- **Para testar** (só na versão de desenvolvimento): `PINGO_PRESSA=20` acelera o relógio e `PINGO_DESCANSO=pequeno` abre
+  a tela de descanso em uma janela pequena.
+
+## Instalador
+
+`npm --prefix apps/desktop run instalador` gera um instalador NSIS em português, só para o usuário atual, sem
+administrador. A configuração está em `bundle`, no `tauri.conf.json`; o `build` comum não gera instalador.
+
+- **Abrir com o Windows:** desligado por padrão. É o valor `Pingo` em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+  O nome precisa ser igual ao `productName`, porque o desinstalador apaga esse valor por ele.
+- **Dados:** ficam ao desinstalar, a não ser que a pessoa marque a opção de apagar.
+- **Assinatura:** não há, então o SmartScreen pode avisar.
 
 ## Voz
 

@@ -6,6 +6,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { falhar, podeDesfazer } from "../avisos";
+import type { Repetir } from "./leitura";
 
 interface Registro {
   id: string;
@@ -18,6 +19,16 @@ export interface Tarefa extends Registro {
   ordem: number;
   /** Datas com hora são milissegundos, como em `Date.now()`. */
   concluida_em: number | null;
+}
+export interface Compromisso extends Registro {
+  texto: string;
+  /** "AAAA-MM-DD". Se ele se repete, é o dia de que se contam os outros. */
+  dia: string;
+  /** "HH:MM"; `null` é o dia todo. */
+  hora: string | null;
+  repetir: Repetir;
+  /** Soma de `AVISO`, de `leitura.ts`. */
+  avisos: number;
 }
 export interface ListaDeCompras extends Registro {
   nome: string;
@@ -48,6 +59,7 @@ export interface Nota extends Registro {
 // As chaves são os nomes de `Tipo` em `src-tauri/src/banco.rs`.
 interface Tabelas {
   tarefas: Tarefa;
+  compromissos: Compromisso;
   listas: ListaDeCompras;
   compras: Compra;
   desejos: Desejo;
@@ -57,6 +69,7 @@ type Tipo = keyof Tabelas;
 
 const tabelas: { [T in Tipo]: Map<string, Tabelas[T]> } = {
   tarefas: new Map(),
+  compromissos: new Map(),
   listas: new Map(),
   compras: new Map(),
   desejos: new Map(),

@@ -6,13 +6,14 @@
 
 use std::cell::RefCell;
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWM_TIMING_INFO, DwmFlush, DwmGetCompositionTimingInfo};
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForMonitor, MDT_EFFECTIVE_DPI,
@@ -23,31 +24,41 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetCursorPos, HWND_TOPMOST, IDC_HAND, LoadCursorW,
-    MA_NOACTIVATE, MONITORINFOF_PRIMARY, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE,
-    PeekMessageW, PostMessageW, QS_ALLINPUT, RegisterClassW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ShowWindow, WM_APP, WM_CAPTURECHANGED, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_QUIT, WM_RBUTTONUP, WNDCLASSW, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WaitMessage,
+    MA_NOACTIVATE, MONITORINFOF_PRIMARY, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx,
+    PBT_APMRESUMEAUTOMATIC, PM_REMOVE, PeekMessageW, PostMessageW, QS_ALLINPUT, RegisterClassW, SW_HIDE,
+    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ShowWindow, WM_APP,
+    WM_CAPTURECHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_POWERBROADCAST,
+    WM_QUIT, WM_RBUTTONUP, WM_WTSSESSION_CHANGE, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK, WaitMessage,
 };
 use windows::core::{BOOL, w};
 
 use super::ajustes::Ajustes;
-use super::estado::{Mundo, Pingo};
+use super::estado::{Mundo, Pausa, Pingo};
 use super::fichas::{Anim, Lado};
-use super::maos::Maos;
+use super::janelas;
+use super::maos::{self, Maos};
 use super::menu::{self, Escolha, Vista};
 use super::ritmo::Ritmo;
 use super::sprites::{self, Acervo};
 use super::tela::{Imagem, Tela};
 use super::tela_cheia;
+use crate::agenda;
+use crate::inicio;
 use crate::painel::Aba;
+use crate::pomodoro::balao::{self, Aviso, Lugar};
+use crate::pomodoro::{self, Acao, Jeito};
 
 /// Pedido da bandeja para abrir o menu.
 const MSG_MENU: u32 = WM_APP + 1;
-/// Pedido do painel para comemorar. O `WM_APP + 2` é do menu.
-const MSG_COMEMORAR: u32 = WM_APP + 3;
+/// Há um recado em `RECADOS`. O `WM_APP + 2` é do menu.
+const MSG_RECADO: u32 = WM_APP + 3;
+/// A agenda tem algo a avisar. O texto fica com ela até a hora de mostrar.
+const MSG_AVISO: u32 = WM_APP + 10;
 /// O mouse precisa andar isto, com o botão apertado, para ser arraste e não clique.
 const LIMIAR_ARRASTE: f64 = 5.0;
+/// Depois que a janela dele se mexe, por quanto tempo ficar atento ao próximo movimento.
+const LEVADO: Duration = Duration::from_millis(500);
 /// Segundos entre as conferências da tela e da posição acima das outras janelas.
 const CONFERENCIA: f64 = 0.5;
 /// Segundos em que a imagem de uma ação se dissolve na da seguinte.
@@ -77,11 +88,44 @@ impl Controle {
             let _ = PostMessageW(Some(HWND(self.0 as _)), MSG_MENU, WPARAM(0), LPARAM(0));
         }
     }
+}
+
+/// O que o Pomodoro e o painel pedem ao Pingo.
+enum Recado {
+    /// `None` fecha o balão.
+    Dizer(Option<Aviso>),
+    Comemorar,
+    Descansar(bool),
+}
+
+static RECADOS: Mutex<Vec<Recado>> = Mutex::new(Vec::new());
+
+impl Controle {
+    /// Mostra um balão ao lado do Pingo, no lugar do que estiver aberto.
+    pub fn dizer(self, aviso: Option<Aviso>) {
+        self.mandar(Recado::Dizer(aviso));
+    }
 
     /// Faz festa, como em um clique, se ele estiver à vista e não estiver caindo nem no arraste.
     pub fn comemorar(self) {
+        self.mandar(Recado::Comemorar);
+    }
+
+    pub fn descansar(self, descansar: bool) {
+        self.mandar(Recado::Descansar(descansar));
+    }
+
+    fn mandar(self, recado: Recado) {
+        RECADOS.lock().unwrap_or_else(PoisonError::into_inner).push(recado);
         unsafe {
-            let _ = PostMessageW(Some(HWND(self.0 as _)), MSG_COMEMORAR, WPARAM(0), LPARAM(0));
+            let _ = PostMessageW(Some(HWND(self.0 as _)), MSG_RECADO, WPARAM(0), LPARAM(0));
+        }
+    }
+
+    /// Mostra o recado da agenda assim que der: escondido, ele espera para voltar.
+    pub fn avisar(self) {
+        unsafe {
+            let _ = PostMessageW(Some(HWND(self.0 as _)), MSG_AVISO, WPARAM(0), LPARAM(0));
         }
     }
 }
@@ -101,13 +145,14 @@ fn com_janela<T>(usar: impl FnOnce(&mut Janela) -> T) -> Option<T> {
 /// Abre a janela em uma linha de execução própria e espera ela existir.
 pub fn iniciar(
     arquivo_ajustes: PathBuf,
+    pomodoro: pomodoro::Controle,
     pedir: impl Fn(Pedido) + Send + 'static,
 ) -> Result<Controle, String> {
     let (avisar, esperar) = mpsc::channel();
     std::thread::Builder::new()
         .name("mascote".into())
         .spawn(move || {
-            let criada = unsafe { criar(arquivo_ajustes, Box::new(pedir)) }
+            let criada = unsafe { criar(arquivo_ajustes, pomodoro, Box::new(pedir)) }
                 .map_err(|e| format!("não consegui criar a janela do Pingo: {e}"));
             let abriu = criada.is_ok();
             let _ = avisar.send(criada.map(|hwnd| Controle(hwnd.0 as isize)));
@@ -119,7 +164,11 @@ pub fn iniciar(
     esperar.recv().map_err(|e| e.to_string())?
 }
 
-unsafe fn criar(arquivo_ajustes: PathBuf, pedir: Box<dyn Fn(Pedido)>) -> windows::core::Result<HWND> {
+unsafe fn criar(
+    arquivo_ajustes: PathBuf,
+    pomodoro: pomodoro::Controle,
+    pedir: Box<dyn Fn(Pedido)>,
+) -> windows::core::Result<HWND> {
     unsafe {
         // Posições em pixels reais de cada monitor, sem o Windows esticar a imagem.
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -150,7 +199,9 @@ unsafe fn criar(arquivo_ajustes: PathBuf, pedir: Box<dyn Fn(Pedido)>) -> windows
             Some(instancia),
             None,
         )?;
-        JANELA.set(Some(Janela::nova(hwnd, arquivo_ajustes, pedir)?));
+        JANELA.set(Some(Janela::nova(hwnd, arquivo_ajustes, pomodoro, pedir)?));
+        // Para o Pomodoro saber que a tela foi bloqueada. Sem isto, ele só não conta a ausência.
+        let _ = WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         Ok(hwnd)
     }
@@ -195,6 +246,12 @@ unsafe fn viver() {
             }
         }
         com_janela(|j| j.tique());
+        if menu::aberto()
+            && let Some(vista) = com_janela(|j| j.vista())
+        {
+            // O tempo do Pomodoro anda com o menu aberto.
+            menu::atualizar(vista);
+        }
     }
 }
 
@@ -217,11 +274,18 @@ unsafe extern "system" fn ao_receber(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
             }
             Some(())
         }
-        MSG_COMEMORAR => com_janela(|j| {
-            if !j.escondido && !j.tela_cheia {
-                j.maos.parar(&mut j.pingo);
-                j.pingo.clicou();
-            }
+        MSG_RECADO => com_janela(|j| j.ler_recados()),
+        WM_WTSSESSION_CHANGE => com_janela(|j| match wparam.0 as u32 {
+            WTS_SESSION_LOCK => j.pomodoro.bloquearam_a_tela(),
+            WTS_SESSION_UNLOCK => j.pomodoro.desbloquearam_a_tela(),
+            _ => {}
+        }),
+        WM_POWERBROADCAST if wparam.0 as u32 == PBT_APMRESUMEAUTOMATIC => {
+            com_janela(|j| j.pomodoro.acordou())
+        }
+        MSG_AVISO => com_janela(|j| {
+            j.tem_aviso = true;
+            j.maos.parar(&mut j.pingo);
         }),
         menu::MSG_ESCOLHA => {
             escolheram();
@@ -239,6 +303,8 @@ fn abrir_menu(hwnd: HWND) {
     let vista = com_janela(|j| {
         j.maos.parar(&mut j.pingo);
         j.pingo.esperou();
+        // Pode ter mudado por fora, no Gerenciador de Tarefas ou no desinstalador.
+        j.com_windows = inicio::ligado();
         j.vista()
     });
     if let Some(vista) = vista {
@@ -278,6 +344,15 @@ struct Janela {
     maos: Maos,
     ajustes: Ajustes,
     arquivo_ajustes: PathBuf,
+    pomodoro: pomodoro::Controle,
+    /// Abre junto com o Windows.
+    com_windows: bool,
+    /// O Pomodoro está no descanso.
+    descansando: bool,
+    /// A janela em que ele pode sentar, ou em que já está.
+    poleiro: Option<isize>,
+    /// Até quando acompanhar de perto a janela que se mexeu.
+    levado: Option<Instant>,
     pedir: Box<dyn Fn(Pedido)>,
     acervo: Acervo,
     tela: Tela,
@@ -299,12 +374,15 @@ struct Janela {
     mouse_dentro: bool,
     /// Onde o botão do mouse foi apertado, enquanto continuar apertado.
     aperto: Option<POINT>,
+    /// A agenda está esperando ele falar.
+    tem_aviso: bool,
 }
 
 impl Janela {
     fn nova(
         hwnd: HWND,
         arquivo_ajustes: PathBuf,
+        pomodoro: pomodoro::Controle,
         pedir: Box<dyn Fn(Pedido)>,
     ) -> windows::core::Result<Janela> {
         let ajustes = Ajustes::ler(&arquivo_ajustes);
@@ -323,6 +401,11 @@ impl Janela {
             maos: Maos::novas(ajustes.brincar, semente),
             ajustes,
             arquivo_ajustes,
+            pomodoro,
+            com_windows: inicio::ligado(),
+            descansando: false,
+            poleiro: None,
+            levado: None,
             pedir,
             acervo: Acervo::novo(mundo.escala, Anim::TODAS[0]),
             tela: tela_para(mundo.escala)?,
@@ -338,18 +421,26 @@ impl Janela {
             tela_cheia: false,
             mouse_dentro: false,
             aperto: None,
+            tem_aviso: false,
         })
     }
 
     /// Quadros por segundo de que ele precisa agora, até o que o computador aguenta.
     fn fps(&self) -> f64 {
         let teto = self.ritmo.teto();
-        if self.anterior.is_some() || self.maos.animando() { teto } else { self.pingo.fps().min(teto) }
+        let sendo_levado = self.levado.is_some_and(|ate| Instant::now() < ate);
+        if self.anterior.is_some() || self.maos.animando() || sendo_levado {
+            teto
+        } else {
+            self.pingo.fps().min(teto)
+        }
     }
 
     fn proxima_espera(&mut self) -> Espera {
         let fps = self.fps();
-        if self.escondido {
+        if self.escondido && balao::aberto() {
+            Espera::Tempo(Duration::from_secs(1))
+        } else if self.escondido {
             Espera::Mensagem
         } else if self.tela_cheia {
             Espera::Tempo(Duration::from_secs_f64(CONFERENCIA))
@@ -364,6 +455,9 @@ impl Janela {
 
     fn tique(&mut self) {
         if self.escondido {
+            if balao::aberto() {
+                self.levar_balao();
+            }
             return;
         }
         if self.tela_cheia {
@@ -393,19 +487,69 @@ impl Janela {
             return;
         }
         self.ultimo_tique = Instant::now();
+        let pausa = match self.descansando {
+            _ if balao::aberto() => Pausa::Conversa,
+            true => Pausa::Descanso,
+            false => Pausa::Nenhuma,
+        };
+        if pausa != Pausa::Nenhuma {
+            // Conversa e descanso não são hora de brincar.
+            self.maos.parar(&mut self.pingo);
+        }
+        self.pingo.pausar(pausa);
+
+        if self.pingo.na_janela() {
+            self.seguir_janela();
+        }
 
         // Se a próxima animação ainda está abrindo, espera na pose atual.
         if self.acervo.folha(self.pingo.cena().anim).is_some() {
             self.pingo.tique(dt);
         }
         if !menu::aberto() {
-            self.maos.tique(dt, &mut self.pingo);
+            self.dar_aviso();
+            let avisava = self.maos.avisando();
+            if avisava || pausa == Pausa::Nenhuma {
+                self.maos.tique(dt, &mut self.pingo);
+            }
+            if avisava && !self.maos.avisando() {
+                agenda::viram();
+            }
         }
         if self.ultima_conferencia.elapsed().as_secs_f64() >= CONFERENCIA {
             self.ultima_conferencia = Instant::now();
             self.conferir_tela();
         }
         self.mostrar();
+    }
+
+    /// Fala o que a agenda pediu, se estiver em condições.
+    fn dar_aviso(&mut self) {
+        // Um balão de cada vez: o do Pomodoro tem botões e pode estar esperando a pessoa.
+        let ocupado = self.maos.avisando() || balao::aberto() || !self.pingo.sossegado();
+        if !self.tem_aviso || ocupado || self.coberto() {
+            return;
+        }
+        self.tem_aviso = false;
+        // Com a tela bloqueada ninguém leria. A agenda pede de novo em um minuto.
+        if !maos::tela_bloqueada()
+            && let Some(texto) = agenda::recado()
+        {
+            self.maos.avisar(&texto, &mut self.pingo);
+        }
+    }
+
+    /// Tira o aviso da agenda da tela, para falar de novo assim que der.
+    fn adiar_aviso(&mut self) {
+        if self.maos.avisando() {
+            self.maos.tirar_aviso();
+            self.tem_aviso = true;
+        }
+    }
+
+    /// A tela de descanso está na frente de tudo, e um balão passaria sem ninguém ver.
+    fn coberto(&self) -> bool {
+        self.descansando && self.pomodoro.retrato().ajustes.jeito == Jeito::Obrigar
     }
 
     /// Percebe mudança de resolução, de escala, de monitor e da barra de tarefas.
@@ -428,7 +572,31 @@ impl Janela {
             self.aparecer_ou_sumir();
         }
         if !self.tela_cheia {
+            self.procurar_janela();
             self.ficar_no_topo();
+        }
+    }
+
+    /// Vê em que janela ele pode sentar, ou se a dele continua à vista.
+    fn procurar_janela(&mut self) {
+        if !self.pingo.na_janela() {
+            self.poleiro = janelas::ativa();
+            return self.pingo.viu_janela(self.poleiro.and_then(janelas::borda));
+        }
+        let cena = self.pingo.cena();
+        if !self.pingo.pulando() && !self.poleiro.is_some_and(|id| janelas::a_vista(id, cena.x, cena.y + 4.0))
+        {
+            self.pingo.descer();
+        }
+    }
+
+    /// Vai junto com a janela em que está.
+    fn seguir_janela(&mut self) {
+        let antes = self.pingo.cena();
+        self.pingo.viu_janela(self.poleiro.and_then(janelas::borda));
+        let agora = self.pingo.cena();
+        if (antes.x, antes.y) != (agora.x, agora.y) {
+            self.levado = Some(Instant::now() + LEVADO);
         }
     }
 
@@ -471,6 +639,52 @@ impl Janela {
             None => self.tela.copiar(&self.atual),
         };
         self.tela.mostrar(self.hwnd, posicao, tamanho);
+        if balao::aberto() {
+            self.levar_balao();
+        }
+    }
+
+    /// Põe o balão ao lado do Pingo ou, com ele escondido, no canto do relógio.
+    fn levar_balao(&self) {
+        let cena = self.pingo.cena();
+        let (lugar, m) = if self.escondido {
+            // O principal é sempre o primeiro.
+            let m = &self.pingo.telas()[0];
+            (if tela_cheia::monitores().is_empty() { Lugar::Canto } else { Lugar::Nenhum }, m)
+        } else if self.tela_cheia {
+            (Lugar::Nenhum, self.pingo.mundo())
+        } else {
+            let m = self.pingo.mundo();
+            (Lugar::Pingo { x: cena.x, y: cena.y, tamanho: m.escala }, m)
+        };
+        let (de, ate) = (ponto(m.esquerda, m.topo), ponto(m.direita, m.chao));
+        balao::acompanhar(lugar, RECT { left: de.x, top: de.y, right: ate.x, bottom: ate.y });
+    }
+
+    fn ler_recados(&mut self) {
+        let recados = std::mem::take(&mut *RECADOS.lock().unwrap_or_else(PoisonError::into_inner));
+        for recado in recados {
+            match recado {
+                Recado::Dizer(Some(aviso)) => {
+                    self.adiar_aviso();
+                    let escala = self.pingo.mundo().escala / self.ajustes.tamanho.fator();
+                    balao::mostrar(aviso, self.pomodoro.clone(), escala);
+                    self.levar_balao();
+                }
+                Recado::Dizer(None) => balao::fechar(),
+                Recado::Comemorar if self.escondido || self.tela_cheia => {}
+                Recado::Comemorar => {
+                    self.maos.parar(&mut self.pingo);
+                    self.pingo.clicou();
+                }
+                Recado::Descansar(descansar) => {
+                    self.descansando = descansar;
+                    if self.coberto() {
+                        self.adiar_aviso();
+                    }
+                }
+            }
+        }
     }
 
     /// Clicar na barra de tarefas a coloca na frente; isto traz o Pingo de volta.
@@ -530,7 +744,12 @@ impl Janela {
     fn soltou(&mut self) {
         if self.aperto.is_some() && !self.pingo.arrastado() {
             self.pingo.clicou();
-            (self.pedir)(Pedido::Abrir(Aba::Listas));
+            let avisava = self.maos.avisando();
+            if avisava {
+                self.maos.tirar_aviso();
+                agenda::viram();
+            }
+            (self.pedir)(Pedido::Abrir(if avisava { Aba::Agenda } else { Aba::Listas }));
         }
         self.perdeu_o_mouse();
         unsafe {
@@ -548,7 +767,13 @@ impl Janela {
 
     /// O que o menu precisa mostrar.
     fn vista(&self) -> Vista {
-        Vista { ajustes: self.ajustes, escondido: self.escondido, resumo: self.ritmo.resumo() }
+        Vista {
+            ajustes: self.ajustes,
+            escondido: self.escondido,
+            inicio: self.com_windows,
+            pomodoro: self.pomodoro.retrato().resumo(),
+            resumo: self.ritmo.resumo(),
+        }
     }
 
     fn escolheu(&mut self, escolha: Escolha) {
@@ -565,7 +790,17 @@ impl Janela {
                 self.ajustes.brincar = brincar;
                 self.maos.ligar(brincar, &mut self.pingo);
             }
+            Escolha::Inicio(ligar) => {
+                if let Err(erro) = inicio::ligar(ligar) {
+                    eprintln!("não consegui mudar a abertura com o Windows: {erro}");
+                }
+                self.com_windows = inicio::ligado();
+                return;
+            }
             Escolha::Esconder(esconder) => return self.esconder(esconder),
+            Escolha::Pomodoro(ligar) => {
+                return self.pomodoro.pedir(if ligar { Acao::Ligar } else { Acao::Desligar });
+            }
             Escolha::Abrir(aba) => return (self.pedir)(Pedido::Abrir(aba)),
             Escolha::Fechar => return (self.pedir)(Pedido::Fechar),
         }
@@ -582,7 +817,11 @@ impl Janela {
 
     fn aparecer_ou_sumir(&mut self) {
         let sumir = self.escondido || self.tela_cheia;
+        if balao::aberto() {
+            self.levar_balao();
+        }
         if sumir {
+            self.adiar_aviso();
             self.maos.parar(&mut self.pingo);
             self.perdeu_o_mouse();
             self.mouse_dentro = false;

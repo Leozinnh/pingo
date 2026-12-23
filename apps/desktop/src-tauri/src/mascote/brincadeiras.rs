@@ -19,7 +19,7 @@ pub struct Retangulo {
 }
 
 impl Retangulo {
-    fn contem(&self, x: f64, y: f64) -> bool {
+    pub fn contem(&self, x: f64, y: f64) -> bool {
         x >= self.esquerda as f64 && x < self.direita as f64 && y >= self.topo as f64 && y < self.base as f64
     }
 }

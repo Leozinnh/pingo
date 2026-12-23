@@ -5,5 +5,19 @@
   "identifier": "br.pingo.desktop",
   "build": { "frontendDist": "../dist", "beforeBuildCommand": "npm run painel", "beforeDevCommand": "npm run painel" },
   "app": { "windows": [], "security": { "csp": "default-src 'self'" } },
-  "bundle": { "active": false, "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"] }
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Pingo",
+    "shortDescription": "Mascote de desktop que cuida das suas listas",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["PortugueseBR"],
+        "installerIcon": "icons/icon.ico"
+      }
+    }
+  }
 }

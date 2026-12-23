@@ -1,6 +1,16 @@
 /// O que o painel pode pedir ao programa. Um comando fora daqui é recusado.
-const COMANDOS: &[&str] =
-    &["ler_listas", "salvar", "apagar", "restaurar", "abrir_link", "comemorar", "atalho", "ligar_atalho"];
+const COMANDOS: &[&str] = &[
+    "ler_listas",
+    "salvar",
+    "apagar",
+    "restaurar",
+    "abrir_link",
+    "comemorar",
+    "atalho",
+    "ligar_atalho",
+    "pomodoro",
+    "pomodoro_pedir",
+];
 
 fn main() {
     let permissoes = tauri_build::AppManifest::new().commands(COMANDOS);
