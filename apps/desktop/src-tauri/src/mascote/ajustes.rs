@@ -9,6 +9,7 @@ use super::estado::Modo;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Tamanho {
+    Mini,
     Pequeno,
     #[default]
     Medio,
@@ -19,6 +20,7 @@ pub enum Tamanho {
 impl Tamanho {
     pub fn fator(self) -> f64 {
         match self {
+            Tamanho::Mini => 0.5,
             Tamanho::Pequeno => 0.75,
             Tamanho::Medio => 1.0,
             Tamanho::Grande => 1.3,

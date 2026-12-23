@@ -15,8 +15,8 @@
 </p>
 
 > [!NOTE]
-> O projeto está na **fase 2 de 8**. Hoje o Pingo é um mascote: anda, reage ao mouse e guarda seus ajustes.
-> Agenda, tarefas, listas, notas, voz e chat **ainda não existem**. Veja [o que vem depois](#o-que-vem-depois).
+> O projeto está na **fase 2 de 9**. Hoje o Pingo é um mascote: anda, reage ao mouse e guarda seus ajustes.
+> Agenda, tarefas, listas, notas, voz, chat e acesso remoto **ainda não existem**. Veja [o que vem depois](#o-que-vem-depois).
 
 ## Conheça o Pingo
 
@@ -36,12 +36,16 @@
 ## O que ele já faz
 
 - **Passeia pela tela** no ritmo do monitor, girando o corpo para mudar de direção.
+- **Se ajusta ao computador:** reconhece se ele é forte, médio ou fraco e escolhe os quadros por segundo sozinho.
 - **Senta na barra de tarefas** quando há espaço para as pernas.
 - **Reage ao mouse:** leva susto quando o cursor passa por cima e comemora quando você clica.
-- **Pode ser arrastado.** Solto do alto, ele cai e fica tonto, com passarinhos em volta da cabeça *(em acabamento)*.
-- **Tem um menu**, com o botão direito nele ou pelo ícone ao lado do relógio:
+- **Pode ser arrastado.** Solto, ele cai sentado e se levanta. Se for de muito alto, fica tonto, com passarinhos em
+  volta da cabeça.
+- **Passeia entre os monitores:** passa andando de um para o outro e, se um for mais alto ou mais baixo, pula.
+- **Some em tela cheia:** com vídeo, jogo ou apresentação no monitor em que está, ele sai da frente e depois volta.
+- **Tem um menu com a cara dele**, com o botão direito nele ou pelo ícone ao lado do relógio:
   - passear pela tela, ficar parado ou ficar no cantinho
-  - tamanho pequeno, médio, grande ou muito grande
+  - cinco tamanhos, do mini ao muito grande
   - esconder, mostrar ou fechar
 - **Lembra dos seus ajustes** na próxima vez que abrir.
 
@@ -49,24 +53,40 @@
 
 | Medida | Parado | Andando |
 |---|---|---|
-| Memória privada | 22 MB | não medida em separado |
-| CPU (do total do computador) | 0,022% | 0,057% |
+| Memória privada | 16 MB | 16 MB |
+| CPU (do total do computador) | 0,040% | 0,061% |
 
-Medido em um Ryzen 7 5700X. Ao abrir, a memória chega a cerca de 138 MB por instantes. Os números de CPU são de uma
-medição da versão anterior.
+Medido em um Ryzen 7 5700X, no tamanho mini, por 45 segundos. Tamanhos maiores usam mais memória. Ao abrir ou trocar
+de tamanho, a memória passa de 100 MB por instantes. Escondido por causa de uma tela cheia, ele não gastou CPU
+mensurável.
+
+### Quadros por segundo
+
+Ao abrir, o Pingo olha os núcleos, a memória e a velocidade do processador. O resultado aparece no topo do menu.
+
+| Computador | Quadros por segundo |
+|---|---|
+| Forte | cerca de 60 |
+| Médio | 45 a 55 |
+| Fraco | cerca de 40 |
+
+O número exato acompanha o monitor, para o movimento sair liso. Se os quadros começarem a atrasar, ele baixa um
+nível sozinho, até o mínimo de 30, e volta quando o computador folgar. Com a economia de bateria do Windows ligada,
+fica em 40. Parado ele usa bem menos: 20.
 
 ## O que vem depois
 
 | Fase | O que entra | Situação |
 |:---:|---|---|
 | 1 | **Personagem:** modelo 3D e animações | ✅ Pronto |
-| 2 | **Mascote na tela:** andar, sentar, susto, festa, arrastar, menu | ✅ Funcionando; queda e tontura em acabamento |
+| 2 | **Mascote na tela:** andar, sentar, susto, festa, arrastar, cair, menu, vários monitores | ✅ Funcionando |
 | 3 | **Agenda, tarefas, compras, desejos e notas**, salvos no próprio computador | Planejado |
-| 4 | **Convivência:** sentar na janela ativa, sumir em tela cheia, vários monitores, instalador | Planejado |
+| 4 | **Convivência:** sentar na janela ativa, instalador | Planejado |
 | 5 | **Chat** com a Claude, por meio de um servidor próprio | Planejado |
 | 6 | **Sincronização** entre dois computadores e lembretes | Planejado |
 | 7 | **Ações:** abrir programas e arquivos, sempre com confirmação | Planejado |
 | 8 | **Arquivos** entre computadores | Planejado |
+| 9 | **Acesso remoto próprio:** ver e controlar o outro computador, como no AnyDesk, sem sessão que cai a cada poucos minutos | Planejado |
 
 Voz e avisos no celular também estão em estudo. Nada marcado como planejado existe no programa de hoje.
 
@@ -94,6 +114,8 @@ volta, os dois se atualizam. Até lá, cada computador tem os seus próprios dad
 - A IA apenas pede uma ação. Quem decide é o programa no computador, com a sua confirmação, para que um texto
   malicioso em um site ou arquivo não consiga autorizar nada.
 - Comandos e acesso remoto vêm desligados por padrão no PC da empresa.
+- No acesso remoto, só entram aparelhos com login e autorizados antes. Quem está no computador vê um aviso durante
+  toda a sessão e pode encerrá-la a qualquer momento.
 
 ## Como rodar
 

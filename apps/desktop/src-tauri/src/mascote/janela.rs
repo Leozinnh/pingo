@@ -9,14 +9,9 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWM_TIMING_INFO, DwmFlush, DwmGetCompositionTimingInfo};
-use windows::Win32::Graphics::Gdi::{
-    AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, CreateCompatibleDC,
-    CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetMonitorInfoW, HBITMAP, HDC, HGDIOBJ,
-    HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
-    SelectObject,
-};
+use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::{
@@ -27,30 +22,30 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetCursorPos, HWND_TOPMOST, IDC_HAND, KillTimer,
-    LoadCursorW, MA_NOACTIVATE, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetCursorPos, HWND_TOPMOST, IDC_HAND, LoadCursorW,
+    MA_NOACTIVATE, MONITORINFOF_PRIMARY, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE,
     PeekMessageW, PostMessageW, QS_ALLINPUT, RegisterClassW, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SetTimer, SetWindowPos, ShowWindow, ULW_ALPHA, UpdateLayeredWindow, WM_APP,
-    WM_CAPTURECHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_QUIT, WM_RBUTTONUP,
-    WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
-    WaitMessage,
+    SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ShowWindow, WM_APP, WM_CAPTURECHANGED, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_QUIT, WM_RBUTTONUP, WNDCLASSW, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WaitMessage,
 };
-use windows::core::w;
+use windows::core::{BOOL, w};
 
 use super::ajustes::Ajustes;
 use super::estado::{Mundo, Pingo};
 use super::fichas::{Anim, Lado};
-use super::menu::{self, Escolha};
+use super::menu::{self, Escolha, Vista};
+use super::ritmo::Ritmo;
 use super::sprites::{self, Acervo};
+use super::tela::{Imagem, Tela};
+use super::tela_cheia;
 
-/// Relógio usado só enquanto o menu está aberto.
-const RELOGIO: usize = 1;
 /// Pedido da bandeja para abrir o menu.
 const MSG_MENU: u32 = WM_APP + 1;
 /// O mouse precisa andar isto, com o botão apertado, para ser arraste e não clique.
 const LIMIAR_ARRASTE: f64 = 5.0;
 /// Segundos entre as conferências da tela e da posição acima das outras janelas.
-const CONFERENCIA: f64 = 1.0;
+const CONFERENCIA: f64 = 0.5;
 /// Segundos em que a imagem de uma ação se dissolve na da seguinte.
 const DISSOLVER: f64 = 0.12;
 /// O mesmo ao começar e terminar um giro, e na batida da queda. Mais que isto encobriria
@@ -185,14 +180,24 @@ unsafe fn viver() {
 unsafe extern "system" fn ao_receber(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let tratada = match msg {
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
-        WM_TIMER => com_janela(|j| j.tique()),
         WM_MOUSEMOVE => com_janela(|j| j.mouse_moveu()),
         WM_MOUSELEAVE => com_janela(|j| j.mouse_dentro = false),
         WM_LBUTTONDOWN => com_janela(|j| j.apertou()),
         WM_LBUTTONUP => com_janela(|j| j.soltou()),
         WM_CAPTURECHANGED => com_janela(|j| j.perdeu_o_mouse()),
-        WM_RBUTTONUP | MSG_MENU => {
+        WM_RBUTTONUP => {
             abrir_menu(hwnd);
+            Some(())
+        }
+        MSG_MENU => {
+            // Clicar de novo na bandeja fecha o menu em vez de reabrir.
+            if !menu::acabou_de_fechar() {
+                abrir_menu(hwnd);
+            }
+            Some(())
+        }
+        menu::MSG_ESCOLHA => {
+            escolheram();
             Some(())
         }
         _ => None,
@@ -204,30 +209,25 @@ unsafe extern "system" fn ao_receber(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
 }
 
 fn abrir_menu(hwnd: HWND) {
-    // Um segundo clique na bandeja com o menu aberto não abre outro.
-    let Some(Some((ajustes, escondido))) = com_janela(|j| j.preparar_menu()) else { return };
-    // `viver` fica parado enquanto o menu está aberto; este relógio mantém o Pingo vivo.
-    unsafe { SetTimer(Some(hwnd), RELOGIO, 15, None) };
-    let escolha = menu::abrir(hwnd, mouse(), ajustes, escondido);
-    unsafe {
-        let _ = KillTimer(Some(hwnd), RELOGIO);
-    }
-    com_janela(|j| {
-        j.menu_aberto = false;
-        if let Some(escolha) = escolha {
-            j.escolheu(escolha);
-        }
+    let vista = com_janela(|j| {
+        j.pingo.esperou();
+        j.vista()
     });
+    if let Some(vista) = vista {
+        menu::abrir(hwnd, mouse(), vista);
+    }
 }
 
-/// Uma imagem em um lugar da tela, em BGRA já multiplicado pela transparência.
-#[derive(Default)]
-struct Imagem {
-    pixels: Vec<u8>,
-    x: i32,
-    y: i32,
-    largura: i32,
-    altura: i32,
+/// Aplica o que foi escolhido no menu e atualiza o que ele mostra.
+fn escolheram() {
+    let Some(escolha) = menu::escolhida() else { return };
+    let vista = com_janela(|j| {
+        j.escolheu(escolha);
+        j.vista()
+    });
+    if let Some(vista) = vista {
+        menu::atualizar(vista);
+    }
 }
 
 /// A imagem da ação que acabou, enquanto dá lugar à nova.
@@ -260,10 +260,13 @@ struct Janela {
     inicio: Instant,
     ultimo_tique: Instant,
     ultima_conferencia: Instant,
-    /// Atualizações do monitor por segundo.
-    hz: f64,
+    ritmo: Ritmo,
+    /// Atualizações do monitor pedidas para o quadro atual.
+    vezes: u32,
+    /// Escolhido no menu.
     escondido: bool,
-    menu_aberto: bool,
+    /// Sumiu sozinho, por causa de um vídeo ou jogo em tela cheia.
+    tela_cheia: bool,
     mouse_dentro: bool,
     /// Onde o botão do mouse foi apertado, enquanto continuar apertado.
     aperto: Option<POINT>,
@@ -272,55 +275,55 @@ struct Janela {
 impl Janela {
     fn nova(hwnd: HWND, arquivo_ajustes: PathBuf, fechar: Box<dyn Fn()>) -> windows::core::Result<Janela> {
         let ajustes = Ajustes::ler(&arquivo_ajustes);
-        let principal = unsafe { MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY) };
-        let mundo = descrever(principal, ajustes.tamanho.fator());
+        let mut telas = listar_telas(ajustes.tamanho.fator());
+        if telas.is_empty() {
+            // Todos os monitores estão desligados; quando um voltar, a conferência corrige.
+            let tudo = RECT { left: 0, top: 0, right: 1280, bottom: 720 };
+            telas.push(medir_tela(tudo, tudo, ajustes.tamanho.fator()));
+        }
+        let mundo = telas[0];
         let semente = SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
         let agora = Instant::now();
         Ok(Janela {
             hwnd,
-            pingo: Pingo::novo(mundo, ajustes.modo, semente),
+            pingo: Pingo::novo(telas, ajustes.modo, semente),
             ajustes,
             arquivo_ajustes,
             fechar,
-            acervo: Acervo::novo(mundo.escala),
-            tela: Tela::nova(mundo.escala)?,
+            acervo: Acervo::novo(mundo.escala, Anim::TODAS[0]),
+            tela: tela_para(mundo.escala)?,
             atual: Imagem::default(),
             anim: None,
             anterior: None,
             inicio: agora,
             ultimo_tique: agora,
             ultima_conferencia: agora,
-            hz: hz_do_monitor(),
+            ritmo: Ritmo::novo(hz_do_monitor()),
+            vezes: 1,
             escondido: false,
-            menu_aberto: false,
+            tela_cheia: false,
             mouse_dentro: false,
             aperto: None,
         })
     }
 
-    fn mundo_em(&self, p: POINT) -> Mundo {
-        let monitor = unsafe { MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST) };
-        descrever(monitor, self.ajustes.tamanho.fator())
-    }
-
-    /// Quadros por segundo de que ele precisa agora.
+    /// Quadros por segundo de que ele precisa agora, até o que o computador aguenta.
     fn fps(&self) -> f64 {
-        let fps = self.pingo.fps();
-        if self.anterior.is_some() { fps.max(60.0) } else { fps }
+        let teto = self.ritmo.teto();
+        if self.anterior.is_some() { teto } else { self.pingo.fps().min(teto) }
     }
 
-    /// De quantas em quantas atualizações do monitor ele é redesenhado.
-    fn atualizacoes_por_quadro(&self) -> f64 {
-        (self.hz / self.fps()).round().max(1.0)
-    }
-
-    fn proxima_espera(&self) -> Espera {
+    fn proxima_espera(&mut self) -> Espera {
+        let fps = self.fps();
         if self.escondido {
             Espera::Mensagem
-        } else if self.fps() >= FPS_LISO {
-            Espera::Monitor(self.atualizacoes_por_quadro() as u32)
+        } else if self.tela_cheia {
+            Espera::Tempo(Duration::from_secs_f64(CONFERENCIA))
+        } else if fps >= FPS_LISO {
+            self.vezes = self.ritmo.esperar(fps);
+            Espera::Monitor(self.vezes)
         } else {
-            let intervalo = Duration::from_secs_f64(1.0 / self.fps());
+            let intervalo = Duration::from_secs_f64(1.0 / fps);
             Espera::Tempo(intervalo.saturating_sub(self.ultimo_tique.elapsed()))
         }
     }
@@ -329,15 +332,25 @@ impl Janela {
         if self.escondido {
             return;
         }
+        if self.tela_cheia {
+            // Invisível, só confere de vez em quando se já pode voltar.
+            if self.ultima_conferencia.elapsed().as_secs_f64() >= CONFERENCIA * 0.9 {
+                self.ultima_conferencia = Instant::now();
+                self.conferir_tela();
+            }
+            return;
+        }
         let passou = self.ultimo_tique.elapsed().as_secs_f64();
         let mut dt = passou.min(0.1);
         if self.fps() >= FPS_LISO {
-            let previsto = self.atualizacoes_por_quadro() / self.hz;
+            let previsto = self.vezes as f64 / self.ritmo.hz;
             if passou < previsto * 0.5 {
                 // O monitor está desligado ou não marcou o ritmo: não acelera por isso.
                 std::thread::sleep(Duration::from_secs_f64(previsto - passou));
             }
-            if passou < previsto * 1.5 {
+            let atrasou = passou >= previsto * 1.5;
+            self.ritmo.anotar(atrasou);
+            if !atrasou {
                 // O tempo medido treme um pouco; o do monitor é exato.
                 dt = previsto;
             }
@@ -360,13 +373,26 @@ impl Janela {
 
     /// Percebe mudança de resolução, de escala, de monitor e da barra de tarefas.
     fn conferir_tela(&mut self) {
-        self.hz = hz_do_monitor();
-        if !self.pingo.arrastado() {
-            let cena = self.pingo.cena();
-            // Um pouco acima dos pés, para não cair no monitor de baixo.
-            self.pingo.mudou_mundo(self.mundo_em(ponto(cena.x, cena.y - 10.0)));
+        self.ritmo.hz = hz_do_monitor();
+        self.ritmo.conferir_bateria();
+        self.pingo.mudaram_telas(listar_telas(self.ajustes.tamanho.fator()));
+        let ocupados = tela_cheia::monitores();
+        let ocupada = |t: &Mundo| {
+            let meio = ((t.esquerda + t.direita) / 2.0, (t.topo + t.chao) / 2.0);
+            ocupados.iter().any(|r| {
+                (r.left as f64..r.right as f64).contains(&meio.0)
+                    && (r.top as f64..r.bottom as f64).contains(&meio.1)
+            })
+        };
+        let ocupadas = self.pingo.telas().iter().copied().filter(ocupada).collect();
+        self.pingo.ocuparam(ocupadas);
+        if self.pingo.atrapalha() != self.tela_cheia {
+            self.tela_cheia = !self.tela_cheia;
+            self.aparecer_ou_sumir();
         }
-        self.ficar_no_topo();
+        if !self.tela_cheia {
+            self.ficar_no_topo();
+        }
     }
 
     /// Desenha o quadro atual.
@@ -374,9 +400,9 @@ impl Janela {
         let escala = self.pingo.mundo().escala;
         if escala != self.acervo.escala() {
             // Sem memória para a tela nova, continua com a antiga e tenta no próximo quadro.
-            let Ok(tela) = Tela::nova(escala) else { return };
+            let Ok(tela) = tela_para(escala) else { return };
             self.tela = tela;
-            self.acervo = Acervo::novo(escala);
+            self.acervo = Acervo::novo(escala, self.pingo.cena().anim);
         }
 
         let cena = self.pingo.cena();
@@ -407,31 +433,12 @@ impl Janela {
             }
             None => self.tela.copiar(&self.atual),
         };
-        let mistura = BLENDFUNCTION {
-            BlendOp: AC_SRC_OVER as u8,
-            SourceConstantAlpha: 255,
-            AlphaFormat: AC_SRC_ALPHA as u8,
-            ..Default::default()
-        };
-        // Pode falhar com a tela bloqueada; o próximo quadro tenta de novo.
-        unsafe {
-            let _ = UpdateLayeredWindow(
-                self.hwnd,
-                None,
-                Some(&posicao),
-                Some(&tamanho),
-                Some(self.tela.dc),
-                Some(&POINT::default()),
-                COLORREF(0),
-                Some(&mistura),
-                ULW_ALPHA,
-            );
-        }
+        self.tela.mostrar(self.hwnd, posicao, tamanho);
     }
 
     /// Clicar na barra de tarefas a coloca na frente; isto traz o Pingo de volta.
     fn ficar_no_topo(&self) {
-        if self.menu_aberto {
+        if menu::aberto() {
             return;
         }
         unsafe {
@@ -468,7 +475,7 @@ impl Janela {
             unsafe {
                 let _ = TrackMouseEvent(&mut pedido);
             }
-            if !self.menu_aberto {
+            if !menu::aberto() {
                 self.pingo.mouse_entrou();
             }
         }
@@ -495,17 +502,14 @@ impl Janela {
     fn perdeu_o_mouse(&mut self) {
         self.aperto = None;
         if self.pingo.arrastado() {
-            self.pingo.soltou(self.mundo_em(mouse()));
+            let onde = mouse();
+            self.pingo.soltou(onde.x as f64, onde.y as f64);
         }
     }
 
-    fn preparar_menu(&mut self) -> Option<(Ajustes, bool)> {
-        if self.menu_aberto {
-            return None;
-        }
-        self.menu_aberto = true;
-        self.pingo.esperou();
-        Some((self.ajustes, self.escondido))
+    /// O que o menu precisa mostrar.
+    fn vista(&self) -> Vista {
+        Vista { ajustes: self.ajustes, escondido: self.escondido, resumo: self.ritmo.resumo() }
     }
 
     fn escolheu(&mut self, escolha: Escolha) {
@@ -529,107 +533,30 @@ impl Janela {
 
     fn esconder(&mut self, esconder: bool) {
         self.escondido = esconder;
-        if esconder {
+        self.aparecer_ou_sumir();
+    }
+
+    fn aparecer_ou_sumir(&mut self) {
+        let sumir = self.escondido || self.tela_cheia;
+        if sumir {
             self.perdeu_o_mouse();
             self.mouse_dentro = false;
         } else {
             self.ultimo_tique = Instant::now();
         }
         unsafe {
-            let _ = ShowWindow(self.hwnd, if esconder { SW_HIDE } else { SW_SHOWNOACTIVATE });
+            let _ = ShowWindow(self.hwnd, if sumir { SW_HIDE } else { SW_SHOWNOACTIVATE });
         }
     }
 }
 
-/// Memória de imagem que o Windows lê para compor a janela.
-struct Tela {
-    dc: HDC,
-    imagem: HBITMAP,
-    original: HGDIOBJ,
-    bits: *mut u8,
-    largura: usize,
-    altura: usize,
-}
-
-impl Tela {
-    /// Serve a todas as animações, com folga para duas delas se dissolvendo.
-    fn nova(escala: f64) -> windows::core::Result<Tela> {
-        let (largura, altura) = Anim::TODAS
-            .iter()
-            .map(|a| sprites::tamanho(*a, escala))
-            .fold((0, 0), |m, t| (m.0.max(t.0), m.1.max(t.1)));
-        let (largura, altura) = (largura * 3 / 2, altura * 3 / 2);
-        let info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: largura as i32,
-                // Negativo: a primeira linha é a de cima.
-                biHeight: -(altura as i32),
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        unsafe {
-            let mut bits = std::ptr::null_mut();
-            let imagem = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0)?;
-            let dc = CreateCompatibleDC(None);
-            let original = SelectObject(dc, imagem.into());
-            Ok(Tela { dc, imagem, original, bits: bits.cast(), largura, altura })
-        }
-    }
-
-    fn copiar(&mut self, imagem: &Imagem) -> (POINT, SIZE) {
-        let linha = imagem.largura as usize * 4;
-        let passo = self.largura * 4;
-        for (de, para) in imagem.pixels.chunks_exact(linha).zip(self.pixels().chunks_exact_mut(passo)) {
-            para[..linha].copy_from_slice(de);
-        }
-        (POINT { x: imagem.x, y: imagem.y }, SIZE { cx: imagem.largura, cy: imagem.altura })
-    }
-
-    /// Mistura duas imagens, cada uma no seu lugar. `quanto` vai de 0 (só `a`) a 256 (só `b`).
-    fn misturar(&mut self, a: &Imagem, b: &Imagem, quanto: u32) -> (POINT, SIZE) {
-        let (x, y) = (a.x.min(b.x), a.y.min(b.y));
-        let cx = (a.x + a.largura).max(b.x + b.largura) - x;
-        let cy = (a.y + a.altura).max(b.y + b.altura) - y;
-        if cx as usize > self.largura || cy as usize > self.altura {
-            // Longe demais uma da outra, como ao pegá-lo com o mouse de repente.
-            return self.copiar(b);
-        }
-        let passo = self.largura * 4;
-        let pixels = self.pixels();
-        for linha in pixels.chunks_exact_mut(passo).take(cy as usize) {
-            linha[..cx as usize * 4].fill(0);
-        }
-        for (imagem, peso) in [(a, 256 - quanto), (b, quanto)] {
-            let linha = imagem.largura as usize * 4;
-            let inicio = (imagem.y - y) as usize * passo + (imagem.x - x) as usize * 4;
-            for (de, para) in imagem.pixels.chunks_exact(linha).zip(pixels[inicio..].chunks_mut(passo)) {
-                for (de, para) in de.iter().zip(para) {
-                    *para += (*de as u32 * peso / 256) as u8;
-                }
-            }
-        }
-        (POINT { x, y }, SIZE { cx, cy })
-    }
-
-    fn pixels(&mut self) -> &mut [u8] {
-        // SAFETY: `bits` aponta para `largura * altura` pixels de 4 bytes que vivem até `drop`.
-        unsafe { std::slice::from_raw_parts_mut(self.bits, self.largura * self.altura * 4) }
-    }
-}
-
-impl Drop for Tela {
-    fn drop(&mut self) {
-        unsafe {
-            SelectObject(self.dc, self.original);
-            let _ = DeleteObject(self.imagem.into());
-            let _ = DeleteDC(self.dc);
-        }
-    }
+/// Serve a todas as animações, com folga para duas delas se dissolvendo.
+fn tela_para(escala: f64) -> windows::core::Result<Tela> {
+    let (largura, altura) = Anim::TODAS
+        .iter()
+        .map(|a| sprites::tamanho(*a, escala))
+        .fold((0, 0), |m, t| (m.0.max(t.0), m.1.max(t.1)));
+    Tela::nova(largura * 3 / 2, altura * 3 / 2)
 }
 
 fn ponto(x: f64, y: f64) -> POINT {
@@ -652,27 +579,47 @@ fn hz_do_monitor() -> f64 {
     if lido.is_ok() && vezes > 0 && por > 0 { (vezes as f64 / por as f64).clamp(24.0, 1000.0) } else { 60.0 }
 }
 
-/// `tamanho` é a escolha do usuário, multiplicada pela escala do monitor.
-fn descrever(monitor: HMONITOR, tamanho: f64) -> Mundo {
-    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-    let (mut dpi_x, mut dpi_y) = (96, 96);
-    unsafe {
-        if !GetMonitorInfoW(monitor, &mut info).as_bool() {
-            // Acontece por um instante quando um monitor é desligado; a próxima conferência corrige.
-            info.rcWork = RECT { left: 0, top: 0, right: 1280, bottom: 720 };
-            info.rcMonitor = info.rcWork;
-        }
-        let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y);
+/// Os monitores ligados, com o principal primeiro. `tamanho` é a escolha do usuário,
+/// multiplicada pela escala de cada monitor.
+fn listar_telas(tamanho: f64) -> Vec<Mundo> {
+    /// O Windows chama isto uma vez para cada monitor.
+    unsafe extern "system" fn anotar(monitor: HMONITOR, _: HDC, _: *mut RECT, lista: LPARAM) -> BOOL {
+        // SAFETY: `lista` é o vetor logo abaixo, que vive até `EnumDisplayMonitors` voltar.
+        unsafe { &mut *(lista.0 as *mut Vec<HMONITOR>) }.push(monitor);
+        true.into()
     }
-    let escala = dpi_x as f64 / 96.0 * tamanho;
+    let mut monitores: Vec<HMONITOR> = Vec::new();
+    unsafe {
+        let _ = EnumDisplayMonitors(None, None, Some(anotar), LPARAM(&raw mut monitores as isize));
+    }
+    let mut telas = Vec::with_capacity(monitores.len());
+    for monitor in monitores {
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let (mut dpi_x, mut dpi_y) = (96, 96);
+        unsafe {
+            if !GetMonitorInfoW(monitor, &mut info).as_bool() {
+                // Foi desligado neste instante.
+                continue;
+            }
+            let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y);
+        }
+        let mundo = medir_tela(info.rcWork, info.rcMonitor, dpi_x as f64 / 96.0 * tamanho);
+        let principal = info.dwFlags & MONITORINFOF_PRIMARY != 0;
+        telas.insert(if principal { 0 } else { telas.len() }, mundo);
+    }
+    telas
+}
+
+/// `util` é o monitor sem a barra de tarefas.
+fn medir_tela(util: RECT, tudo: RECT, escala: f64) -> Mundo {
     let sentado = Anim::Sentado(Lado::Dir).ficha();
     let pernas = (sentado.altura - sentado.ancora.y) * escala;
-    let (util, tudo) = (info.rcWork, info.rcMonitor);
     Mundo {
         esquerda: util.left as f64,
         direita: util.right as f64,
         topo: util.top as f64,
         chao: util.bottom as f64,
+        fundo: tudo.bottom as f64,
         pode_sentar: (tudo.bottom - util.bottom) as f64 >= pernas,
         escala,
     }

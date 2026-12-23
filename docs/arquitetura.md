@@ -16,13 +16,29 @@
 ## Fases
 
 1. **Personagem:** modelo refinado e sprites
-2. **Mascote na tela:** janela, andar, susto, clique, arrastar, bandeja
+2. **Mascote na tela:** janela, andar, susto, clique, arrastar, bandeja, vários monitores, sumir em tela cheia
 3. **Agenda, tarefas, compras, desejos e notas:** painel do Pingo, salvo no próprio PC, sem IA nem servidor
-4. **Convivência:** sentar na janela ativa, sumir em tela cheia, vários monitores, instalador
+4. **Convivência:** sentar na janela ativa, instalador
 5. **Chat:** servidor, login e conversa com a Claude, que também cria e consulta tudo da fase 3
 6. **Sincronização:** mesmos dados nos dois PCs, lembretes com o Agendador de Tarefas
 7. **Ações:** abrir programas, arquivos e PowerShell, com confirmação
 8. **Arquivos entre PCs**
+9. **Acesso remoto próprio:** ver a tela e usar mouse e teclado do outro PC
+
+### Acesso remoto (fase 9)
+
+Substitui o AnyDesk, que hoje derruba a sessão do usuário a cada poucos minutos. Fica por último porque depende do
+servidor, do login (fase 5) e da ligação entre os dois PCs (fases 6 e 8). Plano, a validar com um teste pequeno:
+
+- **Imagem:** captura da tela pelo próprio Windows e vídeo comprimido pela placa de vídeo, para não pesar no PC fraco.
+- **Conexão:** direta entre os dois PCs, criptografada (WebRTC). O servidor só apresenta um ao outro e, quando a rede
+  não deixa, repassa os dados. Sem limite de tempo, e se a internet oscilar a sessão volta sozinha.
+- **Controle:** mouse, teclado e área de transferência, com escolha de monitor e um modo "só olhar".
+- **Segurança:** desligado por padrão; só aparelhos com login e autorizados antes; aviso visível durante toda a sessão,
+  com botão de encerrar; registro de quem entrou e quando.
+- **Limite conhecido:** a tela de bloqueio e as janelas de administrador só respondem a um serviço instalado no Windows.
+  Decidir se vale a pena quando chegar a hora.
+- **PC da empresa:** ligar só com a autorização de quem cuida dos computadores de lá.
 
 ### Painel (fase 3)
 
@@ -59,19 +75,34 @@ Código em `apps/desktop/src-tauri/src`:
 
 | Arquivo | Papel |
 |---|---|
-| `mascote/estado.rs` | O comportamento: parado, andando, girando, sentado, susto, festa, arrastado, caindo. Não conhece o Windows, por isso é testado sem tela |
+| `mascote/estado.rs` | O comportamento: parado, andando, girando, sentado, susto, festa, arrastado, caindo, tonto. Não conhece o Windows, por isso é testado sem tela |
 | `mascote/fichas.rs` | Lê o `sprites.json` |
 | `mascote/sprites.rs` | Abre os WebP em outra linha de execução, reduz para o tamanho em uso e pinta os LEDs |
-| `mascote/janela.rs` | A janela transparente, o mouse e o ritmo dos quadros |
-| `mascote/menu.rs` | O menu do botão direito e do ícone |
+| `mascote/ritmo.rs` | Mede o computador e escolhe os quadros por segundo |
+| `mascote/tela.rs` | A memória de imagem das janelas transparentes |
+| `mascote/tela_cheia.rs` | Percebe vídeo, jogo ou apresentação em tela cheia |
+| `mascote/janela.rs` | A janela transparente e o mouse |
+| `mascote/menu.rs` | O painel do botão direito e do ícone, desenhado por nós |
 | `mascote/ajustes.rs` | Salva modo e tamanho em `ajustes.json` |
 | `bandeja.rs` | Ícone ao lado do relógio; clicar abre o menu |
 
-- **Movimento liso:** andando, ele acompanha as atualizações do monitor (`DwmFlush`), sempre com passos do mesmo
-  número de pixels. Em um monitor de 60 Hz são 60 passos por segundo; em um de 165 Hz, cerca de 55.
+- **Movimento liso:** andando, ele acompanha as atualizações do monitor (`DwmFlush`), em pixels inteiros. Em um PC
+  forte são 60 passos por segundo em um monitor de 60 Hz e 55 em um de 165 Hz.
+- **Força do computador:** núcleos, memória e um teste de poucos milissegundos dão uma nota de 0 a 6: até 2 é fraco (40 FPS),
+  3 e 4 é médio (50), 5 ou mais é forte (60). Se mais de 10% dos quadros atrasarem, ele baixa um nível, até 30. Quando
+  o valor não divide as atualizações do monitor, alterna: 40 FPS em 60 Hz são 1, 2, 1, 2 atualizações. Para ver como fica
+  em outro PC, abrir com a variável `PINGO_PC` valendo `fraco`, `medio` ou `forte`.
+- **Arraste e queda:** ele fica preso pelo ponto clicado. O que vale é a altura da queda na tela, igual para
+  todos os tamanhos dele: até 70% da maior queda possível ele cai sentado e se levanta em pouco mais de 1 s; acima
+  disso fica tonto, com os passarinhos; acima de 90%, por mais tempo.
+- **Vários monitores:** no modo passear, em uma de cada quatro saídas ele vai para um monitor vizinho. Com o mesmo chão
+  e a mesma escala, atravessa andando. Senão, vai até a beirada e pula, e muda de tamanho ao pousar. Se o monitor em que
+  ele está for desligado, volta para o mais próximo.
+- **Tela cheia:** a cada meio segundo ele vê, em cada monitor, qual é a janela da frente que o ocupa. Se ela cobre até
+  a barra de tarefas e não está só maximizada, ele some dali e não passeia para lá até ela sair.
 - **Sem virada brusca:** o corpo gira por quadros próprios, e toda troca de ação se dissolve em 0,12 s (0,05 s no giro).
 - Parado ou sentado, são só 20 quadros por segundo. Escondido, ele não gasta CPU.
-- As imagens ficam compactadas (QOI) na memória, com limite de 32 MB. Passando disso, sai a usada há mais tempo.
+- As imagens ficam compactadas (QOI) na memória, com limite de 48 MB. Passando disso, sai a usada há mais tempo.
 - O chão é a borda de cima da barra de tarefas. Sem espaço para as pernas abaixo dela, ele não senta.
 
 ## Voz

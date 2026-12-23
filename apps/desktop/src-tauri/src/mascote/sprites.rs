@@ -135,9 +135,9 @@ impl Folha {
 }
 
 /// Uma folha inteira aberta, em RGBA.
-struct Imagem {
-    largura: usize,
-    rgba: Vec<u8>,
+pub struct Imagem {
+    pub largura: usize,
+    pub rgba: Vec<u8>,
 }
 
 impl Imagem {
@@ -155,7 +155,13 @@ impl Imagem {
     }
 
     /// Reduz um quadro pela média da área que cada pixel final cobre.
-    fn reduzir(&self, canto: (usize, usize), de: (usize, usize), para: (usize, usize), saida: &mut Vec<u8>) {
+    pub fn reduzir(
+        &self,
+        canto: (usize, usize),
+        de: (usize, usize),
+        para: (usize, usize),
+        saida: &mut Vec<u8>,
+    ) {
         let colunas = faixas(de.0, para.0);
         let linhas = faixas(de.1, para.1);
         for linha in &linhas {
@@ -207,7 +213,8 @@ pub struct Acervo {
 }
 
 impl Acervo {
-    pub fn novo(escala: f64) -> Acervo {
+    /// `primeira` é a que está na tela: abre antes, para a troca de tamanho aparecer logo.
+    pub fn novo(escala: f64, primeira: Anim) -> Acervo {
         let (pedir, pedidos) = channel::<Anim>();
         let (entregar, receber) = channel();
         // Termina sozinha quando o acervo deixa de existir e os canais fecham.
@@ -219,6 +226,7 @@ impl Acervo {
             }
         });
         let mut acervo = Acervo { escala, prontas: Vec::new(), pedidas: Vec::new(), pedir, receber };
+        acervo.pedir(primeira);
         for anim in Anim::TODAS {
             acervo.pedir(anim);
         }
@@ -339,7 +347,7 @@ mod testes {
 
     #[test]
     fn a_100_por_cento_cabem_todas() {
-        let mut acervo = Acervo::novo(1.0);
+        let mut acervo = Acervo::novo(1.0, Anim::TODAS[0]);
         for anim in Anim::TODAS {
             esperar(&mut acervo, anim);
         }
@@ -349,7 +357,7 @@ mod testes {
 
     #[test]
     fn acima_do_limite_sai_a_mais_antiga_e_volta_quando_pedida() {
-        let mut acervo = Acervo::novo(2.0);
+        let mut acervo = Acervo::novo(2.0, Anim::TODAS[0]);
         for anim in Anim::TODAS {
             esperar(&mut acervo, anim);
             assert!(acervo.bytes() <= LIMITE);

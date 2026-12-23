@@ -1,15 +1,41 @@
-//! O menu do botão direito, no Pingo e no ícone ao lado do relógio.
+//! O menu do Pingo: um painel desenhado por nós, aberto pelo botão direito nele ou pelo
+//! ícone ao lado do relógio.
+//!
+//! Comportamento e tamanho mudam na hora e o painel continua aberto. Ele fecha ao clicar
+//! fora, com Esc ou depois de uma ação. As setas e o Enter também funcionam.
 
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
-use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, DestroyMenu, GetForegroundWindow, HMENU, MF_CHECKED, MF_POPUP,
-    MF_SEPARATOR, MF_STRING, PostMessageW, SetForegroundWindow, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-    TrackPopupMenu, WM_NULL,
+use std::cell::{Cell, RefCell};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    CLEARTYPE_NATURAL_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, DEFAULT_CHARSET, DRAW_TEXT_FORMAT,
+    DT_CENTER, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, FONT_QUALITY,
+    GdiFlush, GetMonitorInfoW, HFONT, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+    OUT_DEFAULT_PRECIS, SelectObject, SetBkMode, SetTextCharacterExtra, SetTextColor, TRANSPARENT,
 };
-use windows::core::{HSTRING, PCWSTR, Result};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VIRTUAL_KEY, VK_DOWN, VK_ESCAPE, VK_LBUTTON, VK_LEFT, VK_RBUTTON, VK_RETURN, VK_RIGHT,
+    VK_SPACE, VK_TAB, VK_UP,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, GetForegroundWindow, IDC_ARROW,
+    LoadCursorW, PostMessageW, RegisterClassW, SW_SHOW, SetForegroundWindow, SetTimer, ShowWindow,
+    WA_INACTIVE, WM_ACTIVATE, WM_APP, WM_KEYDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_TIMER, WNDCLASSW,
+    WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+};
+use windows::core::{Result, w};
 
 use super::ajustes::{Ajustes, Tamanho};
 use super::estado::Modo;
+use super::sprites::{self, cores_rgb};
+use super::tela::Tela;
+
+/// Avisa a janela do Pingo que há uma escolha em `escolhida`.
+pub const MSG_ESCOLHA: u32 = WM_APP + 2;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Escolha {
@@ -19,59 +45,688 @@ pub enum Escolha {
     Fechar,
 }
 
-const MODOS: [(&str, Modo); 3] = [
-    ("Passear pela tela", Modo::Passear),
-    ("Ficar parado onde está", Modo::Parado),
-    ("Ficar no cantinho", Modo::Cantinho),
-];
-const TAMANHOS: [(&str, Tamanho); 4] = [
-    ("Pequeno", Tamanho::Pequeno),
-    ("Médio", Tamanho::Medio),
-    ("Grande", Tamanho::Grande),
-    ("Muito grande", Tamanho::MuitoGrande),
-];
-
-/// Mostra o menu e espera a escolha. Enquanto ele está aberto, o Windows continua
-/// entregando as mensagens da janela, então quem chama não pode estar com ela em uso.
-pub fn abrir(dono: HWND, onde: POINT, ajustes: Ajustes, escondido: bool) -> Option<Escolha> {
-    unsafe {
-        let mut escolhas = Vec::new();
-        let menu = montar(&mut escolhas, ajustes, escondido).ok()?;
-        // Sem isto o menu não fecha quando se clica fora dele.
-        let antes = GetForegroundWindow();
-        let _ = SetForegroundWindow(dono);
-        let id = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, onde.x, onde.y, None, dono, None).0;
-        let _ = PostMessageW(Some(dono), WM_NULL, WPARAM(0), LPARAM(0));
-        let _ = DestroyMenu(menu);
-        if GetForegroundWindow() == dono {
-            // Devolve o teclado para o programa em que o usuário estava.
-            let _ = SetForegroundWindow(antes);
-        }
-        // Zero é "fechou sem escolher".
-        escolhas.get((id as usize).wrapping_sub(1)).copied()
+impl Escolha {
+    /// Ajustes deixam o menu aberto, para ver o resultado e trocar de novo.
+    fn mantem_aberto(self) -> bool {
+        matches!(self, Escolha::Modo(_) | Escolha::Tamanho(_))
     }
 }
 
-unsafe fn montar(escolhas: &mut Vec<Escolha>, ajustes: Ajustes, escondido: bool) -> Result<HMENU> {
-    let mut item = |menu: HMENU, texto: &str, marcado: bool, escolha: Escolha| {
-        escolhas.push(escolha);
-        let estilo = if marcado { MF_STRING | MF_CHECKED } else { MF_STRING };
-        unsafe { AppendMenuW(menu, estilo, escolhas.len(), &HSTRING::from(texto)) }
+/// O que o menu mostra.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Vista {
+    pub ajustes: Ajustes,
+    pub escondido: bool,
+    /// Uma linha abaixo do nome, sobre o computador.
+    pub resumo: String,
+}
+
+// Medidas em pixels a 100% de escala.
+const SOMBRA: f64 = 18.0;
+const LARGURA: f64 = 268.0;
+const TOPO: f64 = 80.0;
+const LINHA: f64 = 38.0;
+const TITULO: f64 = 30.0;
+const TAMANHOS_ALTURA: f64 = 66.0;
+const BORDA: f64 = 10.0;
+const RAIO: f64 = 16.0;
+
+type Cor = [u8; 3];
+const FUNDO_ALTO: Cor = [49, 32, 89];
+const FUNDO_BAIXO: Cor = [24, 17, 46];
+const CONTORNO: Cor = [118, 82, 206];
+const ROXO: Cor = [124, 58, 237];
+const TEXTO: Cor = [245, 242, 255];
+const TEXTO_FRACO: Cor = [183, 170, 222];
+const AZUL: Cor = [96, 205, 255];
+const VERMELHO: Cor = [225, 62, 96];
+
+const RELOGIO: usize = 1;
+/// Milissegundos entre os quadros da linha de luz.
+const RELOGIO_MS: u32 = 40;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Area {
+    x: f64,
+    y: f64,
+    l: f64,
+    a: f64,
+}
+
+impl Area {
+    fn contem(&self, x: f64, y: f64) -> bool {
+        (self.x..self.x + self.l).contains(&x) && (self.y..self.y + self.a).contains(&y)
+    }
+
+    fn encolher(&self, dx: f64, dy: f64) -> Area {
+        Area { x: self.x + dx, y: self.y + dy, l: self.l - 2.0 * dx, a: self.a - 2.0 * dy }
+    }
+}
+
+struct Item {
+    area: Area,
+    texto: &'static str,
+    /// Desenho da fonte de ícones do Windows. Os tamanhos usam o rosto do Pingo.
+    icone: &'static str,
+    marcado: bool,
+    escolha: Escolha,
+}
+
+struct Desenho {
+    altura: f64,
+    itens: Vec<Item>,
+    titulos: Vec<(f64, &'static str)>,
+    divisoria: f64,
+}
+
+/// Coloca tudo no lugar. As posições já contam a folga da sombra.
+fn montar(vista: &Vista) -> Desenho {
+    let esquerda = SOMBRA + BORDA;
+    let util = LARGURA - 2.0 * BORDA;
+    let mut itens = Vec::new();
+    let mut titulos = Vec::new();
+    let mut y = SOMBRA + TOPO + 6.0;
+
+    titulos.push((y, "COMPORTAMENTO"));
+    y += TITULO;
+    for (texto, icone, modo) in [
+        ("Passear pela tela", "\u{E805}", Modo::Passear),
+        ("Ficar parado onde está", "\u{E718}", Modo::Parado),
+        ("Ficar no cantinho", "\u{E80F}", Modo::Cantinho),
+    ] {
+        let area = Area { x: esquerda, y, l: util, a: LINHA };
+        let marcado = vista.ajustes.modo == modo;
+        itens.push(Item { area, texto, icone, marcado, escolha: Escolha::Modo(modo) });
+        y += LINHA;
+    }
+
+    y += 4.0;
+    titulos.push((y, "TAMANHO"));
+    y += TITULO;
+    let tamanhos = [
+        ("Mini", Tamanho::Mini),
+        ("P", Tamanho::Pequeno),
+        ("M", Tamanho::Medio),
+        ("G", Tamanho::Grande),
+        ("GG", Tamanho::MuitoGrande),
+    ];
+    let passo = util / tamanhos.len() as f64;
+    for (i, (texto, tamanho)) in tamanhos.into_iter().enumerate() {
+        let area = Area { x: esquerda + i as f64 * passo, y, l: passo, a: TAMANHOS_ALTURA };
+        let marcado = vista.ajustes.tamanho == tamanho;
+        itens.push(Item { area, texto, icone: "", marcado, escolha: Escolha::Tamanho(tamanho) });
+    }
+    y += TAMANHOS_ALTURA + 8.0;
+
+    let divisoria = y;
+    y += 8.0;
+    let (texto, icone) = if vista.escondido { ("Mostrar", "\u{E7B3}") } else { ("Esconder", "\u{ED1A}") };
+    for (texto, icone, escolha) in
+        [(texto, icone, Escolha::Esconder(!vista.escondido)), ("Fechar o Pingo", "\u{E7E8}", Escolha::Fechar)]
+    {
+        let area = Area { x: esquerda, y, l: util, a: LINHA };
+        itens.push(Item { area, texto, icone, marcado: false, escolha });
+        y += LINHA;
+    }
+    Desenho { altura: y + BORDA + SOMBRA, itens, titulos, divisoria }
+}
+
+/// Canto do painel: ao lado do mouse, sempre inteiro dentro da tela.
+fn posicionar(mouse: POINT, tamanho: SIZE, folga: i32, util: RECT) -> POINT {
+    let encaixar = |mouse: i32, tamanho: i32, inicio: i32, fim: i32| {
+        // Abre para o outro lado do mouse se não couber.
+        let canto = if mouse + tamanho - 2 * folga <= fim { mouse } else { mouse - tamanho + 2 * folga };
+        canto.min(fim - tamanho + 2 * folga).max(inicio) - folga
     };
+    POINT {
+        x: encaixar(mouse.x, tamanho.cx, util.left, util.right),
+        y: encaixar(mouse.y, tamanho.cy, util.top, util.bottom),
+    }
+}
+
+struct Fontes {
+    nome: HFONT,
+    texto: HFONT,
+    miudo: HFONT,
+    titulo: HFONT,
+    icone: HFONT,
+}
+
+impl Fontes {
+    fn novas(escala: f64) -> Fontes {
+        let fonte = |altura: f64, peso: i32, icones: bool| unsafe {
+            CreateFontW(
+                // Negativo: a altura é a da letra, sem as folgas da linha.
+                -(altura * escala).round() as i32,
+                0,
+                0,
+                0,
+                peso,
+                0,
+                0,
+                0,
+                DEFAULT_CHARSET,
+                OUT_DEFAULT_PRECIS,
+                CLIP_DEFAULT_PRECIS,
+                FONT_QUALITY(CLEARTYPE_NATURAL_QUALITY as u8),
+                0,
+                if icones { w!("Segoe MDL2 Assets") } else { w!("Segoe UI") },
+            )
+        };
+        Fontes {
+            nome: fonte(20.0, 700, false),
+            texto: fonte(14.0, 400, false),
+            miudo: fonte(12.0, 400, false),
+            titulo: fonte(11.0, 600, false),
+            icone: fonte(16.0, 400, true),
+        }
+    }
+}
+
+impl Drop for Fontes {
+    fn drop(&mut self) {
+        for fonte in [self.nome, self.texto, self.miudo, self.titulo, self.icone] {
+            unsafe {
+                let _ = DeleteObject(fonte.into());
+            }
+        }
+    }
+}
+
+struct Menu {
+    hwnd: HWND,
+    dono: HWND,
+    /// Janela em que o usuário estava, para devolver o teclado a ela.
+    antes: HWND,
+    vista: Vista,
+    desenho: Desenho,
+    escala: f64,
+    canto: POINT,
+    tela: Tela,
+    /// O painel pronto, sem a linha de luz, que muda a cada quadro.
+    pronto: Vec<u8>,
+    fontes: Fontes,
+    foco: Option<usize>,
+    foco_do_mouse: bool,
+    inicio: Instant,
+}
+
+thread_local! {
+    static MENU: RefCell<Option<Menu>> = const { RefCell::new(None) };
+    static ESCOLHIDA: Cell<Option<Escolha>> = const { Cell::new(None) };
+    static FECHOU: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+fn com_menu<T>(usar: impl FnOnce(&mut Menu) -> T) -> Option<T> {
+    MENU.with(|menu| menu.try_borrow_mut().ok()?.as_mut().map(usar))
+}
+
+pub fn aberto() -> bool {
+    MENU.with(|menu| menu.try_borrow().is_ok_and(|m| m.is_some()))
+}
+
+/// O clique na bandeja primeiro fecha o menu aberto, e só depois chega aqui.
+pub fn acabou_de_fechar() -> bool {
+    aberto() || FECHOU.get().is_some_and(|quando| quando.elapsed() < Duration::from_millis(400))
+}
+
+/// A escolha ainda não atendida.
+pub fn escolhida() -> Option<Escolha> {
+    ESCOLHIDA.take()
+}
+
+/// Abre o painel perto de `onde`. Se não for possível, nada acontece.
+pub fn abrir(dono: HWND, onde: POINT, vista: Vista) {
+    fechar(false);
+    let antes = unsafe { GetForegroundWindow() };
+    let Ok(menu) = (unsafe { criar(dono, antes, onde, vista) }) else { return };
+    let hwnd = menu.hwnd;
+    MENU.set(Some(menu));
+    com_menu(|m| {
+        m.redesenhar();
+        m.mostrar();
+    });
     unsafe {
-        let menu = CreatePopupMenu()?;
-        for (texto, modo) in MODOS {
-            item(menu, texto, ajustes.modo == modo, Escolha::Modo(modo))?;
+        let _ = ShowWindow(hwnd, SW_SHOW);
+        let _ = SetForegroundWindow(hwnd);
+        SetTimer(Some(hwnd), RELOGIO, RELOGIO_MS, None);
+    }
+}
+
+/// Mostra o estado novo, se o painel estiver aberto.
+pub fn atualizar(vista: Vista) {
+    com_menu(|m| {
+        if m.vista != vista {
+            m.desenho = montar(&vista);
+            m.vista = vista;
+            m.redesenhar();
+            m.mostrar();
         }
-        AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null())?;
-        let tamanhos = CreatePopupMenu()?;
-        for (texto, tamanho) in TAMANHOS {
-            item(tamanhos, texto, ajustes.tamanho == tamanho, Escolha::Tamanho(tamanho))?;
+    });
+}
+
+fn fechar(devolver_teclado: bool) {
+    // Sai do lugar antes de destruir: o Windows envia mensagens durante a destruição.
+    let Some(menu) = MENU.with(|m| m.try_borrow_mut().ok()?.take()) else { return };
+    FECHOU.set(Some(Instant::now()));
+    unsafe {
+        if devolver_teclado && GetForegroundWindow() == menu.hwnd {
+            let _ = SetForegroundWindow(menu.antes);
         }
-        AppendMenuW(menu, MF_POPUP, tamanhos.0 as usize, &HSTRING::from("Tamanho"))?;
-        AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null())?;
-        item(menu, if escondido { "Mostrar" } else { "Esconder" }, false, Escolha::Esconder(!escondido))?;
-        item(menu, "Fechar o Pingo", false, Escolha::Fechar)?;
-        Ok(menu)
+        let _ = DestroyWindow(menu.hwnd);
+    }
+}
+
+unsafe fn criar(dono: HWND, antes: HWND, onde: POINT, vista: Vista) -> Result<Menu> {
+    unsafe {
+        let instancia = GetModuleHandleW(None)?.into();
+        let classe = WNDCLASSW {
+            lpfnWndProc: Some(ao_receber),
+            hInstance: instancia,
+            hCursor: LoadCursorW(None, IDC_ARROW)?,
+            lpszClassName: w!("PingoMenu"),
+            ..Default::default()
+        };
+        // Da segunda vez em diante a classe já existe, e isso não é problema.
+        RegisterClassW(&classe);
+
+        let monitor = MonitorFromPoint(onde, MONITOR_DEFAULTTONEAREST);
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        GetMonitorInfoW(monitor, &mut info).ok()?;
+        let (mut dpi, mut dpi_y) = (96, 96);
+        let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
+        let escala = dpi as f64 / 96.0;
+
+        let desenho = montar(&vista);
+        let px = |v: f64| (v * escala).round() as i32;
+        let tamanho = SIZE { cx: px(LARGURA + 2.0 * SOMBRA), cy: px(desenho.altura) };
+        let tela = Tela::nova(tamanho.cx as usize, tamanho.cy as usize)?;
+        SetBkMode(tela.dc, TRANSPARENT);
+        let hwnd = CreateWindowExW(
+            WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
+            classe.lpszClassName,
+            w!("Menu do Pingo"),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            Some(dono),
+            None,
+            Some(instancia),
+            None,
+        )?;
+        Ok(Menu {
+            hwnd,
+            dono,
+            antes,
+            vista,
+            desenho,
+            escala,
+            canto: posicionar(onde, tamanho, px(SOMBRA), info.rcWork),
+            tela,
+            pronto: Vec::new(),
+            fontes: Fontes::novas(escala),
+            foco: None,
+            foco_do_mouse: false,
+            inicio: Instant::now(),
+        })
+    }
+}
+
+unsafe extern "system" fn ao_receber(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    let ponto = || (lparam.0 as i16 as f64, (lparam.0 >> 16) as i16 as f64);
+    match msg {
+        WM_MOUSEMOVE => {
+            com_menu(|m| m.mouse_moveu(ponto()));
+        }
+        WM_LBUTTONUP => {
+            let escolha = com_menu(|m| m.item_em(ponto()).map(|i| m.desenho.itens[i].escolha));
+            escolher(escolha.flatten());
+        }
+        WM_KEYDOWN => tecla(VIRTUAL_KEY(wparam.0 as u16)),
+        WM_TIMER if com_menu(|m| m.clicou_fora()) == Some(true) => fechar(false),
+        WM_TIMER => {
+            com_menu(|m| m.animar());
+        }
+        WM_ACTIVATE if wparam.0 as u32 & 0xFFFF == WA_INACTIVE => fechar(false),
+        _ => return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+    }
+    LRESULT(0)
+}
+
+fn escolher(escolha: Option<Escolha>) {
+    let Some(escolha) = escolha else { return };
+    let Some(dono) = com_menu(|m| m.dono) else { return };
+    ESCOLHIDA.set(Some(escolha));
+    if !escolha.mantem_aberto() {
+        fechar(true);
+    }
+    unsafe {
+        let _ = PostMessageW(Some(dono), MSG_ESCOLHA, WPARAM(0), LPARAM(0));
+    }
+}
+
+fn tecla(tecla: VIRTUAL_KEY) {
+    match tecla {
+        VK_ESCAPE => fechar(true),
+        VK_DOWN | VK_RIGHT | VK_TAB => {
+            com_menu(|m| m.mover_foco(1));
+        }
+        VK_UP | VK_LEFT => {
+            com_menu(|m| m.mover_foco(-1));
+        }
+        VK_RETURN | VK_SPACE => {
+            escolher(com_menu(|m| m.foco.map(|i| m.desenho.itens[i].escolha)).flatten());
+        }
+        _ => {}
+    }
+}
+
+impl Menu {
+    fn item_em(&self, (x, y): (f64, f64)) -> Option<usize> {
+        let (x, y) = (x / self.escala, y / self.escala);
+        self.desenho.itens.iter().position(|item| item.area.contem(x, y))
+    }
+
+    fn mouse_moveu(&mut self, onde: (f64, f64)) {
+        let item = self.item_em(onde);
+        self.foco_do_mouse = true;
+        self.focar(item);
+    }
+
+    fn mover_foco(&mut self, passo: isize) {
+        let quantos = self.desenho.itens.len() as isize;
+        let novo = match self.foco {
+            Some(i) => (i as isize + passo).rem_euclid(quantos),
+            None if passo > 0 => 0,
+            None => quantos - 1,
+        };
+        self.foco_do_mouse = false;
+        self.focar(Some(novo as usize));
+    }
+
+    fn focar(&mut self, item: Option<usize>) {
+        if self.foco != item {
+            self.foco = item;
+            self.redesenhar();
+            self.mostrar();
+        }
+    }
+
+    fn mouse_dentro(&self) -> bool {
+        let mut p = POINT::default();
+        unsafe {
+            let _ = GetCursorPos(&mut p);
+        }
+        let (x, y) = ((p.x - self.canto.x) as f64 / self.escala, (p.y - self.canto.y) as f64 / self.escala);
+        self.painel().contem(x, y)
+    }
+
+    /// Garante que o painel feche mesmo se o Windows não tiver dado o teclado a ele.
+    fn clicou_fora(&self) -> bool {
+        let apertado = |tecla: VIRTUAL_KEY| unsafe { GetAsyncKeyState(tecla.0 as i32) } < 0;
+        // O botão que abriu o menu pode ainda estar apertado por um instante.
+        self.inicio.elapsed() > Duration::from_millis(300)
+            && (apertado(VK_LBUTTON) || apertado(VK_RBUTTON))
+            && !self.mouse_dentro()
+    }
+
+    fn animar(&mut self) {
+        if self.foco_do_mouse && self.foco.is_some() && !self.mouse_dentro() {
+            self.foco = None;
+            self.redesenhar();
+        }
+        self.mostrar();
+    }
+
+    fn painel(&self) -> Area {
+        Area { x: SOMBRA, y: SOMBRA, l: LARGURA, a: self.desenho.altura - 2.0 * SOMBRA }
+    }
+
+    /// Refaz o painel. Só acontece quando algo muda; a linha de luz fica com `mostrar`.
+    fn redesenhar(&mut self) {
+        let painel = self.painel();
+        let mut p = Pincel { tela: &mut self.tela, escala: self.escala };
+        p.tela.pixels().fill(0);
+
+        // Sombra: camadas quase invisíveis, cada uma um pouco menor que a anterior.
+        for i in 0..SOMBRA as i32 - 2 {
+            let sobra = SOMBRA - 2.0 - i as f64;
+            let camada = painel.encolher(-sobra, -sobra);
+            let camada = Area { y: camada.y + 4.0, a: camada.a - 4.0, ..camada };
+            p.caixa(camada, RAIO + sobra, [0; 3], [0; 3], 0.022);
+        }
+        p.caixa(painel, RAIO, CONTORNO, ROXO, 1.0);
+        p.caixa(painel.encolher(1.0, 1.0), RAIO - 1.0, FUNDO_ALTO, FUNDO_BAIXO, 1.0);
+
+        // Cabeçalho.
+        let rosto = Area { x: SOMBRA + 16.0, y: SOMBRA + 14.0, l: 52.0, a: 52.0 };
+        p.caixa(rosto.encolher(-2.0, -2.0), 28.0, AZUL, ROXO, 1.0);
+        p.caixa(rosto, 26.0, [150, 222, 255], [92, 108, 230], 1.0);
+        p.rosto(rosto, true);
+        let ao_lado = |y: f64, a: f64| Area { x: SOMBRA + 82.0, y: SOMBRA + y, l: 170.0, a };
+        p.texto("Pingo", ao_lado(14.0, 28.0), self.fontes.nome, TEXTO, DT_LEFT);
+        p.texto(&self.vista.resumo, ao_lado(42.0, 20.0), self.fontes.miudo, TEXTO_FRACO, DT_LEFT);
+
+        // Só os títulos em maiúsculas precisam de respiro entre as letras.
+        unsafe { SetTextCharacterExtra(p.tela.dc, self.escala.round() as i32) };
+        for (y, titulo) in &self.desenho.titulos {
+            let area = Area { x: SOMBRA + BORDA + 10.0, y: *y, l: 200.0, a: TITULO };
+            p.texto(titulo, area, self.fontes.titulo, TEXTO_FRACO, DT_LEFT);
+        }
+        unsafe { SetTextCharacterExtra(p.tela.dc, 0) };
+        let linha = Area { x: SOMBRA + 20.0, y: self.desenho.divisoria, l: LARGURA - 40.0, a: 1.0 };
+        p.caixa(linha, 0.0, CONTORNO, CONTORNO, 0.45);
+
+        for (i, item) in self.desenho.itens.iter().enumerate() {
+            let focado = self.foco == Some(i);
+            let fundo = item.area.encolher(2.0, 2.0);
+            if item.marcado {
+                p.caixa(fundo, 10.0, [139, 82, 246], [104, 44, 214], 1.0);
+            }
+            if focado {
+                match item.escolha {
+                    Escolha::Fechar => p.caixa(fundo, 10.0, VERMELHO, VERMELHO, 0.85),
+                    _ => p.caixa(fundo, 10.0, [255; 3], [255; 3], 0.11),
+                }
+            }
+            let forte = item.marcado || focado;
+            if let Escolha::Tamanho(tamanho) = item.escolha {
+                let lado = 17.0 + (tamanho.fator() - 0.5) * 18.0;
+                let area = item.area;
+                p.rosto(
+                    Area { x: area.x + (area.l - lado) / 2.0, y: area.y + 44.0 - lado, l: lado, a: lado },
+                    false,
+                );
+                let nome = Area { y: area.y + 43.0, a: 18.0, ..area };
+                let cor = if forte { TEXTO } else { TEXTO_FRACO };
+                p.texto(item.texto, nome, self.fontes.miudo, cor, DT_CENTER);
+            } else {
+                let cor = if forte { TEXTO } else { AZUL };
+                let icone = Area { x: item.area.x + 8.0, l: 28.0, ..item.area };
+                p.texto(item.icone, icone, self.fontes.icone, cor, DT_CENTER);
+                let nome = Area { x: item.area.x + 44.0, l: item.area.l - 74.0, ..item.area };
+                p.texto(item.texto, nome, self.fontes.texto, TEXTO, DT_LEFT);
+                if item.marcado {
+                    let marca = Area { x: item.area.x + item.area.l - 34.0, l: 24.0, ..item.area };
+                    p.texto("\u{E73E}", marca, self.fontes.icone, TEXTO, DT_CENTER);
+                }
+            }
+        }
+        self.pronto.clear();
+        self.pronto.extend_from_slice(self.tela.pixels());
+    }
+
+    /// Mostra o painel com a linha de luz do instante, nas cores do headset.
+    fn mostrar(&mut self) {
+        self.tela.pixels().copy_from_slice(&self.pronto);
+        let cores = cores_rgb(self.inicio.elapsed().as_secs_f64() * 2.0);
+        let px = |v: f64| (v * self.escala).round() as usize;
+        let (inicio, fim) = (px(SOMBRA + 1.0), px(SOMBRA + LARGURA - 1.0));
+        let (alto, baixo) = (px(SOMBRA + TOPO - 1.0), px(SOMBRA + TOPO + 1.0));
+        let largura = self.tela.largura;
+        let pixels = self.tela.pixels();
+        for x in inicio..fim {
+            let onde = (x - inicio) as f64 / (fim - inicio) as f64 * 3.0;
+            let (a, b) = (cores[onde as usize % 3], cores[(onde as usize + 1) % 3]);
+            let [r, g, b] =
+                [0, 1, 2].map(|c| (a[c] as f64 + (b[c] as f64 - a[c] as f64) * onde.fract()) as u8);
+            for y in alto..baixo {
+                pixels[(y * largura + x) * 4..][..4].copy_from_slice(&[b, g, r, 255]);
+            }
+        }
+        let tamanho = SIZE { cx: self.tela.largura as i32, cy: self.tela.altura as i32 };
+        self.tela.mostrar(self.hwnd, self.canto, tamanho);
+    }
+}
+
+/// Desenha na tela do menu, com medidas a 100% de escala.
+struct Pincel<'a> {
+    tela: &'a mut Tela,
+    escala: f64,
+}
+
+impl Pincel<'_> {
+    /// Retângulo de cantos redondos, com a cor mudando de cima para baixo.
+    fn caixa(&mut self, area: Area, raio: f64, alto: Cor, baixo: Cor, opacidade: f64) {
+        let e = self.escala;
+        let (x0, y0, l, a) = (area.x * e, area.y * e, area.l * e, area.a * e);
+        let raio = (raio * e).min(l / 2.0).min(a / 2.0);
+        let (largura, altura) = (self.tela.largura, self.tela.altura);
+        let pixels = self.tela.pixels();
+        let ate = |v: f64, limite: usize| (v.max(0.0).ceil() as usize).min(limite);
+        for y in y0.max(0.0) as usize..ate(y0 + a, altura) {
+            let t = ((y as f64 - y0) / a).clamp(0.0, 1.0);
+            let cor = [0, 1, 2].map(|c| alto[c] as f64 + (baixo[c] as f64 - alto[c] as f64) * t);
+            for x in x0.max(0.0) as usize..ate(x0 + l, largura) {
+                // Distância até a borda; no meio pixel dela, a cor entra pela metade.
+                let dx = (x as f64 + 0.5 - x0 - l / 2.0).abs() - l / 2.0 + raio;
+                let dy = (y as f64 + 0.5 - y0 - a / 2.0).abs() - a / 2.0 + raio;
+                let fora = f64::hypot(dx.max(0.0), dy.max(0.0)) + dx.max(dy).min(0.0) - raio;
+                let forca = (0.5 - fora).clamp(0.0, 1.0) * opacidade;
+                if forca > 0.0 {
+                    let [r, g, b] = cor.map(|v| v * forca);
+                    sobrepor(&mut pixels[(y * largura + x) * 4..][..4], [b, g, r], forca);
+                }
+            }
+        }
+    }
+
+    /// O rosto do Pingo, do ícone do programa. Em um círculo, as pontas são cortadas.
+    fn rosto(&mut self, area: Area, circulo: bool) {
+        static ROSTO: OnceLock<(sprites::Imagem, usize)> = OnceLock::new();
+        let (imagem, altura) = ROSTO.get_or_init(|| {
+            let icone = tauri::image::Image::from_bytes(include_bytes!("../../icons/128x128.png"))
+                .expect("o ícone vai dentro do programa");
+            let (largura, altura) = (icone.width() as usize, icone.height() as usize);
+            (sprites::Imagem { largura, rgba: icone.rgba().to_vec() }, altura)
+        });
+        let e = self.escala;
+        let lado = ((area.l * e).round() as usize).max(1);
+        let (x0, y0) = ((area.x * e).round() as usize, (area.y * e).round() as usize);
+        let mut reduzido = Vec::with_capacity(lado * lado * 4);
+        imagem.reduzir((0, 0), (imagem.largura, *altura), (lado, lado), &mut reduzido);
+        let largura = self.tela.largura;
+        let pixels = self.tela.pixels();
+        for (i, p) in reduzido.as_chunks::<4>().0.iter().enumerate() {
+            let onde = ((y0 + i / lado) * largura + x0 + i % lado) * 4;
+            let do_centro = |v: usize| v as f64 + 0.5 - lado as f64 / 2.0;
+            let fora = f64::hypot(do_centro(i % lado), do_centro(i / lado)) - lado as f64 / 2.0;
+            let recorte = if circulo { (0.5 - fora).clamp(0.0, 1.0) } else { 1.0 };
+            let [r, g, b, alfa] = p.map(|v| v as f64 * recorte);
+            sobrepor(&mut pixels[onde..][..4], [b, g, r], alfa / 255.0);
+        }
+    }
+
+    fn texto(&mut self, texto: &str, area: Area, fonte: HFONT, cor: Cor, alinhar: DRAW_TEXT_FORMAT) {
+        let px = |v: f64| (v * self.escala).round() as i32;
+        let mut caixa = RECT {
+            left: px(area.x),
+            top: px(area.y),
+            right: px(area.x + area.l),
+            bottom: px(area.y + area.a),
+        };
+        let onde = caixa;
+        let mut letras: Vec<u16> = texto.encode_utf16().collect();
+        let [r, g, b] = cor.map(u32::from);
+        unsafe {
+            let anterior = SelectObject(self.tela.dc, fonte.into());
+            SetTextColor(self.tela.dc, COLORREF(r | g << 8 | b << 16));
+            let formato = alinhar | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
+            DrawTextW(self.tela.dc, &mut letras, &mut caixa, formato);
+            SelectObject(self.tela.dc, anterior);
+            // Espera o Windows terminar antes de mexer nos mesmos pixels.
+            let _ = GdiFlush();
+        }
+        // O texto do Windows apaga a transparência; todo texto fica sobre fundo opaco.
+        let largura = self.tela.largura;
+        for linha in self
+            .tela
+            .pixels()
+            .chunks_exact_mut(largura * 4)
+            .take(onde.bottom as usize)
+            .skip(onde.top as usize)
+        {
+            for p in linha[onde.left as usize * 4..onde.right as usize * 4].as_chunks_mut::<4>().0 {
+                p[3] = 255;
+            }
+        }
+    }
+}
+
+/// Coloca uma cor, já multiplicada pela opacidade, por cima do pixel.
+fn sobrepor(pixel: &mut [u8], cor: [f64; 3], opacidade: f64) {
+    for (p, c) in pixel.iter_mut().zip([cor[0], cor[1], cor[2], opacidade * 255.0]) {
+        *p = (*p as f64 * (1.0 - opacidade) + c).round().min(255.0) as u8;
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn vista() -> Vista {
+        Vista { ajustes: Ajustes::default(), escondido: false, resumo: "PC forte · 60 FPS".into() }
+    }
+
+    #[test]
+    fn itens_dentro_do_painel_e_sem_se_sobrepor() {
+        let desenho = montar(&vista());
+        for (i, a) in desenho.itens.iter().enumerate() {
+            assert!(a.area.x >= SOMBRA && a.area.x + a.area.l <= SOMBRA + LARGURA + 1e-6, "{}", a.texto);
+            assert!(
+                a.area.y >= SOMBRA + TOPO && a.area.y + a.area.a <= desenho.altura - SOMBRA,
+                "{}",
+                a.texto
+            );
+            for b in &desenho.itens[i + 1..] {
+                let separados =
+                    a.area.x + a.area.l <= b.area.x + 1e-6 || a.area.y + a.area.a <= b.area.y + 1e-6;
+                assert!(separados, "{} em cima de {}", a.texto, b.texto);
+            }
+        }
+    }
+
+    #[test]
+    fn marca_o_que_esta_valendo_e_troca_esconder_por_mostrar() {
+        let ajustes = Ajustes { modo: Modo::Cantinho, tamanho: Tamanho::Mini };
+        let desenho = montar(&Vista { ajustes, escondido: true, ..vista() });
+        let marcados: Vec<_> = desenho.itens.iter().filter(|i| i.marcado).map(|i| i.escolha).collect();
+        assert_eq!(marcados, [Escolha::Modo(Modo::Cantinho), Escolha::Tamanho(Tamanho::Mini)]);
+        assert!(desenho.itens.iter().any(|i| i.escolha == Escolha::Esconder(false) && i.texto == "Mostrar"));
+    }
+
+    #[test]
+    fn abre_sempre_inteiro_dentro_da_tela() {
+        let util = RECT { left: -1920, top: 0, right: 0, bottom: 1040 };
+        let tamanho = SIZE { cx: 304, cy: 500 };
+        for x in (-1920..0).step_by(97) {
+            for y in (0..1080).step_by(53) {
+                let canto = posicionar(POINT { x, y }, tamanho, 18, util);
+                assert!(canto.x + 18 >= util.left && canto.x + tamanho.cx - 18 <= util.right, "x={x}");
+                assert!(canto.y + 18 >= util.top && canto.y + tamanho.cy - 18 <= util.bottom, "y={y}");
+            }
+        }
     }
 }
