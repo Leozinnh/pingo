@@ -43,8 +43,12 @@
   volta da cabeça.
 - **Passeia entre os monitores:** passa andando de um para o outro e, se um for mais alto ou mais baixo, pula.
 - **Some em tela cheia:** com vídeo, jogo ou apresentação no monitor em que está, ele sai da frente e depois volta.
+- **Brinca, se você quiser:** conta piadas, pendura-se no ponteiro do mouse e tenta empurrar uma janela. Vem desligado,
+  só começa com o computador parado, e basta mexer o mouse com firmeza para ele soltar. Não clica, não digita e não lê
+  o que está escrito nas janelas.
 - **Tem um menu com a cara dele**, com o botão direito nele ou pelo ícone ao lado do relógio:
   - passear pela tela, ficar parado ou ficar no cantinho
+  - ligar e desligar as brincadeiras
   - cinco tamanhos, do mini ao muito grande
   - esconder, mostrar ou fechar
 - **Lembra dos seus ajustes** na próxima vez que abrir.
@@ -80,7 +84,7 @@ fica em 40. Parado ele usa bem menos: 20.
 |:---:|---|---|
 | 1 | **Personagem:** modelo 3D e animações | ✅ Pronto |
 | 2 | **Mascote na tela:** andar, sentar, susto, festa, arrastar, cair, menu, vários monitores | ✅ Funcionando |
-| 3 | **Agenda, tarefas, compras, desejos e notas**, salvos no próprio computador | Planejado |
+| 3 | **Tarefas, compras, desejos, notas, Pomodoro e agenda**, salvos no próprio computador | Em desenvolvimento |
 | 4 | **Convivência:** sentar na janela ativa, instalador | Planejado |
 | 5 | **Chat** com a Claude, por meio de um servidor próprio | Planejado |
 | 6 | **Sincronização** entre dois computadores e lembretes | Planejado |

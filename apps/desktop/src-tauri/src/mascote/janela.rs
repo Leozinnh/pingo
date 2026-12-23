@@ -34,11 +34,13 @@ use windows::core::{BOOL, w};
 use super::ajustes::Ajustes;
 use super::estado::{Mundo, Pingo};
 use super::fichas::{Anim, Lado};
+use super::maos::Maos;
 use super::menu::{self, Escolha, Vista};
 use super::ritmo::Ritmo;
 use super::sprites::{self, Acervo};
 use super::tela::{Imagem, Tela};
 use super::tela_cheia;
+use crate::painel::Aba;
 
 /// Pedido da bandeja para abrir o menu.
 const MSG_MENU: u32 = WM_APP + 1;
@@ -53,6 +55,13 @@ const DISSOLVER: f64 = 0.12;
 const DISSOLVER_RAPIDO: f64 = 0.05;
 /// A partir destes quadros por segundo, vale esperar o monitor em vez do relógio comum.
 const FPS_LISO: f64 = 30.0;
+
+/// O que o Pingo pede ao resto do programa.
+#[derive(Clone, Copy, Debug)]
+pub enum Pedido {
+    Abrir(Aba),
+    Fechar,
+}
 
 /// Comanda o Pingo a partir de outra parte do programa.
 #[derive(Clone, Copy)]
@@ -81,12 +90,15 @@ fn com_janela<T>(usar: impl FnOnce(&mut Janela) -> T) -> Option<T> {
 }
 
 /// Abre a janela em uma linha de execução própria e espera ela existir.
-pub fn iniciar(arquivo_ajustes: PathBuf, fechar: impl Fn() + Send + 'static) -> Result<Controle, String> {
+pub fn iniciar(
+    arquivo_ajustes: PathBuf,
+    pedir: impl Fn(Pedido) + Send + 'static,
+) -> Result<Controle, String> {
     let (avisar, esperar) = mpsc::channel();
     std::thread::Builder::new()
         .name("mascote".into())
         .spawn(move || {
-            let criada = unsafe { criar(arquivo_ajustes, Box::new(fechar)) }
+            let criada = unsafe { criar(arquivo_ajustes, Box::new(pedir)) }
                 .map_err(|e| format!("não consegui criar a janela do Pingo: {e}"));
             let abriu = criada.is_ok();
             let _ = avisar.send(criada.map(|hwnd| Controle(hwnd.0 as isize)));
@@ -98,7 +110,7 @@ pub fn iniciar(arquivo_ajustes: PathBuf, fechar: impl Fn() + Send + 'static) -> 
     esperar.recv().map_err(|e| e.to_string())?
 }
 
-unsafe fn criar(arquivo_ajustes: PathBuf, fechar: Box<dyn Fn()>) -> windows::core::Result<HWND> {
+unsafe fn criar(arquivo_ajustes: PathBuf, pedir: Box<dyn Fn(Pedido)>) -> windows::core::Result<HWND> {
     unsafe {
         // Posições em pixels reais de cada monitor, sem o Windows esticar a imagem.
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -129,7 +141,7 @@ unsafe fn criar(arquivo_ajustes: PathBuf, fechar: Box<dyn Fn()>) -> windows::cor
             Some(instancia),
             None,
         )?;
-        JANELA.set(Some(Janela::nova(hwnd, arquivo_ajustes, fechar)?));
+        JANELA.set(Some(Janela::nova(hwnd, arquivo_ajustes, pedir)?));
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         Ok(hwnd)
     }
@@ -210,6 +222,7 @@ unsafe extern "system" fn ao_receber(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
 
 fn abrir_menu(hwnd: HWND) {
     let vista = com_janela(|j| {
+        j.maos.parar(&mut j.pingo);
         j.pingo.esperou();
         j.vista()
     });
@@ -247,9 +260,10 @@ impl Anterior {
 struct Janela {
     hwnd: HWND,
     pingo: Pingo,
+    maos: Maos,
     ajustes: Ajustes,
     arquivo_ajustes: PathBuf,
-    fechar: Box<dyn Fn()>,
+    pedir: Box<dyn Fn(Pedido)>,
     acervo: Acervo,
     tela: Tela,
     /// O último quadro mostrado e a animação dele.
@@ -273,7 +287,11 @@ struct Janela {
 }
 
 impl Janela {
-    fn nova(hwnd: HWND, arquivo_ajustes: PathBuf, fechar: Box<dyn Fn()>) -> windows::core::Result<Janela> {
+    fn nova(
+        hwnd: HWND,
+        arquivo_ajustes: PathBuf,
+        pedir: Box<dyn Fn(Pedido)>,
+    ) -> windows::core::Result<Janela> {
         let ajustes = Ajustes::ler(&arquivo_ajustes);
         let mut telas = listar_telas(ajustes.tamanho.fator());
         if telas.is_empty() {
@@ -287,9 +305,10 @@ impl Janela {
         Ok(Janela {
             hwnd,
             pingo: Pingo::novo(telas, ajustes.modo, semente),
+            maos: Maos::novas(ajustes.brincar, semente),
             ajustes,
             arquivo_ajustes,
-            fechar,
+            pedir,
             acervo: Acervo::novo(mundo.escala, Anim::TODAS[0]),
             tela: tela_para(mundo.escala)?,
             atual: Imagem::default(),
@@ -310,7 +329,7 @@ impl Janela {
     /// Quadros por segundo de que ele precisa agora, até o que o computador aguenta.
     fn fps(&self) -> f64 {
         let teto = self.ritmo.teto();
-        if self.anterior.is_some() { teto } else { self.pingo.fps().min(teto) }
+        if self.anterior.is_some() || self.maos.animando() { teto } else { self.pingo.fps().min(teto) }
     }
 
     fn proxima_espera(&mut self) -> Espera {
@@ -363,6 +382,9 @@ impl Janela {
         // Se a próxima animação ainda está abrindo, espera na pose atual.
         if self.acervo.folha(self.pingo.cena().anim).is_some() {
             self.pingo.tique(dt);
+        }
+        if !menu::aberto() {
+            self.maos.tique(dt, &mut self.pingo);
         }
         if self.ultima_conferencia.elapsed().as_secs_f64() >= CONFERENCIA {
             self.ultima_conferencia = Instant::now();
@@ -482,6 +504,7 @@ impl Janela {
     }
 
     fn apertou(&mut self) {
+        self.maos.parar(&mut self.pingo);
         let onde = mouse();
         self.aperto = Some(onde);
         self.pingo.apertou(onde.x as f64, onde.y as f64);
@@ -522,8 +545,13 @@ impl Janela {
                 self.ajustes.tamanho = tamanho;
                 self.conferir_tela();
             }
+            Escolha::Brincar(brincar) => {
+                self.ajustes.brincar = brincar;
+                self.maos.ligar(brincar, &mut self.pingo);
+            }
             Escolha::Esconder(esconder) => return self.esconder(esconder),
-            Escolha::Fechar => return (self.fechar)(),
+            Escolha::Abrir(aba) => return (self.pedir)(Pedido::Abrir(aba)),
+            Escolha::Fechar => return (self.pedir)(Pedido::Fechar),
         }
         // Se não der para gravar, a escolha vale até fechar o programa.
         if let Err(erro) = self.ajustes.salvar(&self.arquivo_ajustes) {
@@ -539,6 +567,7 @@ impl Janela {
     fn aparecer_ou_sumir(&mut self) {
         let sumir = self.escondido || self.tela_cheia;
         if sumir {
+            self.maos.parar(&mut self.pingo);
             self.perdeu_o_mouse();
             self.mouse_dentro = false;
         } else {

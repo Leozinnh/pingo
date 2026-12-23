@@ -1,1 +1,1 @@
-{}
+{"painel":{"identifier":"painel","description":"O que a janela do painel pode pedir ao programa","local":true,"windows":["painel"],"permissions":["core:default"]}}

@@ -33,14 +33,17 @@ use super::ajustes::{Ajustes, Tamanho};
 use super::estado::Modo;
 use super::sprites::{self, cores_rgb};
 use super::tela::Tela;
+use crate::painel::Aba;
 
 /// Avisa a janela do Pingo que há uma escolha em `escolhida`.
 pub const MSG_ESCOLHA: u32 = WM_APP + 2;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Escolha {
+    Abrir(Aba),
     Modo(Modo),
     Tamanho(Tamanho),
+    Brincar(bool),
     Esconder(bool),
     Fechar,
 }
@@ -48,7 +51,7 @@ pub enum Escolha {
 impl Escolha {
     /// Ajustes deixam o menu aberto, para ver o resultado e trocar de novo.
     fn mantem_aberto(self) -> bool {
-        matches!(self, Escolha::Modo(_) | Escolha::Tamanho(_))
+        matches!(self, Escolha::Modo(_) | Escolha::Tamanho(_) | Escolha::Brincar(_))
     }
 }
 
@@ -127,6 +130,17 @@ fn montar(vista: &Vista) -> Desenho {
     let mut titulos = Vec::new();
     let mut y = SOMBRA + TOPO + 6.0;
 
+    titulos.push((y, "ABRIR"));
+    y += TITULO;
+    for (texto, icone, aba) in
+        [("Minhas listas", "\u{E8FD}", Aba::Listas), ("Pomodoro", "\u{E916}", Aba::Pomodoro)]
+    {
+        let area = Area { x: esquerda, y, l: util, a: LINHA };
+        itens.push(Item { area, texto, icone, marcado: false, escolha: Escolha::Abrir(aba) });
+        y += LINHA;
+    }
+
+    y += 4.0;
     titulos.push((y, "COMPORTAMENTO"));
     y += TITULO;
     for (texto, icone, modo) in [
@@ -139,6 +153,16 @@ fn montar(vista: &Vista) -> Desenho {
         itens.push(Item { area, texto, icone, marcado, escolha: Escolha::Modo(modo) });
         y += LINHA;
     }
+
+    let brincar = vista.ajustes.brincar;
+    itens.push(Item {
+        area: Area { x: esquerda, y, l: util, a: LINHA },
+        texto: "Brincar comigo",
+        icone: "\u{E7FC}",
+        marcado: brincar,
+        escolha: Escolha::Brincar(!brincar),
+    });
+    y += LINHA;
 
     y += 4.0;
     titulos.push((y, "TAMANHO"));
@@ -522,7 +546,9 @@ impl Menu {
         for (i, item) in self.desenho.itens.iter().enumerate() {
             let focado = self.foco == Some(i);
             let fundo = item.area.encolher(2.0, 2.0);
-            if item.marcado {
+            // Liga e desliga à parte dos modos, por isso é uma chave.
+            let chave = matches!(item.escolha, Escolha::Brincar(_));
+            if item.marcado && !chave {
                 p.caixa(fundo, 10.0, [139, 82, 246], [104, 44, 214], 1.0);
             }
             if focado {
@@ -531,7 +557,7 @@ impl Menu {
                     _ => p.caixa(fundo, 10.0, [255; 3], [255; 3], 0.11),
                 }
             }
-            let forte = item.marcado || focado;
+            let forte = item.marcado && !chave || focado;
             if let Escolha::Tamanho(tamanho) = item.escolha {
                 let lado = 17.0 + (tamanho.fator() - 0.5) * 18.0;
                 let area = item.area;
@@ -548,7 +574,9 @@ impl Menu {
                 p.texto(item.icone, icone, self.fontes.icone, cor, DT_CENTER);
                 let nome = Area { x: item.area.x + 44.0, l: item.area.l - 74.0, ..item.area };
                 p.texto(item.texto, nome, self.fontes.texto, TEXTO, DT_LEFT);
-                if item.marcado {
+                if chave {
+                    p.chave(item.area, item.marcado);
+                } else if item.marcado {
                     let marca = Area { x: item.area.x + item.area.l - 34.0, l: 24.0, ..item.area };
                     p.texto("\u{E73E}", marca, self.fontes.icone, TEXTO, DT_CENTER);
                 }
@@ -611,6 +639,16 @@ impl Pincel<'_> {
                 }
             }
         }
+    }
+
+    /// Chave de ligar e desligar, no fim da linha.
+    fn chave(&mut self, linha: Area, ligada: bool) {
+        let trilho =
+            Area { x: linha.x + linha.l - 46.0, y: linha.y + (linha.a - 18.0) / 2.0, l: 34.0, a: 18.0 };
+        let (alto, baixo) = if ligada { (AZUL, ROXO) } else { ([86, 70, 128], [70, 56, 108]) };
+        self.caixa(trilho, 9.0, alto, baixo, 1.0);
+        let x = trilho.x + if ligada { 18.0 } else { 2.0 };
+        self.caixa(Area { x, y: trilho.y + 2.0, l: 14.0, a: 14.0 }, 7.0, [255; 3], [235, 230, 250], 1.0);
     }
 
     /// O rosto do Pingo, do ícone do programa. Em um círculo, as pontas são cortadas.
@@ -710,10 +748,13 @@ mod testes {
 
     #[test]
     fn marca_o_que_esta_valendo_e_troca_esconder_por_mostrar() {
-        let ajustes = Ajustes { modo: Modo::Cantinho, tamanho: Tamanho::Mini };
+        let ajustes = Ajustes { modo: Modo::Cantinho, tamanho: Tamanho::Mini, brincar: true };
         let desenho = montar(&Vista { ajustes, escondido: true, ..vista() });
         let marcados: Vec<_> = desenho.itens.iter().filter(|i| i.marcado).map(|i| i.escolha).collect();
-        assert_eq!(marcados, [Escolha::Modo(Modo::Cantinho), Escolha::Tamanho(Tamanho::Mini)]);
+        assert_eq!(
+            marcados,
+            [Escolha::Modo(Modo::Cantinho), Escolha::Brincar(false), Escolha::Tamanho(Tamanho::Mini)]
+        );
         assert!(desenho.itens.iter().any(|i| i.escolha == Escolha::Esconder(false) && i.texto == "Mostrar"));
     }
 

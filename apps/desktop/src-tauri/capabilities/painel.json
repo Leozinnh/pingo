@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "painel",
+  "description": "O que a janela do painel pode pedir ao programa",
+  "windows": ["painel"],
+  "permissions": ["core:default"]
+}

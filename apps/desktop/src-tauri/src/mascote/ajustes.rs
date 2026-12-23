@@ -34,6 +34,8 @@ impl Tamanho {
 pub struct Ajustes {
     pub modo: Modo,
     pub tamanho: Tamanho,
+    /// Contar piadas e mexer no mouse e nas janelas de vez em quando.
+    pub brincar: bool,
 }
 
 impl Ajustes {
@@ -62,7 +64,7 @@ mod testes {
         let pasta = std::env::temp_dir().join(format!("pingo-teste-{}", std::process::id()));
         let arquivo = pasta.join("ajustes.json");
         assert_eq!(Ajustes::ler(&arquivo), Ajustes::default());
-        let ajustes = Ajustes { modo: Modo::Cantinho, tamanho: Tamanho::MuitoGrande };
+        let ajustes = Ajustes { modo: Modo::Cantinho, tamanho: Tamanho::MuitoGrande, brincar: true };
         ajustes.salvar(&arquivo).unwrap();
         assert_eq!(Ajustes::ler(&arquivo), ajustes);
         std::fs::write(&arquivo, "{ quebrado").unwrap();
@@ -70,6 +72,9 @@ mod testes {
         // Ajustes que ainda não existiam quando o arquivo foi salvo ficam no padrão.
         std::fs::write(&arquivo, r#"{ "modo": "parado" }"#).unwrap();
         assert_eq!(Ajustes::ler(&arquivo), Ajustes { modo: Modo::Parado, ..Default::default() });
+        // Um arquivo de antes das brincadeiras abre com elas desligadas.
+        std::fs::write(&arquivo, r#"{ "modo": "cantinho", "tamanho": "grande" }"#).unwrap();
+        assert!(!Ajustes::ler(&arquivo).brincar);
         std::fs::remove_dir_all(pasta).unwrap();
     }
 }

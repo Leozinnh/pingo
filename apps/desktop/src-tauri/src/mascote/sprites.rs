@@ -72,7 +72,7 @@ pub struct Folha {
 }
 
 impl Folha {
-    fn abrir(anim: Anim, escala: f64) -> Folha {
+    pub fn abrir(anim: Anim, escala: f64) -> Folha {
         let f = anim.ficha();
         let (base, led) = arquivos(anim);
         let (largura, altura) = tamanho(anim, escala);

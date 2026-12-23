@@ -7,6 +7,11 @@ use serde::{Deserialize, Serialize};
 
 use super::fichas::{Anim, Lado};
 
+mod brincando;
+
+use brincando::Passo;
+pub use brincando::mao_ate_os_pes;
+
 /// O que ele faz quando ninguém mexe com ele.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -77,6 +82,8 @@ enum Estado {
         voltas: u32,
     },
     Recuperando,
+    /// Quem manda é `brincadeiras`.
+    Brincando(Passo),
 }
 
 /// Um arco de um ponto a outro da tela.
@@ -208,6 +215,7 @@ impl Pingo {
             // Um pixel por vez é o movimento mais liso possível.
             Estado::Andando { .. } => self.velocidade().clamp(30.0, 90.0),
             Estado::Arrastado | Estado::Caindo { .. } | Estado::Pulando(_) => FPS_MOVIMENTO,
+            Estado::Brincando(passo) => self.fps_brincando(passo),
             _ => self.anim().ficha().fps,
         }
     }
@@ -235,6 +243,10 @@ impl Pingo {
         }
         if let Estado::Andando { destino } = self.estado {
             self.andar(destino, dt);
+            return;
+        }
+        if let Estado::Brincando(passo) = self.estado {
+            self.brincar(passo, dt);
             return;
         }
         let ficha = self.anim().ficha();
@@ -281,13 +293,15 @@ impl Pingo {
             | Estado::Arrastado
             | Estado::Tombo { .. }
             | Estado::Tonto { .. }
-            | Estado::Recuperando => {}
+            | Estado::Recuperando
+            | Estado::Brincando(_) => {}
         }
     }
 
     pub fn mouse_entrou(&mut self) {
-        let ocupado =
-            self.caiu() || matches!(self.estado, Estado::Susto | Estado::Festa { .. } | Estado::Arrastado);
+        let ocupado = self.caiu()
+            || self.brincando()
+            || matches!(self.estado, Estado::Susto | Estado::Festa { .. } | Estado::Arrastado);
         if !ocupado && self.calma == 0.0 {
             self.mudar(Estado::Susto);
         }
@@ -434,6 +448,7 @@ impl Pingo {
             Estado::Tombo { .. } => Anim::Tombo,
             Estado::Tonto { .. } => Anim::Tonto,
             Estado::Recuperando => Anim::Recuperar,
+            Estado::Brincando(passo) => passo.anim(self.lado),
         }
     }
 
@@ -674,17 +689,17 @@ fn vizinhas(m: &Mundo, outro: &Mundo) -> bool {
 }
 
 /// Sorteio simples (xorshift). Não serve para segurança, só para variar o passeio.
-struct Acaso(u64);
+pub(super) struct Acaso(pub(super) u64);
 
 impl Acaso {
-    fn fracao(&mut self) -> f64 {
+    pub(super) fn fracao(&mut self) -> f64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         (self.0 >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    fn entre(&mut self, min: f64, max: f64) -> f64 {
+    pub(super) fn entre(&mut self, min: f64, max: f64) -> f64 {
         min + (max - min) * self.fracao()
     }
 }
@@ -693,7 +708,7 @@ impl Acaso {
 mod testes {
     use super::*;
 
-    const MUNDO: Mundo = Mundo {
+    pub(super) const MUNDO: Mundo = Mundo {
         esquerda: 0.0,
         direita: 1920.0,
         topo: 0.0,
@@ -705,7 +720,7 @@ mod testes {
 
     const DT: f64 = 1.0 / 60.0;
 
-    fn no_chao(mundo: Mundo, semente: u64) -> Pingo {
+    pub(super) fn no_chao(mundo: Mundo, semente: u64) -> Pingo {
         nas_telas(vec![mundo], semente)
     }
 
@@ -717,7 +732,7 @@ mod testes {
         p
     }
 
-    fn ate(p: &mut Pingo, chegou: impl Fn(&Pingo) -> bool) {
+    pub(super) fn ate(p: &mut Pingo, chegou: impl Fn(&Pingo) -> bool) {
         for _ in 0..200_000 {
             if chegou(p) {
                 return;

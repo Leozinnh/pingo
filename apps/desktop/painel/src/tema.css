@@ -1,0 +1,41 @@
+/* As cores do Pingo, as mesmas do menu do botão direito. */
+:root {
+  --fundo-alto: #312059;
+  --fundo-baixo: #18112e;
+  --contorno: #7652ce;
+  --roxo: #7c3aed;
+  --texto: #f5f2ff;
+  --texto-fraco: #b7aade;
+  --azul: #60cdff;
+  --vermelho: #e13e60;
+  color-scheme: dark;
+  font: 15px/1.4 "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  color: var(--texto);
+  background: linear-gradient(var(--fundo-alto), var(--fundo-baixo));
+}
+
+#abas { display: flex; gap: 4px; padding: 8px; }
+
+#abas button {
+  flex: 1;
+  padding: 8px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--texto-fraco);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+#abas button[aria-selected="true"] { color: var(--texto); background: var(--roxo); }
+
+#conteudo { flex: 1; overflow: auto; padding: 12px; }

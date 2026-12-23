@@ -82,6 +82,11 @@ Código em `apps/desktop/src-tauri/src`:
 | `mascote/tela.rs` | A memória de imagem das janelas transparentes |
 | `mascote/tela_cheia.rs` | Percebe vídeo, jogo ou apresentação em tela cheia |
 | `mascote/janela.rs` | A janela transparente e o mouse |
+| `mascote/brincadeiras.rs` | Escolhe quando e como ele brinca, sem nada de Windows |
+| `mascote/estado/brincando.rs` | Os movimentos do corpo nas brincadeiras |
+| `mascote/maos.rs` | Mexe no ponteiro e nas janelas, a pedido de `brincadeiras` |
+| `mascote/balao.rs` | O balão de fala, que não recebe cliques nem o teclado |
+| `mascote/piadas.rs` | O que ele fala |
 | `mascote/menu.rs` | O painel do botão direito e do ícone, desenhado por nós |
 | `mascote/ajustes.rs` | Salva modo e tamanho em `ajustes.json` |
 | `bandeja.rs` | Ícone ao lado do relógio; clicar abre o menu |
@@ -100,6 +105,10 @@ Código em `apps/desktop/src-tauri/src`:
   ele está for desligado, volta para o mais próximo.
 - **Tela cheia:** a cada meio segundo ele vê, em cada monitor, qual é a janela da frente que o ocupa. Se ela cobre até
   a barra de tarefas e não está só maximizada, ele some dali e não passeia para lá até ela sair.
+- **Brincadeiras:** desligadas por padrão. Uma a cada 3 a 9 minutos, só com 3 segundos a 3 minutos sem uso do mouse e do
+  teclado e sem nada em tela cheia. O ponteiro desce uns 34 pixels e a janela anda no máximo 10, voltando ao lugar. Clique,
+  digitação, menu ou arraste encerram na hora. Janelas maximizadas, encaixadas, do sistema ou abertas como administrador
+  ficam de fora.
 - **Sem virada brusca:** o corpo gira por quadros próprios, e toda troca de ação se dissolve em 0,12 s (0,05 s no giro).
 - Parado ou sentado, são só 20 quadros por segundo. Escondido, ele não gasta CPU.
 - As imagens ficam compactadas (QOI) na memória, com limite de 48 MB. Passando disso, sai a usada há mais tempo.
