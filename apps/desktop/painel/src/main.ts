@@ -10,7 +10,7 @@ import { abrirAjuda, ajudaAberta, lerAtalho } from "./ajuda";
 import { desfazer, falhar } from "./avisos";
 import { luz } from "./casca";
 import { el, icone, type NomeDoIcone } from "./dom";
-import { carregar, gravar } from "./listas/dados";
+import { carregar, chegaram, gravar } from "./listas/dados";
 
 /** Cada aba monta a sua tela em `onde` e devolve o que fazer ao sair dela. */
 export interface Aba {
@@ -104,6 +104,7 @@ abrir(location.hash.slice(1));
 void carregar();
 void lerAtalho();
 void listen<string>("abrir-aba", (evento) => abrir(evento.payload));
+void listen<{ apagados: string[] }>("listas-mudaram", (evento) => chegaram(evento.payload));
 void getCurrentWindow().onCloseRequested(async (evento) => {
   // Sair da aba salva a edição que estiver aberta.
   sair();

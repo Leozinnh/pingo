@@ -46,8 +46,13 @@ pub enum Escolha {
     Modo(Modo),
     Tamanho(Tamanho),
     Brincar(bool),
+    /// Atender quando a pessoa disser "ei Pingo".
+    Escutar(bool),
+    /// Dizer em voz alta.
+    Falar(bool),
     /// Abrir junto com o Windows.
     Inicio(bool),
+    Atualizar,
     Esconder(bool),
     Fechar,
 }
@@ -60,6 +65,7 @@ impl Escolha {
             Escolha::Modo(_)
                 | Escolha::Tamanho(_)
                 | Escolha::Brincar(_)
+                | Escolha::Falar(_)
                 | Escolha::Inicio(_)
                 | Escolha::Pomodoro(_)
         )
@@ -75,6 +81,9 @@ pub struct Vista {
     pub inicio: bool,
     /// A fase e o tempo que falta, se ele estiver ligado.
     pub pomodoro: Option<String>,
+    pub escutando: bool,
+    /// Há uma versão nova para instalar.
+    pub novidade: bool,
     /// Uma linha abaixo do nome, sobre o computador.
     pub resumo: String,
 }
@@ -192,6 +201,23 @@ fn montar(vista: &Vista) -> Desenho {
         escolha: Escolha::Brincar(!brincar),
     });
     y += LINHA;
+    itens.push(Item {
+        area: Area { x: esquerda, y, l: util, a: LINHA },
+        texto: "Escutar “ei Pingo”",
+        icone: "\u{E720}",
+        marcado: vista.escutando,
+        escolha: Escolha::Escutar(!vista.escutando),
+    });
+    y += LINHA;
+    let falar = vista.ajustes.falar;
+    itens.push(Item {
+        area: Area { x: esquerda, y, l: util, a: LINHA },
+        texto: "Falar em voz alta",
+        icone: "\u{E767}",
+        marcado: falar,
+        escolha: Escolha::Falar(!falar),
+    });
+    y += LINHA;
 
     y += 4.0;
     titulos.push((y, "TAMANHO"));
@@ -213,6 +239,16 @@ fn montar(vista: &Vista) -> Desenho {
 
     let divisoria = y;
     y += 8.0;
+    if vista.novidade {
+        itens.push(Item {
+            area: Area { x: esquerda, y, l: util, a: LINHA },
+            texto: "Atualizar o Pingo",
+            icone: "\u{E896}",
+            marcado: false,
+            escolha: Escolha::Atualizar,
+        });
+        y += LINHA;
+    }
     itens.push(Item {
         area: Area { x: esquerda, y, l: util, a: LINHA },
         texto: "Abrir com o Windows",
@@ -599,7 +635,10 @@ impl Menu {
                 p.chave(item.area, item.marcado);
                 continue;
             }
-            let chave = matches!(item.escolha, Escolha::Brincar(_) | Escolha::Inicio(_));
+            let chave = matches!(
+                item.escolha,
+                Escolha::Brincar(_) | Escolha::Escutar(_) | Escolha::Falar(_) | Escolha::Inicio(_)
+            );
             if item.marcado && !chave {
                 p.caixa(fundo, 10.0, [139, 82, 246], [104, 44, 214], 1.0);
             }
@@ -738,6 +777,10 @@ impl Pincel<'_> {
     }
 
     pub fn texto(&mut self, texto: &str, area: Area, fonte: HFONT, cor: Cor, alinhar: DRAW_TEXT_FORMAT) {
+        // Sem letras não há o que apontar, e o `DrawTextW` lê o endereço mesmo assim.
+        if texto.is_empty() {
+            return;
+        }
         let px = |v: f64| (v * self.escala).round() as i32;
         let mut caixa = RECT {
             left: px(area.x),
@@ -790,6 +833,8 @@ mod testes {
             escondido: false,
             inicio: false,
             pomodoro: None,
+            escutando: false,
+            novidade: false,
             resumo: "PC forte · 60 FPS".into(),
         }
     }
@@ -814,7 +859,7 @@ mod testes {
 
     #[test]
     fn marca_o_que_esta_valendo_e_troca_esconder_por_mostrar() {
-        let ajustes = Ajustes { modo: Modo::Cantinho, tamanho: Tamanho::Mini, brincar: true };
+        let ajustes = Ajustes { modo: Modo::Cantinho, tamanho: Tamanho::Mini, brincar: true, falar: false };
         let desenho = montar(&Vista { ajustes, escondido: true, ..vista() });
         let marcados: Vec<_> = desenho.itens.iter().filter(|i| i.marcado).map(|i| i.escolha).collect();
         assert_eq!(
@@ -829,7 +874,7 @@ mod testes {
     #[ignore = "só para ver como ficou"]
     fn fotos() {
         let pasta = std::path::PathBuf::from(std::env::var("PINGO_FOTOS").unwrap());
-        let vista = Vista { inicio: true, pomodoro: Some("24:10".into()), ..vista() };
+        let vista = Vista { inicio: true, novidade: true, pomodoro: Some("24:10".into()), ..vista() };
         let mut menu = unsafe { criar(HWND::default(), HWND::default(), POINT::default(), vista) }.unwrap();
         menu.redesenhar();
         menu.tela.salvar(&pasta.join("menu.bmp"));

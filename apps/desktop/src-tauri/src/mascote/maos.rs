@@ -123,15 +123,11 @@ impl Computador for Windows {
     }
 
     fn ocioso(&self) -> f64 {
-        unsafe { GetTickCount() }.wrapping_sub(self.ultimo_uso()) as f64 / 1000.0
+        sem_uso()
     }
 
     fn ultimo_uso(&self) -> u32 {
-        let mut info = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
-        unsafe {
-            // Sem resposta, conta como "usado agora", e ele não brinca.
-            if GetLastInputInfo(&mut info).as_bool() { info.dwTime } else { GetTickCount() }
-        }
+        ultimo_uso()
     }
 
     fn ocupado(&self) -> bool {
@@ -265,6 +261,32 @@ pub unsafe fn olhar(hwnd: HWND) -> Option<Vista> {
 /// Ninguém vê a tela agora.
 pub fn tela_bloqueada() -> bool {
     unsafe { SHQueryUserNotificationState() }.is_ok_and(|estado| estado == QUNS_NOT_PRESENT)
+}
+
+/// Segundos sem mouse nem teclado até valer como ausência.
+const AUSENTE: f64 = 600.0;
+
+/// A pessoa não está no computador: a tela está bloqueada ou nada é tocado há um bom tempo.
+pub fn ausente() -> bool {
+    // O teste com som gravado roda sem ninguém no computador.
+    #[cfg(debug_assertions)]
+    if std::env::var_os("PINGO_MICROFONE").is_some() {
+        return false;
+    }
+    tela_bloqueada() || sem_uso() > AUSENTE
+}
+
+/// Segundos desde a última vez que o mouse ou o teclado foram usados.
+fn sem_uso() -> f64 {
+    unsafe { GetTickCount() }.wrapping_sub(ultimo_uso()) as f64 / 1000.0
+}
+
+fn ultimo_uso() -> u32 {
+    let mut info = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    unsafe {
+        // Sem resposta, conta como "usado agora", e ele não brinca.
+        if GetLastInputInfo(&mut info).as_bool() { info.dwTime } else { GetTickCount() }
+    }
 }
 
 /// O programa roda como administrador. Na dúvida, sim.

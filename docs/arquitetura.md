@@ -89,7 +89,7 @@ mostra os atalhos e liga ou desliga o Ctrl+Alt+P. O que se apaga ou conclui volt
     relógio. Sem nada marcado, dorme até algo ser salvo. O banco só é aberto quando algo muda ou para anotar o que já foi
     avisado (`avisado_ate`), que é o que impede um aviso de se repetir quando o Pingo é reaberto.
   - O balão fica 30 segundos ou até o clique, que abre a agenda. Ele não recebe o teclado. Com o Pingo escondido, algo em
-    tela cheia ou o PC bloqueado, o aviso espera.
+    tela cheia ou o PC bloqueado, o aviso espera. Também espera o balão do Pomodoro e a tela de descanso: é um de cada vez.
   - Aviso perdido com o PC desligado sai na próxima abertura, até 1 dia depois do compromisso ("Era hoje às 14h: ...").
     Vários juntos viram um balão só.
   - Dia 31 em mês curto vale o último dia do mês, e 29/02 em ano comum vale 28/02.
@@ -184,19 +184,53 @@ Fica em `src-tauri/src/pomodoro/`. As regras estão em `ciclo.rs`, sem nada do W
 `npm --prefix apps/desktop run instalador` gera um instalador NSIS em português, só para o usuário atual, sem
 administrador. A configuração está em `bundle`, no `tauri.conf.json`; o `build` comum não gera instalador.
 
-- **Abrir com o Windows:** desligado por padrão. É o valor `Pingo` em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+O reconhecedor de fala só entra no instalador: `scripts/ouvido.mjs` baixa o whisper.cpp numa edição fixa e o compila em
+um único arquivo, e `tauri.instalador.json` o coloca ao lado do `pingo.exe`. Assim, `cargo build` não depende dele.
+
+- **Versão:** vale a do `package.json`, que o `tauri.conf.json` lê.
+- **Abrir com o Windows:** `instalador/ganchos.nsh` liga na primeira instalação; atualizar respeita o que a pessoa
+  escolheu. Sem instalador, começa desligado. É o valor `Pingo` em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
   O nome precisa ser igual ao `productName`, porque o desinstalador apaga esse valor por ele.
 - **Dados:** ficam ao desinstalar, a não ser que a pessoa marque a opção de apagar.
 - **Assinatura:** não há, então o SmartScreen pode avisar.
 
+### Atualização
+
+`novidade.rs` pergunta à API do GitHub qual é a última Release, um minuto depois de abrir e uma vez por dia. Só o Pingo
+instalado faz isso (ele procura o `uninstall.exe` ao lado). Ele só aceita um `…x64-setup.exe` publicado no próprio
+repositório, e confere o tamanho e o SHA-256 que o GitHub informa. Depois do clique, baixa para
+`%LOCALAPPDATA%`, roda o instalador com `/P /R /UPDATE` e sai; o instalador troca o programa e o abre de novo.
+
+Quem controla a conta do GitHub controla o que é instalado: ela precisa de verificação em duas etapas. Uma assinatura
+própria pode vir depois.
+
 ## Voz
 
-Prévia em `docs/voz/previa.html`. Plano, a confirmar com o usuário:
+### Ouvir (`src/ouvido/`)
 
-- **Fase 3:** frases fixas gravadas antes e embutidas no app ("Adicionado na lista de tarefas!"), com botão de
-  mudo. O nome do item aparece no balão.
-- **Fase 5:** conversa por voz segurando um botão ou tecla; o servidor transcreve e gera a fala.
-- **Depois, opcional:** palavra de ativação ("Ei, Pingo"), só no PC de casa, pois deixa o microfone sempre aberto.
+Desligado por padrão. Tudo acontece no computador, e nenhum som vai para o disco.
+
+| Passo | Onde | Como |
+|---|---|---|
+| Receber o som | `microfone.rs` | `waveIn`, 16 kHz mono |
+| Perceber "ei Pingo" | `chamado.rs` | reconhecedor do Windows (SAPI) com uma gramática só dessas frases |
+| Saber quando a pessoa terminou | `fala.rs` | volume contra o ruído da sala; guarda os últimos segundos na memória |
+| Transformar em texto | `transcricao.rs` | `whisper-cli` em um processo que só vive durante a frase |
+| Entender e gravar | `painel/src/listas/comando.ts` | as mesmas regras de leitura do painel, em uma janela escondida |
+
+- O modelo `ggml-small-q5_1` (190 MB) é baixado quando a pessoa liga a escuta. Ele ocupa cerca de 700 MB de memória por
+  uns 3 segundos a cada pedido; escutando, só o reconhecedor do Windows fica carregado.
+- O que a pessoa disse só vira registro nas listas: nenhuma frase executa comando, abre programa ou envia algo.
+- Microfone aberto impede o PC de dormir. Por isso ele o fecha com a tela bloqueada ou após 10 minutos sem uso.
+
+### Falar (`src/voz.rs`)
+
+Frases curtas gravadas antes, em `src-tauri/sons`, embutidas no programa e tocadas pelo Windows. Depois de um pedido por
+voz ele fala até o fim antes de voltar a escutar, para não ouvir a si mesmo. A voz é a "Faísca", de
+`docs/voz/rodada3.html`, criada com o Qwen3-TTS a partir de uma descrição, sem imitar a voz de ninguém. As falas novas
+são geradas como continuação do áudio aprovado, para a voz não mudar.
+
+Conversa livre por voz fica para a fase 5.
 
 ## Formato dos sprites
 

@@ -42,6 +42,11 @@ impl Listas {
         Ok(())
     }
 
+    /// Apaga sem passar pelo painel, para desfazer um pedido por voz.
+    pub fn tirar(&self, tipo: Tipo, ids: &[String]) -> Result<(), String> {
+        self.mudar(tipo, |banco| banco.apagar(tipo, ids, true))
+    }
+
     pub fn fechar(&self) {
         *self.banco.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }

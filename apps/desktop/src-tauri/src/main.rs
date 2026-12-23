@@ -8,14 +8,18 @@ mod bandeja;
 mod inicio;
 mod listas;
 mod mascote;
+mod novidade;
+mod ouvido;
 mod painel;
 mod pomodoro;
+mod rede;
+mod voz;
 
 use std::path::PathBuf;
 
 use atalho::Atalho;
 use listas::Listas;
-use mascote::Pedido;
+use mascote::{Pedido, Situacao};
 use painel::Painel;
 use tauri::{App, Manager, RunEvent};
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
@@ -35,7 +39,7 @@ fn main() {
         return;
     }
     tauri::Builder::default()
-        // Cada comando também precisa estar em `build.rs` e em `capabilities/painel.json`.
+        // Cada comando também precisa estar em `build.rs` e em `capabilities`.
         .invoke_handler(tauri::generate_handler![
             listas::ler_listas,
             listas::salvar,
@@ -47,22 +51,52 @@ fn main() {
             atalho::ligar_atalho,
             pomodoro::pomodoro,
             pomodoro::pomodoro_pedir,
+            ouvido::ouvido_frase,
+            ouvido::ouvido_feito,
         ])
         .setup(|app| {
+            let em_teste = std::env::var_os(PASTA_DE_TESTE).is_some();
             let dados = pasta_de_dados(app)?;
+            // O que é grande e dá para baixar de novo não acompanha a pessoa pela rede da empresa.
+            let pesados = if em_teste { dados.clone() } else { app.path().app_local_data_dir()? };
             app.manage(Listas::novas(dados.join("pingo.db")));
-            app.manage(Painel::novo(&dados, std::env::var_os(PASTA_DE_TESTE).is_some()));
+            app.manage(Painel::novo(&dados, em_teste));
             app.manage(Atalho::default());
             let programa = app.handle().clone();
             let pomodoro = pomodoro::Controle::novo(dados.join("pomodoro.json"));
             app.manage(pomodoro.clone());
-            let pingo =
-                mascote::iniciar(dados.join("ajustes.json"), pomodoro.clone(), move |pedido| match pedido {
-                    Pedido::Abrir(aba) => painel::abrir(&programa, aba),
-                    Pedido::Fechar => programa.exit(0),
-                })?;
+            let ouvido = ouvido::Controle::novo(dados.join("ouvido.json"), pesados.join("ouvido"))?;
+            app.manage(ouvido.clone());
+            let novidade = novidade::Controle::novo(pesados.join("atualizacao"));
+            let situacao = {
+                let (ouvido, novidade) = (ouvido.clone(), novidade.clone());
+                move || Situacao {
+                    escutando: ouvido.ligado(),
+                    novidade: novidade.tem(),
+                    baixando: ouvido.resumo().or_else(|| novidade.resumo()),
+                }
+            };
+            let pedir = {
+                let (ouvido, novidade) = (ouvido.clone(), novidade.clone());
+                move |pedido| {
+                    let pingo = *programa.state::<mascote::Controle>();
+                    match pedido {
+                        Pedido::Abrir(aba) => painel::abrir(&programa, aba),
+                        Pedido::Escutar(ligar) => ouvido.escutar(ligar, pingo),
+                        Pedido::BaixarOuvido => ouvido.baixar(pingo),
+                        Pedido::Desfazer => ouvido.desfazer(&programa, pingo),
+                        Pedido::Atualizar => novidade.atualizar(&programa, pingo),
+                        Pedido::Fechar => programa.exit(0),
+                    }
+                }
+            };
+            let pingo = mascote::iniciar(dados.join("ajustes.json"), pomodoro.clone(), situacao, pedir)?;
             app.manage(pingo);
             pomodoro.iniciar(pingo)?;
+            ouvido.iniciar(app.handle().clone(), pingo)?;
+            if !em_teste {
+                novidade.iniciar(&app.package_info().version.to_string(), pingo)?;
+            }
             agenda::iniciar(dados.join("pingo.db"), pingo)?;
             bandeja::criar(app, pingo)?;
             atalho::iniciar(app.handle());

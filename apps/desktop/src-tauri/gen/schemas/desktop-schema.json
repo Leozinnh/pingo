@@ -159,6 +159,18 @@
           "markdownDescription": "Enables the ligar_atalho command without any pre-configured scope."
         },
         {
+          "description": "Enables the ouvido_feito command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-ouvido-feito",
+          "markdownDescription": "Enables the ouvido_feito command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the ouvido_frase command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-ouvido-frase",
+          "markdownDescription": "Enables the ouvido_frase command without any pre-configured scope."
+        },
+        {
           "description": "Enables the pomodoro command without any pre-configured scope.",
           "type": "string",
           "const": "allow-pomodoro",
@@ -217,6 +229,18 @@
           "type": "string",
           "const": "deny-ligar-atalho",
           "markdownDescription": "Denies the ligar_atalho command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the ouvido_feito command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-ouvido-feito",
+          "markdownDescription": "Denies the ouvido_feito command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the ouvido_frase command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-ouvido-frase",
+          "markdownDescription": "Denies the ouvido_frase command without any pre-configured scope."
         },
         {
           "description": "Denies the pomodoro command without any pre-configured scope.",

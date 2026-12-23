@@ -108,6 +108,12 @@ export async function carregar() {
   mudou();
 }
 
+/** O Pingo anotou, ou desfez, algo que a pessoa pediu por voz com o painel aberto. */
+export async function chegaram({ apagados }: { apagados: string[] }) {
+  for (const tipo of Object.keys(tabelas) as Tipo[]) for (const id of apagados) mapa(tipo).delete(id);
+  await carregar();
+}
+
 const fila: [comando: string, dados: Record<string, unknown>][] = [];
 let gravando: Promise<boolean> | null = null;
 

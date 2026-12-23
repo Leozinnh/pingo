@@ -3,6 +3,7 @@
 //! Vive na mesma linha de execução do Pingo, que diz onde ele está com `acompanhar`.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
@@ -20,20 +21,29 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{Result, w};
 
-use super::Controle;
 use super::ciclo::Acao;
 use crate::mascote::{
-    Area, CONTORNO, FUNDO_ALTO, FUNDO_BAIXO, Pincel, ROXO, TEXTO, TEXTO_FRACO, Tela, cor_da_luz, cores_rgb,
-    fonte,
+    Area, CONTORNO, FUNDO_ALTO, FUNDO_BAIXO, Pedido, Pincel, ROXO, TEXTO, TEXTO_FRACO, Tela, cor_da_luz,
+    cores_rgb, fonte,
 };
+
+/// O que um botão faz.
+#[derive(Clone, Copy, Debug)]
+pub enum Toque {
+    Fechar,
+    Pomodoro(Acao),
+    Pedir(Pedido),
+}
+
+pub type AoTocar = Rc<dyn Fn(Toque)>;
 
 /// O que o Pingo tem a dizer.
 #[derive(Clone, Debug)]
 pub struct Aviso {
     pub titulo: &'static str,
     pub linhas: [String; 2],
-    /// O texto e o que fazer. Sem nada a fazer, só fecha o balão.
-    pub botoes: Vec<(&'static str, Option<Acao>)>,
+    /// O texto e o que fazer, além de fechar o balão.
+    pub botoes: Vec<(&'static str, Toque)>,
     /// Depois disto o balão vai embora sozinho.
     pub segundos: u32,
 }
@@ -73,7 +83,7 @@ enum Lado {
 struct Balao {
     hwnd: HWND,
     aviso: Aviso,
-    controle: Controle,
+    ao_tocar: AoTocar,
     escala: f64,
     tela: Tela,
     fontes: [HFONT; 3],
@@ -100,9 +110,9 @@ pub fn aberto() -> bool {
 }
 
 /// Prepara o balão, no lugar do anterior. Ele aparece no próximo `acompanhar`.
-pub fn mostrar(aviso: Aviso, controle: Controle, escala: f64) {
+pub fn mostrar(aviso: Aviso, ao_tocar: AoTocar, escala: f64) {
     fechar();
-    if let Ok(balao) = unsafe { criar(aviso, controle, escala) } {
+    if let Ok(balao) = unsafe { criar(aviso, ao_tocar, escala) } {
         let hwnd = balao.hwnd;
         BALAO.set(Some(balao));
         unsafe { SetTimer(Some(hwnd), 1, RELOGIO_MS, None) };
@@ -123,17 +133,18 @@ pub fn acompanhar(lugar: Lugar, util: RECT) {
     com_balao(|b| b.acompanhar(lugar, util));
 }
 
-unsafe fn criar(aviso: Aviso, controle: Controle, escala: f64) -> Result<Balao> {
+unsafe fn criar(aviso: Aviso, ao_tocar: AoTocar, escala: f64) -> Result<Balao> {
     unsafe {
         let instancia = GetModuleHandleW(None)?.into();
         let classe = WNDCLASSW {
             lpfnWndProc: Some(ao_receber),
             hInstance: instancia,
             hCursor: LoadCursorW(None, IDC_ARROW)?,
-            lpszClassName: w!("PingoBalao"),
+            lpszClassName: w!("PingoPomodoro"),
             ..Default::default()
         };
-        // Da segunda vez em diante a classe já existe, e isso não é problema.
+        // O nome não pode ser o mesmo do balão de fala, ou os cliques iriam para ele. Da segunda
+        // vez em diante a classe já existe, e isso não é problema.
         RegisterClassW(&classe);
         let px = |v: f64| (v * escala).round() as usize;
         let tela = Tela::nova(px(LARGURA + 2.0 * MARGEM), px(altura(&aviso) + 2.0 * MARGEM))?;
@@ -162,7 +173,7 @@ unsafe fn criar(aviso: Aviso, controle: Controle, escala: f64) -> Result<Balao> 
         Ok(Balao {
             hwnd,
             aviso,
-            controle,
+            ao_tocar,
             escala,
             tela,
             fontes,
@@ -204,13 +215,11 @@ unsafe extern "system" fn ao_receber(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
         WM_LBUTTONUP => {
             let clicado = com_balao(|b| {
                 let i = b.apertado.take().filter(|i| b.botao_em(ponto()) == Some(*i))?;
-                Some((b.aviso.botoes[i].1, b.controle.clone()))
+                Some((b.aviso.botoes[i].1, b.ao_tocar.clone()))
             });
-            if let Some((acao, controle)) = clicado.flatten() {
+            if let Some((toque, ao_tocar)) = clicado.flatten() {
                 fechar();
-                if let Some(acao) = acao {
-                    controle.pedir(acao);
-                }
+                ao_tocar(toque);
             }
         }
         WM_TIMER => {
@@ -459,13 +468,22 @@ mod testes {
         assert_eq!(onde(Lugar::Nenhum, None, None), None);
     }
 
+    #[test]
+    fn desenha_um_aviso_de_uma_linha_so() {
+        let linhas = ["Tirei da lista.".into(), String::new()];
+        let aviso = Aviso { titulo: "Desfeito", linhas, botoes: vec![], segundos: 4 };
+        let mut b = unsafe { criar(aviso, Rc::new(|_| {}), 1.0) }.unwrap();
+        b.pintar(Lado::Canto);
+        unsafe { DestroyWindow(b.hwnd) }.unwrap();
+    }
+
     /// Desenha sem abrir janela. `PINGO_FOTOS` é a pasta de destino.
     #[test]
     #[ignore = "só para ver como ficou"]
     fn fotos() {
         use super::super::{Fato, Volta, falar};
         let pasta = std::path::PathBuf::from(std::env::var("PINGO_FOTOS").unwrap());
-        let controle = Controle::novo(pasta.join("nada.json"));
+        let controle = super::super::Controle::novo(pasta.join("nada.json"));
         let r = controle.retrato();
         for (nome, fato, lado, visto) in [
             ("hora", Fato::HoraDeDescansar, Lado::Direita, 10.0),
@@ -477,7 +495,7 @@ mod testes {
             ("emergencia", Fato::DeVolta(Volta::Emergencia), Lado::Direita, 2.0),
         ] {
             let aviso = falar(fato, &r).unwrap();
-            let mut b = unsafe { criar(aviso, controle.clone(), 1.5) }.unwrap();
+            let mut b = unsafe { criar(aviso, Rc::new(|_| {}), 1.5) }.unwrap();
             b.visto = visto;
             b.pintar(lado);
             b.tela.salvar(&pasta.join(format!("balao-{nome}.bmp")));

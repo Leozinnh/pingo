@@ -6,6 +6,7 @@
 
 use std::cell::RefCell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -46,8 +47,9 @@ use super::tela_cheia;
 use crate::agenda;
 use crate::inicio;
 use crate::painel::Aba;
-use crate::pomodoro::balao::{self, Aviso, Lugar};
+use crate::pomodoro::balao::{self, AoTocar, Aviso, Lugar, Toque};
 use crate::pomodoro::{self, Acao, Jeito};
+use crate::voz::{self, Fala};
 
 /// Pedido da bandeja para abrir o menu.
 const MSG_MENU: u32 = WM_APP + 1;
@@ -73,7 +75,22 @@ const FPS_LISO: f64 = 30.0;
 #[derive(Clone, Copy, Debug)]
 pub enum Pedido {
     Abrir(Aba),
+    /// Liga ou desliga o "ei Pingo".
+    Escutar(bool),
+    BaixarOuvido,
+    /// Desfaz o último pedido por voz.
+    Desfazer,
+    Atualizar,
     Fechar,
+}
+
+/// O que o menu mostra e quem sabe é o resto do programa.
+#[derive(Clone, Default)]
+pub struct Situacao {
+    pub escutando: bool,
+    pub novidade: bool,
+    /// O que está sendo baixado, no lugar da linha sobre o computador.
+    pub baixando: Option<String>,
 }
 
 /// Comanda o Pingo a partir de outra parte do programa.
@@ -146,13 +163,14 @@ fn com_janela<T>(usar: impl FnOnce(&mut Janela) -> T) -> Option<T> {
 pub fn iniciar(
     arquivo_ajustes: PathBuf,
     pomodoro: pomodoro::Controle,
+    situacao: impl Fn() -> Situacao + Send + 'static,
     pedir: impl Fn(Pedido) + Send + 'static,
 ) -> Result<Controle, String> {
     let (avisar, esperar) = mpsc::channel();
     std::thread::Builder::new()
         .name("mascote".into())
         .spawn(move || {
-            let criada = unsafe { criar(arquivo_ajustes, pomodoro, Box::new(pedir)) }
+            let criada = unsafe { criar(arquivo_ajustes, pomodoro, Box::new(situacao), Rc::new(pedir)) }
                 .map_err(|e| format!("não consegui criar a janela do Pingo: {e}"));
             let abriu = criada.is_ok();
             let _ = avisar.send(criada.map(|hwnd| Controle(hwnd.0 as isize)));
@@ -167,7 +185,8 @@ pub fn iniciar(
 unsafe fn criar(
     arquivo_ajustes: PathBuf,
     pomodoro: pomodoro::Controle,
-    pedir: Box<dyn Fn(Pedido)>,
+    situacao: Box<dyn Fn() -> Situacao>,
+    pedir: Rc<dyn Fn(Pedido)>,
 ) -> windows::core::Result<HWND> {
     unsafe {
         // Posições em pixels reais de cada monitor, sem o Windows esticar a imagem.
@@ -199,7 +218,7 @@ unsafe fn criar(
             Some(instancia),
             None,
         )?;
-        JANELA.set(Some(Janela::nova(hwnd, arquivo_ajustes, pomodoro, pedir)?));
+        JANELA.set(Some(Janela::nova(hwnd, arquivo_ajustes, pomodoro, situacao, pedir)?));
         // Para o Pomodoro saber que a tela foi bloqueada. Sem isto, ele só não conta a ausência.
         let _ = WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
         let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
@@ -353,7 +372,8 @@ struct Janela {
     poleiro: Option<isize>,
     /// Até quando acompanhar de perto a janela que se mexeu.
     levado: Option<Instant>,
-    pedir: Box<dyn Fn(Pedido)>,
+    situacao: Box<dyn Fn() -> Situacao>,
+    pedir: Rc<dyn Fn(Pedido)>,
     acervo: Acervo,
     tela: Tela,
     /// O último quadro mostrado e a animação dele.
@@ -383,7 +403,8 @@ impl Janela {
         hwnd: HWND,
         arquivo_ajustes: PathBuf,
         pomodoro: pomodoro::Controle,
-        pedir: Box<dyn Fn(Pedido)>,
+        situacao: Box<dyn Fn() -> Situacao>,
+        pedir: Rc<dyn Fn(Pedido)>,
     ) -> windows::core::Result<Janela> {
         let ajustes = Ajustes::ler(&arquivo_ajustes);
         let mut telas = listar_telas(ajustes.tamanho.fator());
@@ -392,6 +413,7 @@ impl Janela {
             let tudo = RECT { left: 0, top: 0, right: 1280, bottom: 720 };
             telas.push(medir_tela(tudo, tudo, ajustes.tamanho.fator()));
         }
+        voz::ligar(ajustes.falar);
         let mundo = telas[0];
         let semente = SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
         let agora = Instant::now();
@@ -406,6 +428,7 @@ impl Janela {
             descansando: false,
             poleiro: None,
             levado: None,
+            situacao,
             pedir,
             acervo: Acervo::novo(mundo.escala, Anim::TODAS[0]),
             tela: tela_para(mundo.escala)?,
@@ -536,6 +559,7 @@ impl Janela {
             && let Some(texto) = agenda::recado()
         {
             self.maos.avisar(&texto, &mut self.pingo);
+            voz::falar(Fala::Compromisso);
         }
     }
 
@@ -661,6 +685,16 @@ impl Janela {
         balao::acompanhar(lugar, RECT { left: de.x, top: de.y, right: ate.x, bottom: ate.y });
     }
 
+    /// O que os botões do balão fazem.
+    fn ao_tocar(&self) -> AoTocar {
+        let (pomodoro, pedir) = (self.pomodoro.clone(), self.pedir.clone());
+        Rc::new(move |toque| match toque {
+            Toque::Fechar => {}
+            Toque::Pomodoro(acao) => pomodoro.pedir(acao),
+            Toque::Pedir(pedido) => pedir(pedido),
+        })
+    }
+
     fn ler_recados(&mut self) {
         let recados = std::mem::take(&mut *RECADOS.lock().unwrap_or_else(PoisonError::into_inner));
         for recado in recados {
@@ -668,7 +702,7 @@ impl Janela {
                 Recado::Dizer(Some(aviso)) => {
                     self.adiar_aviso();
                     let escala = self.pingo.mundo().escala / self.ajustes.tamanho.fator();
-                    balao::mostrar(aviso, self.pomodoro.clone(), escala);
+                    balao::mostrar(aviso, self.ao_tocar(), escala);
                     self.levar_balao();
                 }
                 Recado::Dizer(None) => balao::fechar(),
@@ -767,12 +801,15 @@ impl Janela {
 
     /// O que o menu precisa mostrar.
     fn vista(&self) -> Vista {
+        let Situacao { escutando, novidade, baixando } = (self.situacao)();
         Vista {
             ajustes: self.ajustes,
             escondido: self.escondido,
             inicio: self.com_windows,
             pomodoro: self.pomodoro.retrato().resumo(),
-            resumo: self.ritmo.resumo(),
+            escutando,
+            novidade,
+            resumo: baixando.unwrap_or_else(|| self.ritmo.resumo()),
         }
     }
 
@@ -790,6 +827,12 @@ impl Janela {
                 self.ajustes.brincar = brincar;
                 self.maos.ligar(brincar, &mut self.pingo);
             }
+            Escolha::Falar(falar) => {
+                self.ajustes.falar = falar;
+                voz::ligar(falar);
+                // Para a pessoa ouvir o que acabou de ligar.
+                voz::falar(Fala::Oi);
+            }
             Escolha::Inicio(ligar) => {
                 if let Err(erro) = inicio::ligar(ligar) {
                     eprintln!("não consegui mudar a abertura com o Windows: {erro}");
@@ -801,6 +844,8 @@ impl Janela {
             Escolha::Pomodoro(ligar) => {
                 return self.pomodoro.pedir(if ligar { Acao::Ligar } else { Acao::Desligar });
             }
+            Escolha::Escutar(ligar) => return (self.pedir)(Pedido::Escutar(ligar)),
+            Escolha::Atualizar => return (self.pedir)(Pedido::Atualizar),
             Escolha::Abrir(aba) => return (self.pedir)(Pedido::Abrir(aba)),
             Escolha::Fechar => return (self.pedir)(Pedido::Fechar),
         }

@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build --no-bundle",
-    "instalador": "tauri build --bundles nsis",
+    "ouvido": "node scripts/ouvido.mjs",
+    "instalador": "npm run ouvido && tauri build --bundles nsis --config src-tauri/tauri.instalador.json",
     "painel": "tsc -p painel && vite build painel --outDir ../dist --emptyOutDir",
     "test": "npm run painel && node --test \"painel/testes/*.test.ts\" && cargo test --manifest-path src-tauri/Cargo.toml"
   },

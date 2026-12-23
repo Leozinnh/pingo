@@ -19,7 +19,7 @@ use windows::Win32::Graphics::Dwm::{
 
 use crate::listas::Listas;
 
-const NOME: &str = "painel";
+pub const NOME: &str = "painel";
 /// `--fundo-alto` e `--contorno`, de `painel/src/tema.css`.
 const FUNDO: Color = Color(0x31, 0x20, 0x59, 0xff);
 const CONTORNO: Color = Color(0x76, 0x52, 0xce, 0xff);
@@ -30,6 +30,9 @@ const ALTURA: f64 = 680.0;
 pub enum Aba {
     Listas,
     Agenda,
+    Compras,
+    Desejos,
+    Notas,
     Pomodoro,
 }
 
@@ -39,6 +42,9 @@ impl Aba {
         match self {
             Aba::Listas => "listas",
             Aba::Agenda => "agenda",
+            Aba::Compras => "compras",
+            Aba::Desejos => "desejos",
+            Aba::Notas => "notas",
             Aba::Pomodoro => "pomodoro",
         }
     }
@@ -171,6 +177,22 @@ fn mostrar(programa: &AppHandle, aba: Aba) -> tauri::Result<()> {
     });
     janela.show()?;
     janela.set_focus()
+}
+
+pub fn aberto(programa: &AppHandle) -> bool {
+    programa.get_webview_window(NOME).is_some()
+}
+
+/// Uma janela que nunca aparece, para usar o código do painel por um instante. Quem pede, fecha.
+pub fn escondida(programa: &AppHandle, nome: &str, pagina: &str) -> tauri::Result<WebviewWindow> {
+    let mut nova = WebviewWindowBuilder::new(programa, nome, WebviewUrl::App(pagina.into()))
+        .visible(false)
+        .focused(false)
+        .skip_taskbar(true);
+    if let Some(pasta) = &programa.state::<Painel>().navegador {
+        nova = nova.data_directory(pasta.clone());
+    }
+    nova.build()
 }
 
 /// Barra de título e borda nas cores do Pingo. Antes do Windows 11 elas ficam só escuras.

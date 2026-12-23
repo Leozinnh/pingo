@@ -29,13 +29,21 @@ impl Tamanho {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Ajustes {
     pub modo: Modo,
     pub tamanho: Tamanho,
     /// Contar piadas e mexer no mouse e nas janelas de vez em quando.
     pub brincar: bool,
+    /// Dizer em voz alta o que fez e o que lembrou.
+    pub falar: bool,
+}
+
+impl Default for Ajustes {
+    fn default() -> Ajustes {
+        Ajustes { modo: Modo::default(), tamanho: Tamanho::default(), brincar: false, falar: true }
+    }
 }
 
 impl Ajustes {
@@ -64,7 +72,8 @@ mod testes {
         let pasta = std::env::temp_dir().join(format!("pingo-teste-{}", std::process::id()));
         let arquivo = pasta.join("ajustes.json");
         assert_eq!(Ajustes::ler(&arquivo), Ajustes::default());
-        let ajustes = Ajustes { modo: Modo::Cantinho, tamanho: Tamanho::MuitoGrande, brincar: true };
+        let ajustes =
+            Ajustes { modo: Modo::Cantinho, tamanho: Tamanho::MuitoGrande, brincar: true, falar: false };
         ajustes.salvar(&arquivo).unwrap();
         assert_eq!(Ajustes::ler(&arquivo), ajustes);
         std::fs::write(&arquivo, "{ quebrado").unwrap();
@@ -72,9 +81,10 @@ mod testes {
         // Ajustes que ainda não existiam quando o arquivo foi salvo ficam no padrão.
         std::fs::write(&arquivo, r#"{ "modo": "parado" }"#).unwrap();
         assert_eq!(Ajustes::ler(&arquivo), Ajustes { modo: Modo::Parado, ..Default::default() });
-        // Um arquivo de antes das brincadeiras abre com elas desligadas.
+        // Um arquivo de antes das brincadeiras e da voz abre sem elas e com ela.
         std::fs::write(&arquivo, r#"{ "modo": "cantinho", "tamanho": "grande" }"#).unwrap();
-        assert!(!Ajustes::ler(&arquivo).brincar);
+        let antigo = Ajustes::ler(&arquivo);
+        assert!(!antigo.brincar && antigo.falar);
         std::fs::remove_dir_all(pasta).unwrap();
     }
 }

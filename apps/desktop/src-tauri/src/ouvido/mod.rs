@@ -1,0 +1,576 @@
+//! O ouvido: a pessoa diz "ei Pingo, adicione na lista de tarefas…" e ele anota.
+//!
+//! Tudo acontece neste computador. `microfone` recebe o som, `chamado` espera o nome dele com o
+//! reconhecedor do Windows, `fala` percebe quando a pessoa terminou e `transcricao` transforma
+//! aquele trecho em texto. Quem entende o texto é `painel/src/listas/comando.ts`, em uma janela
+//! escondida que só vive por um instante. Nenhum som é gravado em arquivo nem sai daqui.
+//!
+//! Começa desligado: até a pessoa ligar no menu, o microfone nunca é aberto.
+
+mod chamado;
+mod fala;
+mod microfone;
+mod transcricao;
+
+use std::path::PathBuf;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use tauri::{AppHandle, Emitter, Manager};
+use windows::Win32::Foundation::HANDLE;
+use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+use windows::Win32::System::Threading::{CreateEventW, SetEvent, WaitForMultipleObjects};
+
+use crate::banco::Tipo;
+use crate::listas::Listas;
+use crate::mascote::{self, Pedido};
+use crate::painel::{self, Aba};
+use crate::pomodoro::balao::{Aviso, Toque};
+use crate::rede::{self, Arquivo};
+use crate::voz::{self, Fala};
+use chamado::Chamado;
+use microfone::Microfone;
+
+/// O modelo que transforma som em texto. Pesa demais para vir no instalador.
+const MODELO: &str = "ggml-small-q5_1.bin";
+const TAMANHO_DO_MODELO: u64 = 190_085_487;
+/// A edição do modelo no Hugging Face, para o arquivo não mudar com o tempo.
+const EDICAO: &str = "5359861c739e955e79d9a303bcbc70fb988958b1";
+/// Sem som por este tempo, o microfone foi desligado ou trocado.
+const MUDO: Duration = Duration::from_secs(3);
+/// Entre uma tentativa e outra de abrir o microfone.
+const TENTAR: Duration = Duration::from_secs(5);
+/// De quanto em quanto tempo ver se a pessoa voltou ao computador.
+const VOLTOU: Duration = Duration::from_secs(2);
+/// Quanto esperar a janela escondida anotar.
+const ANOTAR: Duration = Duration::from_secs(20);
+
+fn modelo() -> Arquivo {
+    Arquivo {
+        endereco: format!("https://huggingface.co/ggerganov/whisper.cpp/resolve/{EDICAO}/{MODELO}"),
+        tamanho: TAMANHO_DO_MODELO,
+        sha256: "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb".into(),
+    }
+}
+
+/// O que a janela escondida fez, como em `painel/src/ouvido.ts`.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(tag = "fim", rename_all = "snake_case")]
+pub enum Feito {
+    Anotado { tipo: Tipo, ids: Vec<String>, linhas: [String; 2] },
+    SemDia,
+    NaoEntendi,
+    Erro { motivo: String },
+}
+
+/// O que fica em `ouvido.json`.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Ajustes {
+    ligado: bool,
+}
+
+#[derive(Default)]
+struct Estado {
+    ligado: bool,
+    /// Acabou de ser ligado: falta dizer oi.
+    oi: bool,
+    /// Quanto por cento do modelo já veio.
+    baixando: Option<u64>,
+    /// Muda a cada download começado ou cancelado, para o anterior perceber que não vale mais.
+    vez: u32,
+    baixador: Option<JoinHandle<()>>,
+    /// O que a pessoa disse, à espera da janela escondida.
+    frase: Option<String>,
+    feito: Option<Feito>,
+    /// O último pedido anotado, para desfazer.
+    ultimo: Option<(Tipo, Vec<String>)>,
+}
+
+struct Dentro {
+    arquivo: PathBuf,
+    modelo: PathBuf,
+    estado: Mutex<Estado>,
+    anotou: Condvar,
+    mudou: Evento,
+}
+
+/// Um sinal do Windows que acorda a linha de execução do ouvido.
+struct Evento(HANDLE);
+
+// Sinais podem ser usados de qualquer linha de execução.
+unsafe impl Send for Evento {}
+unsafe impl Sync for Evento {}
+
+/// Por que ele parou de escutar.
+enum Fim {
+    /// A pessoa chamou, e este é o som do pedido.
+    Ouviu(Vec<i16>),
+    /// Foi desligado ou a pessoa saiu do computador.
+    Pausa,
+    SemMicrofone,
+}
+
+/// Comanda o ouvido a partir do menu e do balão.
+#[derive(Clone)]
+pub struct Controle(Arc<Dentro>);
+
+impl Controle {
+    /// `pasta_do_modelo` é separada porque o modelo é grande e dá para baixar de novo.
+    pub fn novo(arquivo: PathBuf, pasta_do_modelo: PathBuf) -> windows::core::Result<Controle> {
+        let ajustes: Ajustes = std::fs::read_to_string(&arquivo)
+            .ok()
+            .and_then(|texto| serde_json::from_str(&texto).ok())
+            .unwrap_or_default();
+        Ok(Controle(Arc::new(Dentro {
+            arquivo,
+            modelo: pasta_do_modelo.join(MODELO),
+            estado: Mutex::new(Estado { ligado: ajustes.ligado, ..Estado::default() }),
+            anotou: Condvar::new(),
+            mudou: Evento(unsafe { CreateEventW(None, false, false, None) }?),
+        })))
+    }
+
+    fn estado(&self) -> MutexGuard<'_, Estado> {
+        self.0.estado.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn ligado(&self) -> bool {
+        self.estado().ligado
+    }
+
+    /// Quanto do download já veio, para o alto do menu.
+    pub fn resumo(&self) -> Option<String> {
+        self.estado().baixando.map(|quanto| format!("Baixando o ouvido: {quanto}%"))
+    }
+
+    /// A pessoa mexeu na chave do menu.
+    pub fn escutar(&self, ligar: bool, pingo: mascote::Controle) {
+        if !ligar {
+            return self.guardar(false);
+        }
+        if self.estado().baixando.is_some() {
+            // Durante o download a chave cancela.
+            let mut estado = self.estado();
+            estado.baixando = None;
+            estado.vez += 1;
+            drop(estado);
+            return pingo.dizer(Some(entendi(
+                "Download cancelado",
+                ["Quando quiser, é só ligar", "de novo no menu."],
+            )));
+        }
+        let aviso = if !chamado::tem_portugues() {
+            entendi("Falta o português", ["Instale a fala em português nas", "Configurações do Windows."])
+        } else if !transcricao::computador_serve() || transcricao::programa().is_none() {
+            entendi(
+                "Aqui eu não consigo ouvir",
+                ["Este computador não tem o que", "eu preciso para entender a fala."],
+            )
+        } else if !self.0.modelo.is_file() {
+            Aviso {
+                titulo: "Preciso aprender a ouvir",
+                linhas: [
+                    format!("Baixo {} MB uma vez só. Depois", TAMANHO_DO_MODELO / 1_000_000),
+                    "funciona até sem internet.".into(),
+                ],
+                botoes: vec![("Baixar", Toque::Pedir(Pedido::BaixarOuvido)), ("Agora não", Toque::Fechar)],
+                segundos: 60,
+            }
+        } else {
+            self.guardar(true);
+            de_ouvido()
+        };
+        pingo.dizer(Some(aviso));
+    }
+
+    /// Liga ou desliga, e lembra para a próxima vez.
+    fn guardar(&self, ligado: bool) {
+        let mut estado = self.estado();
+        (estado.ligado, estado.oi) = (ligado, ligado);
+        drop(estado);
+        let salvo = self.0.arquivo.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| {
+            std::fs::write(&self.0.arquivo, serde_json::to_string_pretty(&Ajustes { ligado })?)
+        });
+        if let Err(erro) = salvo {
+            eprintln!("não consegui salvar os ajustes do ouvido: {erro}");
+        }
+        self.acordar();
+    }
+
+    fn acordar(&self) {
+        unsafe {
+            let _ = SetEvent(self.0.mudou.0);
+        }
+    }
+
+    /// Baixa o modelo e, no fim, já começa a escutar.
+    pub fn baixar(&self, pingo: mascote::Controle) {
+        let mut estado = self.estado();
+        if estado.baixando.is_some() {
+            return;
+        }
+        estado.baixando = Some(0);
+        estado.vez += 1;
+        let (vez, anterior, controle) = (estado.vez, estado.baixador.take(), self.clone());
+        estado.baixador = Some(std::thread::spawn(move || {
+            // O cancelado pode ainda estar com o arquivo aberto.
+            if let Some(anterior) = anterior {
+                let _ = anterior.join();
+            }
+            controle.baixar_agora(vez, pingo);
+        }));
+        drop(estado);
+        pingo.dizer(Some(entendi(
+            "Baixando o meu ouvido",
+            ["Pode continuar o que está", "fazendo. Eu aviso no fim."],
+        )));
+    }
+
+    fn baixar_agora(&self, vez: u32, pingo: mascote::Controle) {
+        let modelo = modelo();
+        let baixado = rede::baixar(&modelo, &self.0.modelo, |vieram| {
+            let mut estado = self.estado();
+            if estado.vez == vez {
+                estado.baixando = Some(vieram * 100 / modelo.tamanho);
+            }
+            estado.vez == vez
+        });
+        let mut estado = self.estado();
+        if estado.vez != vez {
+            return;
+        }
+        estado.baixando = None;
+        drop(estado);
+        pingo.dizer(Some(match baixado {
+            Ok(()) => {
+                self.guardar(true);
+                de_ouvido()
+            }
+            Err(motivo) => Aviso {
+                titulo: "O download não terminou",
+                linhas: [motivo, "Quer tentar de novo?".into()],
+                botoes: vec![("Tentar", Toque::Pedir(Pedido::BaixarOuvido)), ("Agora não", Toque::Fechar)],
+                segundos: 60,
+            },
+        }));
+    }
+
+    /// Tira das listas o último pedido anotado.
+    pub fn desfazer(&self, programa: &AppHandle, pingo: mascote::Controle) {
+        let Some((tipo, ids)) = self.estado().ultimo.take() else { return };
+        let programa = programa.clone();
+        std::thread::spawn(move || {
+            let tirou = programa.state::<Listas>().tirar(tipo, &ids);
+            let fala = if tirou.is_ok() { Fala::Desfeito } else { Fala::Falhou };
+            let aviso = match tirou {
+                Ok(()) => Aviso {
+                    titulo: "Desfeito",
+                    linhas: ["Tirei da lista.".into(), String::new()],
+                    botoes: vec![],
+                    segundos: 4,
+                },
+                Err(erro) => entendi("Não consegui desfazer", [&erro, ""]),
+            };
+            mudaram(&programa, &ids);
+            pingo.dizer(Some(aviso));
+            voz::falar(fala);
+        });
+    }
+
+    /// Começa a esperar, em uma linha de execução própria. Desligado, não gasta nada.
+    pub fn iniciar(&self, programa: AppHandle, pingo: mascote::Controle) -> std::io::Result<()> {
+        let controle = self.clone();
+        std::thread::Builder::new().name("ouvido".into()).spawn(move || controle.viver(&programa, pingo))?;
+        Ok(())
+    }
+
+    fn viver(&self, programa: &AppHandle, pingo: mascote::Controle) {
+        // Só falha se a linha de execução já usasse o COM de outro jeito.
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let mut avisou = false;
+        loop {
+            if !self.ligado() {
+                avisou = false;
+                self.dormir(None);
+                continue;
+            }
+            if std::mem::take(&mut self.estado().oi) {
+                voz::falar_ate_o_fim(Fala::Oi);
+            }
+            // O microfone aberto não deixa o PC dormir: longe do computador, ele descansa também.
+            if mascote::ausente() {
+                self.dormir(Some(VOLTOU));
+                continue;
+            }
+            match self.escutar_ate(pingo) {
+                Fim::Pausa => {}
+                Fim::Ouviu(som) => {
+                    avisou = false;
+                    self.atender(programa, pingo, &som);
+                }
+                Fim::SemMicrofone => {
+                    if !avisou {
+                        avisou = true;
+                        let linhas = ["Confira se ele está ligado e se o", "Windows deixa os apps usarem."];
+                        pingo.dizer(Some(entendi("Não achei o microfone", linhas)));
+                    }
+                    self.dormir(Some(TENTAR));
+                }
+            }
+        }
+    }
+
+    /// Dorme até algo mudar, ou por este tempo.
+    fn dormir(&self, tempo: Option<Duration>) {
+        esperar(&[self.0.mudou.0], tempo);
+    }
+
+    fn escutar_ate(&self, pingo: mascote::Controle) -> Fim {
+        let Some(mut microfone) = Microfone::abrir() else { return Fim::SemMicrofone };
+        let chamado = match Chamado::novo() {
+            Ok(chamado) => chamado,
+            Err(erro) => {
+                eprintln!("não consegui esperar o chamado: {erro}");
+                return Fim::SemMicrofone;
+            }
+        };
+        let mut memoria = fala::Memoria::default();
+        let mut trecho = None;
+        let (mut som, mut conferi) = (Instant::now(), Instant::now());
+        loop {
+            esperar(&[microfone.chegou(), chamado.avisos(), self.0.mudou.0], Some(Duration::from_secs(1)));
+            if !self.ligado() {
+                return Fim::Pausa;
+            }
+            if trecho.is_none() && conferi.elapsed() > VOLTOU {
+                conferi = Instant::now();
+                if mascote::ausente() {
+                    return Fim::Pausa;
+                }
+            }
+            let lidos = microfone.ler(|bloco| {
+                memoria.guardar(bloco);
+                if trecho.is_none() {
+                    chamado.ouvir(bloco);
+                }
+            });
+            if lidos > 0 {
+                som = Instant::now();
+            } else if som.elapsed() > MUDO {
+                return Fim::SemMicrofone;
+            }
+            if trecho.is_none() {
+                trecho = chamado.chamaram();
+                if trecho.is_some() {
+                    let linhas = ["Pode falar: tarefa, compra,", "compromisso, desejo ou nota."];
+                    pingo.dizer(Some(calado("Estou ouvindo!", linhas, 20)));
+                }
+            }
+            if let Some(t) = &trecho {
+                match memoria.pedido(t.inicio, t.fim) {
+                    fala::Pedido::Falando => {}
+                    fala::Pedido::Pronto(som) => return Fim::Ouviu(som),
+                    fala::Pedido::Vazio => {
+                        pingo.dizer(None);
+                        return Fim::Pausa;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Entende o que foi dito, anota e conta o que fez.
+    fn atender(&self, programa: &AppHandle, pingo: mascote::Controle, som: &[i16]) {
+        pingo.dizer(Some(calado("Um instante", ["Estou entendendo o que você", "disse."], 60)));
+        let ouvido = transcricao::programa()
+            .ok_or_else(|| std::io::ErrorKind::NotFound.into())
+            .and_then(|whisper| transcricao::transcrever(&whisper, &self.0.modelo, som));
+        let (frase, feito) = match ouvido {
+            Ok(frase) if frase.is_empty() => (frase, Feito::NaoEntendi),
+            Ok(frase) => {
+                let feito = self.anotar(programa, &frase);
+                (frase, feito)
+            }
+            Err(erro) => (String::new(), Feito::Erro { motivo: erro.to_string() }),
+        };
+        if let Feito::Anotado { tipo, ids, .. } = &feito {
+            self.estado().ultimo = Some((*tipo, ids.clone()));
+            mudaram(programa, &[]);
+            pingo.comemorar();
+        }
+        let fala = fala(&feito);
+        pingo.dizer(Some(contar(feito, &frase)));
+        voz::falar_ate_o_fim(fala);
+    }
+
+    /// Abre a janela escondida, que lê a frase e grava na lista certa.
+    fn anotar(&self, programa: &AppHandle, frase: &str) -> Feito {
+        let mut estado = self.estado();
+        estado.frase = Some(frase.into());
+        estado.feito = None;
+        drop(estado);
+        let erro = |motivo: String| Feito::Erro { motivo };
+        let janela = match painel::escondida(programa, "ouvido", "ouvido.html") {
+            Ok(janela) => janela,
+            Err(motivo) => return erro(motivo.to_string()),
+        };
+        let (mut estado, _) = self
+            .0
+            .anotou
+            .wait_timeout_while(self.estado(), ANOTAR, |estado| estado.feito.is_none())
+            .unwrap_or_else(PoisonError::into_inner);
+        let feito = estado.feito.take();
+        estado.frase = None;
+        drop(estado);
+        if let Err(motivo) = janela.destroy() {
+            eprintln!("não consegui fechar a janela do ouvido: {motivo}");
+        }
+        feito.unwrap_or_else(|| erro("demorou demais".into()))
+    }
+}
+
+fn esperar(sinais: &[HANDLE], tempo: Option<Duration>) {
+    unsafe { WaitForMultipleObjects(sinais, false, tempo.map_or(u32::MAX, |t| t.as_millis() as u32)) };
+}
+
+/// As listas mudaram por fora: o painel lê de novo, se estiver aberto. Sem ele, o banco fecha.
+fn mudaram(programa: &AppHandle, apagados: &[String]) {
+    if painel::aberto(programa) {
+        let _ = programa.emit_to(painel::NOME, "listas-mudaram", json!({ "apagados": apagados }));
+    } else {
+        programa.state::<Listas>().fechar();
+    }
+}
+
+fn calado(titulo: &'static str, linhas: [&str; 2], segundos: u32) -> Aviso {
+    Aviso { titulo, linhas: linhas.map(Into::into), botoes: vec![], segundos }
+}
+
+fn entendi(titulo: &'static str, linhas: [&str; 2]) -> Aviso {
+    Aviso { botoes: vec![("Entendi", Toque::Fechar)], ..calado(titulo, linhas, 20) }
+}
+
+fn de_ouvido() -> Aviso {
+    Aviso {
+        segundos: 30,
+        ..entendi("Estou de ouvido!", ["Diga “ei Pingo, adicione nas", "tarefas” e o que fazer."])
+    }
+}
+
+/// O mesmo que `contar`, em voz alta.
+fn fala(feito: &Feito) -> Fala {
+    match feito {
+        Feito::Anotado { tipo: Tipo::Compromissos, .. } => Fala::Agenda,
+        Feito::Anotado { tipo: Tipo::Notas, .. } => Fala::Anotado,
+        Feito::Anotado { .. } => Fala::Pronto,
+        Feito::SemDia => Fala::FaltouODia,
+        Feito::NaoEntendi => Fala::NaoEntendi,
+        Feito::Erro { .. } => Fala::Falhou,
+    }
+}
+
+/// As palavras do Pingo depois de um pedido.
+fn contar(feito: Feito, frase: &str) -> Aviso {
+    let (tipo, linhas) = match feito {
+        Feito::Anotado { tipo, linhas, .. } => (tipo, linhas),
+        Feito::SemDia => {
+            return entendi(
+                "Faltou o dia",
+                ["Diga de novo com o dia, como", "“dentista sexta às 14 horas”."],
+            );
+        }
+        Feito::NaoEntendi if frase.is_empty() => {
+            return entendi("Não entendi", ["Pode chamar e falar de novo,", "mais perto do microfone?"]);
+        }
+        Feito::NaoEntendi => {
+            let ouvi = format!("Ouvi “{}”", encurtar(frase, 26));
+            return entendi("Não entendi", [&ouvi, "Diga “adicione nas tarefas…”"]);
+        }
+        Feito::Erro { motivo } => {
+            eprintln!("não consegui anotar: {motivo}");
+            return entendi("Não consegui anotar", ["Algo deu errado aqui.", "Pode tentar de novo?"]);
+        }
+    };
+    let (titulo, aba) = match tipo {
+        Tipo::Tarefas => ("Anotei nas tarefas", Aba::Listas),
+        Tipo::Compras | Tipo::Listas => ("Anotei nas compras", Aba::Compras),
+        Tipo::Desejos => ("Anotei nos desejos", Aba::Desejos),
+        Tipo::Notas => ("Anotei nas notas", Aba::Notas),
+        Tipo::Compromissos => ("Anotei na agenda", Aba::Agenda),
+    };
+    let botoes =
+        vec![("Desfazer", Toque::Pedir(Pedido::Desfazer)), ("Abrir", Toque::Pedir(Pedido::Abrir(aba)))];
+    Aviso { titulo, linhas, botoes, segundos: 12 }
+}
+
+fn encurtar(texto: &str, letras: usize) -> String {
+    if texto.chars().count() <= letras {
+        return texto.into();
+    }
+    let curto: String = texto.chars().take(letras - 1).collect();
+    format!("{}…", curto.trim_end())
+}
+
+#[tauri::command]
+pub fn ouvido_frase(ouvido: tauri::State<Controle>) -> Result<String, String> {
+    ouvido.estado().frase.take().ok_or_else(|| "ninguém pediu nada".into())
+}
+
+#[tauri::command]
+pub fn ouvido_feito(feito: Feito, ouvido: tauri::State<Controle>) {
+    ouvido.estado().feito = Some(feito);
+    ouvido.0.anotou.notify_all();
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn comeca_desligado_e_lembra_a_escolha() {
+        let pasta = std::env::temp_dir().join(format!("pingo-ouvido-{}", std::process::id()));
+        let novo = || Controle::novo(pasta.join("ouvido.json"), pasta.join("modelo")).unwrap();
+        assert!(!novo().ligado());
+        novo().guardar(true);
+        assert!(novo().ligado());
+        novo().guardar(false);
+        assert!(!novo().ligado());
+        std::fs::write(pasta.join("ouvido.json"), "{ quebrado").unwrap();
+        assert!(!novo().ligado());
+        std::fs::remove_dir_all(pasta).unwrap();
+    }
+
+    #[test]
+    fn entende_a_resposta_da_janela() {
+        let ler = |texto| serde_json::from_str::<Feito>(texto).unwrap();
+        assert_eq!(
+            ler(r#"{"fim":"anotado","tipo":"compras","ids":["a"],"linhas":["Leite","Na lista Mercado"]}"#),
+            Feito::Anotado {
+                tipo: Tipo::Compras,
+                ids: vec!["a".into()],
+                linhas: ["Leite".into(), "Na lista Mercado".into()]
+            }
+        );
+        assert_eq!(ler(r#"{"fim":"sem_dia"}"#), Feito::SemDia);
+        assert_eq!(ler(r#"{"fim":"nao_entendi"}"#), Feito::NaoEntendi);
+        assert_eq!(ler(r#"{"fim":"erro","motivo":"x"}"#), Feito::Erro { motivo: "x".into() });
+    }
+
+    #[test]
+    fn as_frases_cabem_no_balao() {
+        let comprida = "ê ".repeat(40);
+        for aviso in [
+            contar(Feito::NaoEntendi, &comprida),
+            contar(Feito::NaoEntendi, ""),
+            contar(Feito::SemDia, ""),
+            contar(Feito::Erro { motivo: "x".into() }, ""),
+            de_ouvido(),
+        ] {
+            assert!(aviso.linhas.iter().all(|l| l.chars().count() <= 34), "{aviso:?}");
+        }
+    }
+}

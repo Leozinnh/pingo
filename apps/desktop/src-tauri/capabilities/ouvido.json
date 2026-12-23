@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "ouvido",
+  "description": "O que a janela escondida que anota os pedidos por voz pode pedir ao programa",
+  "windows": ["ouvido"],
+  "permissions": ["allow-ler-listas", "allow-salvar", "allow-ouvido-frase", "allow-ouvido-feito"]
+}

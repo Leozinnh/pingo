@@ -1,4 +1,4 @@
-/// O que o painel pode pedir ao programa. Um comando fora daqui é recusado.
+/// O que as páginas podem pedir ao programa. Um comando fora daqui é recusado.
 const COMANDOS: &[&str] = &[
     "ler_listas",
     "salvar",
@@ -10,6 +10,8 @@ const COMANDOS: &[&str] = &[
     "ligar_atalho",
     "pomodoro",
     "pomodoro_pedir",
+    "ouvido_frase",
+    "ouvido_feito",
 ];
 
 fn main() {

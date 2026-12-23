@@ -1,0 +1,270 @@
+/**
+ * Entende o que a pessoa disse ao Pingo: "Ei Pingo, adicione na lista de tarefas, programar um
+ * novo site." Vira o registro certo na lista certa. Não conhece a tela nem o disco, por isso é
+ * testado sozinho, em `painel/testes`.
+ *
+ * Na dúvida não anota nada: um registro inventado atrapalha mais que repetir a frase.
+ */
+import type { Compra, Compromisso, Desejo, ListaDeCompras, Nota, Tarefa } from "./dados";
+import {
+  AVISO, diaParaConferir, escreverHora, escreverPreco, escreverQuantidade, lerCompra, lerCompromisso, lerDesejo,
+  lerTarefa, maiuscula, simplificar, somarDias, type Momento,
+} from "./leitura.ts";
+import { avisosDeSempre, avisosPossiveis, contarDe } from "./repeticao.ts";
+
+export type Anotado = { linhas: [string, string] } & (
+  | { tipo: "tarefas"; registros: Tarefa[] }
+  | { tipo: "compromissos"; registros: Compromisso[] }
+  | { tipo: "compras"; registros: Compra[] }
+  | { tipo: "desejos"; registros: Desejo[] }
+  | { tipo: "notas"; registros: Nota[] }
+);
+/** `dia`: é da agenda, mas faltou dizer quando. `nada`: não é um pedido que ele conheça. */
+export type Resposta = Anotado | { falta: "dia" | "nada" };
+
+type Destino = Anotado["tipo"];
+/** O começo e o fim de um pedaço da frase. */
+type Pedaco = { de: number; ate: number };
+
+const INICIO = "(?<![\\p{L}\\p{N}])";
+const FIM = "(?![\\p{L}\\p{N}])";
+const regra = (padrao: string) => new RegExp(padrao, "u");
+
+/** O transcritor nem sempre acerta o nome dele. */
+const CHAMADO = regra(
+  "^(?:(?:ei|hei|hey|oi|ola|o|oh|ou|e|eu|ai|a|rei|vem|fala)[ ,.!]+)?(?:pingos?|pinguo|pingu|pinga|bingo|pigo|pinco|ping)" +
+    `${FIM}[ ,.!?:;-]*`,
+);
+const CORTESIA = regra(
+  "^(?:por favor|voce (?:pode|poderia)|(?:sera que )?(?:voce )?(?:pode|poderia)|(?:eu )?(?:quero|queria|gostaria)(?: que)?(?: voce)?|(?:eu )?preciso(?: que voce)?|entao|ai|tambem)" +
+    `${FIM}[ ,.:;-]*`,
+);
+const FAVOR_NO_FIM = regra("[ ,.;-]+(?:por favor|ta bom|ta|ok|obrigad[ao]|valeu|pingo)[ .!?]*$");
+
+/** O verbo já diz para onde vai, se a pessoa não disser. */
+const VERBOS: [padrao: RegExp, jeito: "agenda" | "lembrar" | "anotar" | "comprar" | "outro"][] = (
+  [
+    ["(?:me )?lembr(?:a|e|ar)(?:-me| me| eu)?(?: d[eo]| que)?|(?:me )?avis(?:a|e|ar)(?:-me| me| eu)?(?: d[eo]| que)?", "lembrar"],
+    ["(?:agend(?:a|e|ar)|marc(?:a|ar)|marque)(?: ai)?", "agenda"],
+    ["(?:anot(?:a|e|ar)|escrev(?:e|a|er))(?: ai)?", "anotar"],
+    ["compr(?:a|e|ar)", "comprar"],
+    [
+      "(?:adicion|acrescent|coloc|bot|registr|salv|cri|guard)(?:a|e|ar)|coloque|poe|ponha?|por|inclu(?:i|a|ir)|faz(?:er)?|faca|insir[ae]|inser(?:e|ir)",
+      "outro",
+    ],
+  ] as const
+).map(([padrao, jeito]) => [regra(`^(?:${padrao})${FIM}[ ,.:;-]*`), jeito]);
+
+/** Só com "em", "na", "para a": sem isto, "estudar a agenda" perderia o fim. */
+const PREPOSICAO = "(?:n[ao]s?|em|pr[ao]s?|para(?: [ao]s?)?|dentro d[ao]s?)(?: minh[ao]s?| meus?)?(?: propri[ao])? ";
+const LUGARES: [padrao: string, destino: Destino][] = [
+  ["(?:lista|aba) d[eoa]s? (?:tarefas?|afazeres|coisas (?:para|pra|a) fazer)|tarefas|afazeres", "tarefas"],
+  ["(?:lista|aba) d[eoa]s? desejos?|desejos", "desejos"],
+  ["(?:lista|aba) d[eoa]s? compras?|compras|lista d[eoa] (?:super)?mercado|carrinho", "compras"],
+  ["(?:bloco|aba|lista) d[eoa]s? (?:notas?|anotac(?:ao|oes))|notas|anotacoes|bloquinho", "notas"],
+  ["agenda|calendario|(?:lista|aba) d[eoa]s? (?:compromissos?|agenda)|compromissos", "compromissos"],
+];
+/** "uma tarefa: ligar para o João", "um compromisso sexta às 14h". */
+const COISAS: [padrao: string, destino: Destino][] = [
+  ["tarefas?", "tarefas"],
+  ["(?:compromissos?|eventos?|lembretes?)", "compromissos"],
+  ["desejos?", "desejos"],
+  ["(?:notas?|anotac(?:ao|oes))", "notas"],
+];
+
+const NUMEROS: Record<string, string> = {
+  um: "1", uma: "1", dois: "2", duas: "2", tres: "3", quatro: "4", cinco: "5", seis: "6", sete: "7", oito: "8", nove: "9",
+  dez: "10", onze: "11", doze: "12", treze: "13", quatorze: "14", catorze: "14", quinze: "15", dezesseis: "16",
+  dezessete: "17", dezoito: "18", dezenove: "19", vinte: "20", trinta: "30", quarenta: "40", cinquenta: "50",
+};
+const POR_EXTENSO = Object.keys(NUMEROS).join("|");
+
+/** Letras que cabem em uma linha do balão. */
+const LINHA = 32;
+
+export function entender(
+  frase: string,
+  agora: Momento,
+  listas: ListaDeCompras[],
+  novoId: () => string,
+  ordem: number,
+): Resposta {
+  let texto = frase.replace(/["“”«»]/g, "").replace(/\s+/g, " ").trim();
+  const tirar = (padrao: RegExp) => {
+    const achado = padrao.exec(simplificar(texto));
+    if (achado) texto = juntar(texto, { de: achado.index, ate: achado.index + achado[0].length });
+    return achado !== null;
+  };
+  texto = texto.replace(/[ .,!?;:]+$/, "");
+  while (tirar(CHAMADO) || tirar(CORTESIA));
+  while (tirar(FAVOR_NO_FIM));
+
+  let jeito: (typeof VERBOS)[number][1] | null = null;
+  for (const [padrao, qual] of VERBOS) {
+    if (!tirar(padrao)) continue;
+    jeito = qual;
+    break;
+  }
+  const onde = jeito === "comprar" ? null : acharLugar(texto, listas);
+  if (onde) texto = juntar(texto, onde);
+  // "adicione na lista de tarefas para programar um site"
+  while (tirar(/^(?:(?:que|para|pra|o seguinte|a seguinte|assim|ai|um item|o item|uma tarefa|a tarefa)(?![\p{L}\p{N}])|[ ,.:;-])[ ,.:;-]*/u));
+  texto = texto.replace(/[ ,.:;-]+$/, "");
+  if (!texto || (!jeito && !onde)) return { falta: "nada" };
+
+  const quando = lerCompromisso(numerosDaHora(texto), agora);
+  const temQuando = quando.dia !== null || quando.hora !== null;
+  const destino = onde?.destino ?? (
+    jeito === "comprar" ? "compras"
+    : jeito === "agenda" || (jeito === "lembrar" && temQuando) ? "compromissos"
+    : jeito === "anotar" && !temQuando ? "notas"
+    : "tarefas"
+  );
+
+  switch (destino) {
+    case "compromissos": {
+      const { hora } = quando;
+      const repetir = quando.repetir ?? "nunca";
+      // Só a hora já diz o dia: a próxima vez em que ela chegar.
+      const pelaHora = hora && (hora > agora.hora ? agora.dia : somarDias(agora.dia, 1));
+      const dia = quando.dia ?? pelaHora;
+      const nome = semComeco(quando.texto);
+      if (!dia) return { falta: "dia" };
+      if (!nome) return { falta: "nada" };
+      const deSempre = avisosDeSempre({ dia, hora, repetir }, agora);
+      const pedidos = quando.avisos ?? (jeito === "lembrar" && hora ? deSempre | AVISO.naHora : deSempre);
+      const avisos = pedidos && (pedidos & avisosPossiveis(hora) || deSempre);
+      const registro: Compromisso = {
+        id: novoId(), texto: maiuscula(nome), dia: contarDe(dia, repetir, agora.dia), hora, repetir, avisos,
+      };
+      const detalhe = diaParaConferir(dia, agora.dia) + (hora ? `, ${escreverHora(hora)}` : "");
+      return { tipo: destino, registros: [registro], linhas: emLinhas(registro.texto, detalhe) };
+    }
+    case "compras": {
+      const lista = onde?.lista ?? listas.find((l) => l.id === "mercado") ?? listas[0];
+      // Sem nenhuma lista de compras, ainda dá para não perder o pedido.
+      if (!lista) return tarefa(`Comprar ${texto}`);
+      const registros = separar(texto).map((item, i): Compra => {
+        const { texto: nome, ...resto } = lerCompra(numeroNoComeco(item));
+        return { id: novoId(), lista: lista.id, texto: maiuscula(nome), ...resto, ordem: ordem + i, comprado_em: null };
+      });
+      const nomes = registros.map((r) =>
+        r.quantidade === null ? r.texto : `${escreverQuantidade(r.quantidade, r.unidade)} ${r.texto.toLowerCase()}`);
+      return { tipo: destino, registros, linhas: emLinhas(nomes.join(", "), `Na lista ${lista.nome}`) };
+    }
+    case "desejos": {
+      const { texto: nome, ...resto } = lerDesejo(texto);
+      const registro: Desejo = {
+        id: novoId(), texto: maiuscula(nome), ...resto, prioridade: 1, ordem, realizado_em: null,
+      };
+      const preco = resto.centavos === null ? "" : escreverPreco(resto.centavos).replace(/\s/, " ");
+      return { tipo: destino, registros: [registro], linhas: emLinhas(registro.texto, preco) };
+    }
+    case "notas": {
+      const registro: Nota = { id: novoId(), texto: maiuscula(texto), fixada: 0, alterado_em: Date.now() };
+      return { tipo: destino, registros: [registro], linhas: emLinhas(registro.texto, "") };
+    }
+    default:
+      return tarefa(texto);
+  }
+
+  function tarefa(digitado: string): Anotado {
+    const { texto: nome, prazo, prioridade } = lerTarefa(digitado, agora.dia);
+    const registro: Tarefa = {
+      id: novoId(), texto: maiuscula(semComeco(nome) || nome), prazo, prioridade, ordem, concluida_em: null,
+    };
+    return {
+      tipo: "tarefas",
+      registros: [registro],
+      linhas: emLinhas(registro.texto, prazo ? diaParaConferir(prazo, agora.dia) : ""),
+    };
+  }
+}
+
+/** O que sobra da frase sem este pedaço. */
+function juntar(texto: string, { de, ate }: Pedaco): string {
+  const antes = texto.slice(0, de).replace(/[ ,.:;-]+$/, "");
+  const depois = texto.slice(ate).replace(/^[ ,.:;-]+/, "");
+  return `${antes} ${depois}`.trim();
+}
+
+/** Onde anotar, se a frase disser. No começo dela vale mais que no fim. */
+function acharLugar(texto: string, listas: ListaDeCompras[]): (Pedaco & { destino: Destino; lista?: ListaDeCompras }) | null {
+  const simples = simplificar(texto);
+  const daPessoa = listas.map((lista) => {
+    const nome = simplificar(lista.nome).replace(/[^\p{L}\p{N} ]/gu, ".");
+    return { padrao: `lista (?:(?:de compras )?d[eoa]s? )?${nome}`, destino: "compras" as const, lista };
+  });
+  const lugares: { padrao: string; destino: Destino; lista?: ListaDeCompras }[] = [
+    ...LUGARES.map(([padrao, destino]) => ({ padrao, destino })),
+    ...daPessoa,
+  ];
+  const procurar = (montar: (padrao: string) => string, onde: typeof lugares) => {
+    let melhor: (Pedaco & { destino: Destino; lista?: ListaDeCompras }) | null = null;
+    for (const { padrao, ...resto } of onde) {
+      const achado = regra(montar(padrao)).exec(simples);
+      if (!achado) continue;
+      const pedaco = { de: achado.index, ate: achado.index + achado[0].length, ...resto };
+      // O mais comprido sabe mais: "lista de compras da farmácia" vence "lista de compras".
+      if (!melhor || pedaco.de < melhor.de || (pedaco.de === melhor.de && pedaco.ate > melhor.ate)) melhor = pedaco;
+    }
+    return melhor;
+  };
+  const coisas = COISAS.map(([padrao, destino]) => ({ padrao, destino }));
+  return (
+    procurar((p) => `^(?:${PREPOSICAO})?(?:${p})${FIM}`, lugares) ??
+    procurar((p) => `^(?:(?:uma?|a|o|esta|este|essa|esse) )?(?:nov[ao] )?(?:${p})${FIM}(?: (?:de|para|pra|que))?${FIM}`, coisas) ??
+    procurar((p) => `${INICIO}${PREPOSICAO}(?:${p})${FIM}`, lugares)
+  );
+}
+
+/** "de pagar a luz", "que tem reunião": o que sobra depois de tirar a data. */
+const semComeco = (texto: string) => texto.replace(/^(?:(?:de|que|para|pra|e|eu)(?![\p{L}\p{N}])|[ ,.:;-])+[ ,]*/iu, "").trim();
+
+/** "às três da tarde" e "daqui a dez minutos" com o número em algarismos. */
+function numerosDaHora(texto: string): string {
+  const trocar = (padrao: string) => {
+    for (;;) {
+      const achado = regra(padrao).exec(simplificar(texto));
+      if (!achado) return;
+      const numero = achado[1]!;
+      const de = achado.index + achado[0].indexOf(numero);
+      texto = texto.slice(0, de) + NUMEROS[numero] + texto.slice(de + numero.length);
+    }
+  };
+  trocar(`${INICIO}(?:as|para as|pras|ate as) (${POR_EXTENSO})${FIM}`);
+  trocar(`${INICIO}(${POR_EXTENSO}) (?:min|minutos?|horas?|dias?|semanas?|da (?:manha|tarde|noite|madrugada))${FIM}`);
+  trocar(`${INICIO}dia (${POR_EXTENSO})${FIM}`);
+  return texto;
+}
+
+/** "dois leites", "meio quilo de carne", "meia dúzia de ovos". */
+function numeroNoComeco(item: string): string {
+  const simples = simplificar(item);
+  if (/^meia duzia de /.test(simples)) return `6 ${item.slice(14)}`;
+  if (/^mei[ao] /.test(simples)) return `0,5 ${item.slice(5)}`;
+  // "um leite" é só leite; "uma caixa de leite" tem unidade.
+  const [primeira = ""] = simples.split(" ");
+  const numero = Object.hasOwn(NUMEROS, primeira) ? NUMEROS[primeira] : undefined;
+  if (!numero) return item;
+  const resto = item.slice(primeira.length + 1);
+  const comNumero = `${numero} ${resto}`;
+  return numero === "1" && lerCompra(comNumero).unidade === null ? resto : comNumero;
+}
+
+/** "leite, pão e ovos" são três compras. */
+const separar = (texto: string) => {
+  // Entre números a vírgula é decimal: "1,5 kg de carne".
+  const partes = texto.split(/,(?!\d)\s*(?:e )?|(?<=\S) e (?=\S)/iu).map((p) => semComeco(p.trim())).filter(Boolean);
+  return partes.length > 0 ? partes : [texto];
+};
+
+/** As duas linhas do balão. Sem detalhe, um texto comprido usa as duas. */
+function emLinhas(texto: string, detalhe: string): [string, string] {
+  if (detalhe || texto.length <= LINHA) return [cortar(texto), cortar(detalhe)];
+  const espaco = texto.lastIndexOf(" ", LINHA);
+  const quebra = espaco > 0 ? espaco : LINHA;
+  return [texto.slice(0, quebra), cortar(texto.slice(quebra).trim())];
+}
+
+const cortar = (texto: string) => (texto.length <= LINHA ? texto : `${texto.slice(0, LINHA - 1).trimEnd()}…`);

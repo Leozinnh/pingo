@@ -15,8 +15,8 @@
 </p>
 
 > [!NOTE]
-> O projeto está na **fase 3 de 9**. Hoje o Pingo é um mascote que também cuida das suas tarefas, compras, desejos e notas.
-> Pomodoro, agenda, voz, chat e acesso remoto **ainda não existem**. Veja [o que vem depois](#o-que-vem-depois).
+> O projeto terminou a **fase 4 de 9**. Hoje o Pingo é um mascote que também cuida das suas listas, da sua agenda e das
+> suas pausas, e que anota o que você pede por voz. Chat e acesso remoto **ainda não existem**. Veja [o que vem depois](#o-que-vem-depois).
 
 ## Conheça o Pingo
 
@@ -42,6 +42,8 @@
   junto se você a mover. Se ela for minimizada, fechada ou coberta, ele cai de volta no chão.
 - **Reage ao mouse:** leva susto quando o cursor passa por cima e comemora quando você clica.
 - **Guarda suas listas:** um clique nele abre tarefas, compras, desejos e notas. [Veja como usar](#listas-do-dia-a-dia).
+- **Atende por voz:** diga "ei Pingo, adicione nas tarefas…" e ele anota. Vem desligado. [Veja como falar](#ei-pingo).
+- **Avisa dos compromissos:** ele mesmo fala, em um balão, na hora ou até um dia antes. [Veja a agenda](#agenda).
 - **Pode ser arrastado.** Solto, ele cai sentado e se levanta. Se for de muito alto, fica tonto, com passarinhos em
   volta da cabeça.
 - **Passeia entre os monitores:** passa andando de um para o outro e, se um for mais alto ou mais baixo, pula.
@@ -51,9 +53,9 @@
   o que está escrito nas janelas.
 - **Tem um menu com a cara dele**, com o botão direito nele ou pelo ícone ao lado do relógio:
   - passear pela tela, ficar parado ou ficar no cantinho
-  - ligar e desligar as brincadeiras e o Pomodoro
+  - ligar e desligar as brincadeiras, o Pomodoro, o "ei Pingo" e a voz dele
   - cinco tamanhos, do mini ao muito grande
-  - abrir junto com o Windows (vem desligado)
+  - abrir junto com o Windows (o instalador já deixa ligado)
   - esconder, mostrar ou fechar
 - **Lembra dos seus ajustes** na próxima vez que abrir.
 
@@ -75,6 +77,49 @@ Clique no Pingo, ou aperte **Ctrl+Alt+P** em qualquer programa, e comece a digit
 
 Apagou ou concluiu sem querer? **Ctrl+Z** desfaz. Tudo funciona só com o teclado, e **F1** mostra os atalhos.
 
+### Ei Pingo
+
+Ligue **Escutar "ei Pingo"** no menu do botão direito. Na primeira vez ele pede para baixar o que precisa para entender
+a fala (190 MB). Depois, fale tudo de uma vez ou chame, espere o balão "Estou ouvindo!" e continue:
+
+| Você fala | Ele anota |
+|---|---|
+| "Ei Pingo, adicione na lista de tarefas programar um novo site" | tarefa: Programar um novo site |
+| "Ei Pingo, coloca leite, pão e café na lista de compras" | três itens de compra |
+| "Ei Pingo, marca dentista sexta às 14 horas" | compromisso na agenda, com os avisos de sempre |
+| "Ei Pingo, anota que a impressora nova fica no segundo andar" | nota |
+
+Um balão mostra o que ele anotou, com um botão para **Desfazer**, e ele responde em voz alta. Para ele ficar calado,
+desligue **Falar em voz alta** no menu.
+
+- **Seu som não sai do computador** e não é gravado em arquivo. O reconhecimento funciona sem internet.
+- Enquanto escuta, o Windows mostra o ícone de microfone em uso. Ele descansa com a tela bloqueada ou depois de 10
+  minutos sem ninguém usar o computador, e volta quando você voltar.
+- Precisa da fala em português do Windows (Configurações > Hora e idioma > Fala) e de um processador de 2013 em diante.
+- Com fone Bluetooth, o som da música pode piorar enquanto ele escuta: usar o microfone muda o modo do fone.
+
+### Agenda
+
+Na aba **Agenda**, escreva o compromisso de uma vez só:
+
+| Você escreve | Ele entende |
+|---|---|
+| `dentista sexta 14h` | sexta, às 14h |
+| `aniversário da mãe 12/03 todo ano` | o dia todo, repetindo a cada ano |
+| `reunião amanhã 9:30 avisar 1h antes` | amanhã, com aviso às 8:30 |
+
+- **Avisos:** na hora, 10 minutos, 1 hora ou 1 dia antes, e dá para marcar mais de um. Se você não escolher, ele avisa
+  1 dia antes e, quando há hora marcada, também 1 hora antes.
+- **Repetição:** toda semana, todo mês ou todo ano.
+- **Calendário do mês:** os dias com compromisso têm uma marca. Clique em um dia para ver só ele.
+
+O aviso aparece no balão do Pingo, mesmo com a agenda fechada, e clicar nele abre a agenda. Com vídeo em tela cheia, tela
+bloqueada ou o Pingo escondido, o aviso espera. Se o computador estava desligado, ele avisa ao abrir, até um dia depois.
+
+> [!IMPORTANT]
+> O Pingo precisa estar aberto para avisar. Quem instala pelo instalador já o tem abrindo com o Windows; nos
+> outros casos, ligue **Abrir com o Windows** no menu do botão direito.
+
 ### Pomodoro
 
 Ligue no menu do botão direito quando quiser e desligue quando não quiser. Na aba **Pomodoro** você escolhe os tempos
@@ -95,7 +140,7 @@ de foco e de descanso e o que acontece quando o foco termina:
 | Memória privada | 16 MB | 16 MB |
 | CPU (do total do computador) | 0,040% | 0,061% |
 
-Medido em um Ryzen 7 5700X, no tamanho mini, por 45 segundos. Tamanhos maiores usam mais memória. Ao abrir ou trocar
+Medido em um Ryzen 7 5700X, no tamanho mini, por 45 segundos. No tamanho médio são 40 MB de memória. Ao abrir ou trocar
 de tamanho, a memória passa de 100 MB por instantes. Escondido por causa de uma tela cheia, ele não gastou CPU
 mensurável.
 
@@ -119,28 +164,29 @@ fica em 40. Parado ele usa bem menos: 20.
 |:---:|---|---|
 | 1 | **Personagem:** modelo 3D e animações | ✅ Pronto |
 | 2 | **Mascote na tela:** andar, sentar, susto, festa, arrastar, cair, menu, vários monitores | ✅ Funcionando |
-| 3 | **Tarefas, compras, desejos, notas, Pomodoro e agenda**, salvos no próprio computador | Em desenvolvimento |
-| 4 | **Convivência:** sentar na janela ativa, instalador | Planejado |
+| 3 | **Tarefas, compras, desejos, notas, Pomodoro e agenda**, salvos no próprio computador | ✅ Funcionando |
+| 4 | **Convivência:** sentar na janela ativa, abrir com o Windows, instalador, atualização com um clique, "ei Pingo" | ✅ Funcionando |
 | 5 | **Chat** com a Claude, por meio de um servidor próprio | Planejado |
 | 6 | **Sincronização** entre dois computadores e lembretes | Planejado |
 | 7 | **Ações:** abrir programas e arquivos, sempre com confirmação | Planejado |
 | 8 | **Arquivos** entre computadores | Planejado |
 | 9 | **Acesso remoto próprio:** ver e controlar o outro computador, como no AnyDesk, sem sessão que cai a cada poucos minutos | Planejado |
 
-Voz e avisos no celular também estão em estudo. Nada marcado como planejado existe no programa de hoje.
+Avisos no celular também estão em estudo. Nada marcado como planejado existe no programa de hoje.
 
 ## Onde ficam os dados
 
-**Tudo é salvo no armazenamento do próprio computador.** Tarefas, compras, desejos e notas funcionam sem internet,
+**Tudo é salvo no armazenamento do próprio computador.** Listas, agenda e Pomodoro funcionam sem internet,
 sem conta e sem servidor. O que você apaga some da tela, mas ainda fica guardado no arquivo.
 
 | Dado | Onde fica | Situação |
 |---|---|---|
 | Ajustes (tamanho, onde ele fica) | `%APPDATA%\br.pingo.desktop\ajustes.json` | ✅ Pronto |
-| Tarefas, compras, desejos e notas | `%APPDATA%\br.pingo.desktop\pingo.db` (banco SQLite) | ✅ Pronto |
+| Tarefas, compras, desejos, notas e agenda | `%APPDATA%\br.pingo.desktop\pingo.db` (banco SQLite) | ✅ Pronto |
 | Pomodoro: tempos e contagem do dia | `%APPDATA%\br.pingo.desktop\pomodoro.json` | ✅ Pronto |
+| "Ei Pingo": ligado ou desligado | `%APPDATA%\br.pingo.desktop\ouvido.json` | ✅ Pronto |
+| O que ele baixou para entender a fala (190 MB) | `%LOCALAPPDATA%\br.pingo.desktop\ouvido` | ✅ Pronto |
 | Tamanho e lugar da janela das listas | `%APPDATA%\br.pingo.desktop\painel.json` | ✅ Pronto |
-| Agenda | no mesmo `pingo.db` | Planejado, fase 3 |
 
 > [!WARNING]
 > O arquivo das listas não é criptografado. Não guarde senhas nas notas.
@@ -151,8 +197,13 @@ volta, os dois se atualizam. Até lá, cada computador tem os seus próprios dad
 
 ## Segurança
 
-**Hoje:** o código do Pingo não acessa a internet, não pede conta e só grava os arquivos da tabela acima.
-O link de um desejo só abre no navegador quando você clica nele.
+**Hoje:** o Pingo não pede conta e só grava os arquivos da tabela acima. O link de um desejo só abre no navegador quando
+você clica nele. Ele só usa a internet para duas coisas, e nenhuma leva dados seus:
+
+- perguntar ao GitHub, uma vez por dia, se há versão nova (só o Pingo instalado) e baixá-la se você aceitar
+- baixar o que precisa para entender a fala, se você ligar o "ei Pingo"
+
+Tudo o que ele baixa é conferido (SHA-256) antes de ser usado. O microfone nunca é aberto sem você ligar o "ei Pingo".
 
 **Regras já definidas para as próximas fases:**
 
@@ -163,13 +214,32 @@ O link de um desejo só abre no navegador quando você clica nele.
 - No acesso remoto, só entram aparelhos com login e autorizados antes. Quem está no computador vê um aviso durante
   toda a sessão e pode encerrá-la a qualquer momento.
 
-## Como rodar
+## Instalar
 
-Ainda não há um instalador publicado para baixar: é preciso gerar o programa a partir do código.
+Baixe o `Pingo_…_x64-setup.exe` em [Releases](https://github.com/Leozinnh/pingo/releases) e abra. Se ainda não houver
+nenhum publicado, [gere o seu](#gerar-o-instalador). Ele:
+
+- instala só para o seu usuário, sem pedir senha de administrador
+- deixa o Pingo abrindo junto com o Windows (dá para desligar no menu do botão direito)
+- baixa o [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) se o computador ainda não tiver
+
+O instalador não tem assinatura digital, então o Windows pode mostrar um aviso de "editor desconhecido".
+
+### Atualizar
+
+Quando sai uma versão nova, o Pingo avisa em um balão. Clique em **Atualizar** e ele baixa, instala e volta sozinho, com
+as mesmas listas e ajustes. Se deixar para depois, a opção **Atualizar o Pingo** fica no menu do botão direito.
+
+### Desinstalar
+
+Pelas Configurações do Windows, em Aplicativos. Suas listas ficam guardadas, a não ser que você marque a opção de apagar
+os dados.
+
+## Como rodar a partir do código
 
 **Você vai precisar de:**
 
-- Windows 10 ou 11 com [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) (já vem no Windows 11)
+- Windows 10 ou 11 com WebView2 (já vem no Windows 11)
 - [Node.js](https://nodejs.org) 20.19 ou mais novo da linha 20, ou 22.12 em diante
 - [Rust](https://rustup.rs) estável, 1.85 ou mais novo
 - [Ferramentas de build do Visual C++](https://visualstudio.microsoft.com/visual-cpp-build-tools/), com a opção
@@ -190,20 +260,35 @@ A primeira geração leva alguns minutos. Depois, é só abrir:
 .\apps\desktop\src-tauri\target\release\pingo.exe
 ```
 
+Aberto assim, sem instalar, ele faz tudo menos o "ei Pingo" e as atualizações.
+
 ### Gerar o instalador
 
 ```powershell
 npm --prefix apps/desktop run instalador
 ```
 
-Na primeira vez, o Tauri baixa sozinho as ferramentas de instalador (cerca de 2,5 MB). O arquivo sai em
-`apps\desktop\src-tauri\target\release\bundle\nsis` e serve para levar o Pingo a outro computador:
+O arquivo sai em `apps\desktop\src-tauri\target\release\bundle\nsis`. Na primeira vez são baixadas as ferramentas de
+instalador do Tauri (cerca de 2,5 MB) e o código do [whisper.cpp](https://github.com/ggml-org/whisper.cpp), que é
+compilado para entender a fala.
 
-- instala só para o seu usuário, sem pedir senha de administrador
-- baixa o WebView2 se o computador ainda não tiver
-- ao desinstalar, mantém suas listas, a não ser que você marque a opção de apagar os dados
+### Lançar uma versão nova
 
-O instalador não tem assinatura digital, então o Windows pode mostrar um aviso de "editor desconhecido".
+1. Mude o número da versão (`patch` para um conserto, `minor` para uma novidade) e gere o instalador:
+
+   ```powershell
+   npm --prefix apps/desktop version minor --no-git-tag-version
+   ```
+
+   ```powershell
+   npm --prefix apps/desktop run instalador
+   ```
+
+2. Envie o código para o GitHub.
+3. No GitHub, em **Releases > Draft a new release**, crie a tag com o mesmo número (por exemplo, `v0.2.0`), arraste o
+   `Pingo_0.2.0_x64-setup.exe` e publique.
+
+Em até um dia, cada Pingo instalado percebe a versão nova e oferece a atualização.
 
 ## Testar e medir
 
@@ -244,9 +329,9 @@ npm --prefix apps/desktop run build
 ```text
 pingo/
 ├─ apps/desktop/        o programa para Windows
-│  ├─ src-tauri/src/    código em Rust: janela, comportamento, menu, Pomodoro e banco de dados
+│  ├─ src-tauri/src/    código em Rust: janela, comportamento, menu, voz, Pomodoro, agenda e banco
 │  ├─ painel/           janela das listas, em TypeScript
-│  └─ scripts/          medição de CPU, memória e fluidez
+│  └─ scripts/          medição de desempenho e preparo do reconhecedor de fala
 ├─ tools/estudio/       estúdio 3D em TypeScript, que gera as animações
 ├─ assets/sprites/      animações prontas, usadas pelo programa
 └─ docs/                documentação e imagens

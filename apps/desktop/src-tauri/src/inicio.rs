@@ -1,4 +1,4 @@
-//! Abrir o Pingo junto com o Windows. Vem desligado.
+//! Abrir o Pingo junto com o Windows. Quem liga na primeira vez é o instalador; depois, o menu.
 //!
 //! É a lista comum do Windows, a mesma que aparece no Gerenciador de Tarefas, só deste usuário.
 
@@ -14,7 +14,9 @@ const NOME: PCWSTR = w!("Pingo");
 
 /// O Windows vai abrir este mesmo programa, e não uma cópia em outra pasta.
 pub fn ligado() -> bool {
-    este_programa().is_some_and(|programa| ler(LISTA) == Some(programa))
+    // O Windows não diferencia maiúsculas em um caminho.
+    let igual = |a: String, b: String| a.to_lowercase() == b.to_lowercase();
+    este_programa().zip(ler(LISTA)).is_some_and(|(programa, lido)| igual(programa, lido))
 }
 
 pub fn ligar(ligar: bool) -> windows::core::Result<()> {

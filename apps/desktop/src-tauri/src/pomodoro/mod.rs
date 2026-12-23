@@ -17,7 +17,8 @@ use serde::{Deserialize, Serialize};
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext};
 
 use crate::mascote;
-use balao::Aviso;
+use crate::voz::{self, Fala};
+use balao::{Aviso, Toque};
 pub use ciclo::{Acao, Jeito, Retrato};
 use ciclo::{Ajustes, Ciclo, Dia, Entorno, Fato, Ms, Volta};
 use descanso::{Capa, Situacao};
@@ -158,8 +159,12 @@ impl Controle {
                         }
                     }
                     _ => {
+                        if matches!(fato, Fato::HoraDeDescansar) {
+                            voz::falar(Fala::Descanso);
+                        }
                         if matches!(fato, Fato::DeVolta(Volta::Descansou)) {
                             pingo.comemorar();
+                            voz::falar(Fala::Volta);
                         }
                         pingo.dizer(falar(fato, &retrato));
                     }
@@ -191,7 +196,7 @@ fn minutos(quantos: u64) -> String {
 fn falar(fato: Fato, r: &Retrato) -> Option<Aviso> {
     let a = &r.ajustes;
     let foco = minutos(a.foco);
-    let entendi = ("Entendi", None);
+    let entendi = ("Entendi", Toque::Fechar);
     let aviso = |titulo: &'static str, linhas: [String; 2], botoes: &[_], segundos| {
         Some(Aviso { titulo, linhas, botoes: botoes.to_vec(), segundos })
     };
@@ -204,13 +209,13 @@ fn falar(fato: Fato, r: &Retrato) -> Option<Aviso> {
             aviso(
                 "Hora de descansar",
                 [format!("Você focou por {foco}."), format!("{convite} {quanto}{fim}")],
-                &[("Descansar", Some(Acao::Pular)), ("Mais 5 min", Some(Acao::Adiar))],
+                &[("Descansar", Toque::Pomodoro(Acao::Pular)), ("Mais 5 min", Toque::Pomodoro(Acao::Adiar))],
                 45,
             )
         }
         Fato::FaltaPouco { pode_adiar } => {
             let linhas = ["Vou cobrir a tela para o descanso.".into(), "Salve o que estiver aberto.".into()];
-            let adiar = ("Adiar 5 min", Some(Acao::Adiar));
+            let adiar = ("Adiar 5 min", Toque::Pomodoro(Acao::Adiar));
             let botoes: &[_] = if pode_adiar { &[entendi, adiar] } else { &[entendi] };
             aviso("Falta 1 minuto", linhas, botoes, 60)
         }
@@ -227,19 +232,19 @@ fn falar(fato: Fato, r: &Retrato) -> Option<Aviso> {
         Fato::DeVolta(Volta::Descansou) => aviso(
             "Descanso feito!",
             ["Valendo mais um foco".into(), format!("de {foco}.")],
-            &[entendi, ("Pausar", Some(Acao::Pausar))],
+            &[entendi, ("Pausar", Toque::Pomodoro(Acao::Pausar))],
             12,
         ),
         Fato::DeVolta(Volta::EsteveFora) => aviso(
             "Que bom que voltou",
             ["O tempo fora valeu como descanso.".into(), format!("Valendo um foco de {foco}.")],
-            &[entendi, ("Pausar", Some(Acao::Pausar))],
+            &[entendi, ("Pausar", Toque::Pomodoro(Acao::Pausar))],
             12,
         ),
         Fato::DeVolta(Volta::Emergencia) => aviso(
             "Descanso encerrado",
             ["O PC é seu de novo.".into(), format!("Valendo um foco de {foco}.")],
-            &[entendi, ("Desligar", Some(Acao::Desligar))],
+            &[entendi, ("Desligar", Toque::Pomodoro(Acao::Desligar))],
             12,
         ),
         Fato::Silencio | Fato::FocoFeito | Fato::Salvar => None,
