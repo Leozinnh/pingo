@@ -11,6 +11,7 @@ use crate::mascote::fichas::Anim;
 pub(super) enum Passo {
     Correndo {
         destino: f64,
+        velocidade: f64,
     },
     Esperando,
     /// Subindo até a mão chegar em `topo`.
@@ -24,10 +25,18 @@ pub(super) enum Passo {
     },
     /// Andando contra alguma coisa que quase não sai do lugar.
     Empurrando,
+    /// Correndo com o ponteiro na frente do corpo.
+    Fugindo {
+        velocidade: f64,
+    },
 }
 
 /// Quantas vezes mais rápido que no passeio.
 const PRESSA: f64 = 2.0;
+/// Por mais longe que seja, ele chega em uns tantos segundos.
+const CORRIDA_MAIS_LONGA: f64 = 4.0;
+/// As pernas não passam desta rapidez, comparado ao passeio: viraria um borrão.
+const PERNAS_NO_MAXIMO: f64 = 4.0;
 /// Com que rapidez as pernas se mexem ao empurrar, comparado ao passeio.
 const ESFORCO: f64 = 1.4;
 /// Segundos de um balanço completo.
@@ -58,7 +67,7 @@ pub fn mao_ate_os_pes() -> (f64, f64) {
 impl Passo {
     pub(super) fn anim(self, lado: Lado) -> Anim {
         match self {
-            Passo::Correndo { .. } | Passo::Empurrando => Anim::Andar(lado),
+            Passo::Correndo { .. } | Passo::Empurrando | Passo::Fugindo { .. } => Anim::Andar(lado),
             Passo::Esperando => Anim::Parado(lado),
             Passo::Pulando { .. } | Passo::Pendurado { .. } => Anim::Cair,
         }
@@ -83,8 +92,15 @@ impl Pingo {
         matches!(self.estado, Estado::Sentado { .. })
     }
 
-    pub fn modo(&self) -> Modo {
-        self.modo
+    /// Sentado, sai de lá para brincar. Quem pediu para ele ficar parado em cima de uma janela
+    /// continua com ele lá.
+    pub fn preparar(&mut self) {
+        if !self.sentado() {
+        } else if !self.na_janela() {
+            self.mudar(Estado::Levantando);
+        } else if self.modo != Modo::Parado {
+            self.descer();
+        }
     }
 
     pub fn brincando(&self) -> bool {
@@ -117,7 +133,25 @@ impl Pingo {
         let (min, max) = self.alcance();
         let destino = x.clamp(min, max).round();
         self.lado = if destino > self.x { Lado::Dir } else { Lado::Esq };
-        self.mudar(Estado::Brincando(Passo::Correndo { destino }));
+        if self.modo == Modo::Parado {
+            self.casa.get_or_insert(self.x);
+        }
+        let velocidade = self.pressa().max((destino - self.x).abs() / CORRIDA_MAIS_LONGA);
+        self.mudar(Estado::Brincando(Passo::Correndo { destino, velocidade }));
+    }
+
+    /// Pixels por segundo de uma corridinha.
+    pub fn pressa(&self) -> f64 {
+        self.velocidade() * PRESSA
+    }
+
+    /// Corre para este lado e agora está em `x`.
+    pub fn fugir(&mut self, lado: Lado, x: f64, velocidade: f64) {
+        (self.x, self.y) = (x, self.mundo.chao);
+        if !matches!(self.estado, Estado::Brincando(Passo::Fugindo { .. })) || self.lado != lado {
+            self.lado = lado;
+            self.mudar(Estado::Brincando(Passo::Fugindo { velocidade }));
+        }
     }
 
     /// Pula até a mão levantada chegar na altura `y`.
@@ -168,8 +202,8 @@ impl Pingo {
     pub(super) fn brincar(&mut self, passo: Passo, dt: f64) {
         let ficha = passo.anim(self.lado).ficha();
         match passo {
-            Passo::Correndo { destino } => {
-                let anda = (self.velocidade() * PRESSA * dt).round().max(1.0);
+            Passo::Correndo { destino, velocidade } => {
+                let anda = (velocidade * dt).round().max(1.0);
                 let falta = destino - self.x;
                 if falta.abs() <= anda {
                     self.x = destino;
@@ -177,7 +211,7 @@ impl Pingo {
                     return;
                 }
                 self.x += anda.copysign(falta);
-                self.avancar_quadro(anda / self.passada(), ficha.quadros);
+                self.correr(velocidade, dt);
             }
             Passo::Esperando => {
                 self.avancar_quadro(ficha.fps * dt, ficha.quadros);
@@ -204,7 +238,15 @@ impl Pingo {
             Passo::Empurrando => {
                 self.avancar_quadro(ficha.fps * ESFORCO * dt, ficha.quadros);
             }
+            Passo::Fugindo { velocidade } => self.correr(velocidade, dt),
         }
+    }
+
+    /// Mexe as pernas no ritmo desta velocidade.
+    fn correr(&mut self, velocidade: f64, dt: f64) {
+        let ficha = Anim::Andar(self.lado).ficha();
+        let ritmo = (velocidade / self.velocidade()).min(PERNAS_NO_MAXIMO);
+        self.avancar_quadro(ficha.fps * ritmo * dt, ficha.quadros);
     }
 }
 

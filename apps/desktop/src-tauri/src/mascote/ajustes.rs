@@ -38,11 +38,22 @@ pub struct Ajustes {
     pub brincar: bool,
     /// Dizer em voz alta o que fez e o que lembrou.
     pub falar: bool,
+    /// Avisar quando a memória, o disco ou o processador passarem do limite.
+    pub vigiar: bool,
+    /// Aceitar os comandos úteis, como limpar o cache.
+    pub comandos: bool,
 }
 
 impl Default for Ajustes {
     fn default() -> Ajustes {
-        Ajustes { modo: Modo::default(), tamanho: Tamanho::default(), brincar: false, falar: true }
+        Ajustes {
+            modo: Modo::default(),
+            tamanho: Tamanho::default(),
+            brincar: false,
+            falar: true,
+            vigiar: true,
+            comandos: false,
+        }
     }
 }
 
@@ -72,8 +83,13 @@ mod testes {
         let pasta = std::env::temp_dir().join(format!("pingo-teste-{}", std::process::id()));
         let arquivo = pasta.join("ajustes.json");
         assert_eq!(Ajustes::ler(&arquivo), Ajustes::default());
-        let ajustes =
-            Ajustes { modo: Modo::Cantinho, tamanho: Tamanho::MuitoGrande, brincar: true, falar: false };
+        let ajustes = Ajustes {
+            modo: Modo::Cantinho,
+            brincar: true,
+            falar: false,
+            comandos: true,
+            ..Default::default()
+        };
         ajustes.salvar(&arquivo).unwrap();
         assert_eq!(Ajustes::ler(&arquivo), ajustes);
         std::fs::write(&arquivo, "{ quebrado").unwrap();
@@ -84,7 +100,7 @@ mod testes {
         // Um arquivo de antes das brincadeiras e da voz abre sem elas e com ela.
         std::fs::write(&arquivo, r#"{ "modo": "cantinho", "tamanho": "grande" }"#).unwrap();
         let antigo = Ajustes::ler(&arquivo);
-        assert!(!antigo.brincar && antigo.falar);
+        assert!(!antigo.brincar && antigo.falar && antigo.vigiar && !antigo.comandos);
         std::fs::remove_dir_all(pasta).unwrap();
     }
 }

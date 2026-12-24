@@ -105,3 +105,47 @@ test("as linhas cabem no balão", () => {
   assert.ok("tipo" in comPrazo);
   assert.deepEqual(comPrazo.linhas, ["Pagar a luz", "Amanhã, quarta 23/12"]);
 });
+
+test("os comandos úteis", () => {
+  const pedidos = {
+    cache: [
+      "Ei Pingo, limpa meu cache.", "Ei Pingo, limpe o cash.", "Ei, Pingo! Limpar o cachê do computador.",
+      "Pingo, você pode apagar os arquivos temporários, por favor?", "Ei Pingo, limpa a pasta temp.",
+      "Ei Pingo, limpa o cache agora.",
+    ],
+    dns: [
+      "EI PINGO, LIMPA MEU DNS", "Ei Pingo, limpa o meu D.N.S.", "Ei Pingo, limpa meu D N S.",
+      "Ei Pingo, limpa o cache do DNS.", "Ei Pingo, renova o DNS.",
+    ],
+    lixeira: ["Ei Pingo, esvazia a lixeira.", "Ei Pingo, esvazi a lixeira.", "Ei Pingo, limpa minha lixeira."],
+    bloquear: ["Ei Pingo, bloqueia a tela.", "Ei Pingo, bloquei a tela.", "Ei Pingo, tranca o computador."],
+    gerenciador: ["Ei Pingo, abre o gerenciador de tarefas."],
+    estado: ["Ei Pingo, como está o computador?", "Ei Pingo, quanto tem de memória?", "Ei Pingo, quanto espaço eu tenho no disco?", "Ei Pingo, quanta memória está em uso?"],
+    abracadabra: [
+      "Ei Pingo, abracadabra!", "Ei Pingo, abra cadabra.", "Ei Pingo, abra-cadabra.", "Ei Pingo, a bracadabra.",
+      "Ei Pingo, faz uma mágica.", "Ei Pingo, faça um truque.",
+    ],
+    hackear: [
+      "Ei Pingo, hackeie.", "Ei Pingo, hackeia.", "Ei Pingo, hackei!", "Ei Pingo, hacker.", "Ei Pingo, raqueie.",
+      "Ei Pingo, raquei.", "Ei Pingo, raqueeie.", "Ei Pingo, raquei ao computador.", "Ei Pingo, rackeie.", "Ei Pingo, hackeie o computador.", "Ei Pingo, hackeia a NASA.", "Ei Pingo, modo hacker.",
+      "Ei Pingo, ativa o modo hacker.",
+    ],
+    piada: ["Ei Pingo, conta uma piada.", "Ei Pingo, me conta outra piada!", "Ei Pingo, manda uma piada aí."],
+    danca: ["Ei Pingo, dança!", "Ei Pingo, faz uma dancinha."],
+  };
+  for (const [comando, frases] of Object.entries(pedidos)) {
+    for (const frase of frases) assert.deepEqual(ouvir(frase), { comando }, frase);
+  }
+});
+
+test("o que parece comando mas é para anotar, ou para nada", () => {
+  espera("Ei Pingo, adicione na lista de tarefas limpar o cache.", "tarefas", { texto: "Limpar o cache" });
+  espera("Ei Pingo, me lembra de esvaziar a lixeira.", "tarefas", { texto: "Esvaziar a lixeira" });
+  espera("Ei Pingo, anota limpar o DNS do cliente.", "notas", { texto: "Limpar o DNS do cliente" });
+  espera("Ei Pingo, me lembra de ver aula de dança.", "tarefas", { texto: "Ver aula de dança" });
+  for (const frase of [
+    "Ei Pingo, limpa o cache do cliente.", "Ei Pingo, apaga tudo.", "Ei Pingo, limpa a pasta documentos.",
+    "Ei Pingo, não limpa o cache.", "Limpa meu cache e apaga os documentos.", "Ei Pingo, apaga a lista de compras.",
+    "Ei Pingo, aqui.", "Ei Pingo, abra a porta.", "Ei Pingo, hackeia o vizinho.", "Ei Pingo, raiz.",
+  ]) assert.deepEqual(ouvir(frase), { falta: "nada" }, frase);
+});

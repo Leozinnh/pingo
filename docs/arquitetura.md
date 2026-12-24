@@ -107,6 +107,23 @@ adivinhar. Fica desligado até o usuário ativar, porque o texto do aviso sai do
 
 Comandos e acesso remoto ficam desligados por padrão no PC da empresa.
 
+Os comandos já existem, em `src-tauri/src/comandos/`, e vêm desligados em qualquer computador:
+
+- **Lista fechada:** cache, DNS, lixeira, bloquear a tela, Gerenciador de Tarefas e resumo do computador; e, de zoeira,
+  abracadabra, hackear, piada e dança. A frase falada só escolhe um deles (`painel/src/listas/comando.ts`) e precisa ser o pedido inteiro: "limpa o cache do cliente" não vale.
+- **Confirmação:** cache, lixeira e DNS dizem o que vão fazer e esperam um clique no balão. A voz não confirma.
+- **Cache (`faxina.rs`):** apaga de `%TEMP%` só o que foi criado e mudado há mais de 24 horas, pula o que está em uso e
+  nunca segue atalhos de pasta. Se `%TEMP%` não apontar para uma pasta temporária, não faz nada.
+- **DNS:** roda `ipconfig /flushdns`. Há versões do Windows que só aceitam de um administrador; nelas a permissão é pedida
+  pelo próprio Windows.
+- **Abracadabra (`magica.rs`):** quatro truques, sem repetir até saírem todos, e cada um devolve tudo no fim. As janelas
+  são guardadas e devolvidas pelo próprio Windows. Mexer no mouse interrompe o truque da varinha. Na versão de
+  desenvolvimento, `PINGO_TRUQUE` de 0 a 3 escolhe o truque.
+- **Hackear (`hacker.rs`, `hacker/cenas.rs`):** seis `cmd` no terminal clássico (`conhost`). Em cada um roda o próprio
+  Pingo, com `--terminal N`, que só escreve textos inventados; os endereços são da faixa reservada para exemplos
+  (192.0.2.x). Um evento do Windows avisa todos quando uma tecla é apertada em qualquer um.
+- **Piada e dança** só mexem com o Pingo, por isso valem mesmo com os comandos desligados.
+
 ## Metas do mascote sem chat
 
 Memória abaixo de 100 MB (definido pelo usuário); CPU abaixo de 1% parado e até 3% andando. Medir a partir da fase 2.
@@ -131,8 +148,9 @@ Código em `apps/desktop/src-tauri/src`:
 | `mascote/maos.rs` | Mexe no ponteiro e nas janelas, a pedido de `brincadeiras` |
 | `mascote/balao.rs` | O balão de fala, que não recebe cliques nem o teclado |
 | `mascote/piadas.rs` | O que ele fala |
-| `mascote/menu.rs` | O painel do botão direito e do ícone, desenhado por nós |
-| `mascote/ajustes.rs` | Salva modo, tamanho e se ele brinca em `ajustes.json` |
+| `mascote/menu.rs` | O painel do botão direito e do ícone, desenhado por nós, com as páginas Comandos e Ajustes |
+| `mascote/ajustes.rs` | Salva modo, tamanho e as chaves do menu em `ajustes.json` |
+| `saude.rs`, `saude/contas.rs` | Mede memória, processador e discos, e decide quando avisar |
 | `bandeja.rs` | Ícone ao lado do relógio; clicar abre o menu |
 | `inicio.rs` | Liga e desliga a abertura junto com o Windows |
 
@@ -150,13 +168,17 @@ Código em `apps/desktop/src-tauri/src`:
   ele está for desligado, volta para o mais próximo.
 - **Tela cheia:** a cada meio segundo ele vê, em cada monitor, qual é a janela da frente que o ocupa. Se ela cobre até
   a barra de tarefas e não está só maximizada, ele some dali e não passeia para lá até ela sair.
-- **Brincadeiras:** desligadas por padrão. Uma a cada 3 a 9 minutos, só com 3 segundos a 3 minutos sem uso do mouse e do
-  teclado e sem nada em tela cheia. O ponteiro desce uns 34 pixels e a janela anda no máximo 10, voltando ao lugar. Clique,
-  digitação, menu ou arraste encerram na hora. Janelas maximizadas, encaixadas, do sistema ou abertas como administrador
-  ficam de fora.
-- **Sentar na janela ativa:** só no modo passear e por sorteio. Ele procura a janela da frente a cada meio segundo e pula
+- **Brincadeiras:** desligadas por padrão. A primeira é com o ponteiro, até 1 minuto e meio depois de abrir; depois, uma a cada 2 a 6
+  minutos, em qualquer modo, só com
+  3 segundos a 3 minutos sem uso do mouse e do teclado e sem nada em tela cheia. Ele foge com o ponteiro por até 600 pixels
+  e empurra a janela por até 120, inclusive maximizada, e a devolve ao lugar. Clique, digitação, menu ou arraste encerram
+  na hora. Janelas encaixadas, do sistema ou abertas como administrador ficam de fora.
+- **Aviso do computador:** mede a cada 5 segundos e avisa se a média de 20 segundos passar de 90%, ou se sobrarem menos de
+  2 GB em um disco. Só repete se melhorar e piorar de novo, ou como lembrete a cada 3 horas. Nos primeiros 3 minutos
+  depois de ligar só vale o aviso de espaço. "Disco" é o quanto ele está ocupado trabalhando, como no Gerenciador.
+- **Sentar na janela ativa:** por sorteio, no modo passear ou, com as brincadeiras ligadas, em qualquer modo. Ele procura a janela da frente a cada meio segundo e pula
   para a metade direita da borda de cima, longe dos botões. Sentado nela, lê a posição a cada quadro para ir junto.
-  Minimizada, maximizada, fechada ou coberta naquele ponto, ele cai, sem ficar tonto. Solto com o mouse acima dela,
+  Minimizada, maximizada, fechada, coberta naquele ponto ou sacudida (120 pixels em 0,12 s), ele cai, sem ficar tonto. Solto com o mouse acima dela,
   também pousa. Só lê a posição da janela, nunca o conteúdo.
 - **Sem virada brusca:** o corpo gira por quadros próprios, e toda troca de ação se dissolve em 0,12 s (0,05 s no giro).
 - Parado ou sentado, são só 20 quadros por segundo. Escondido, ele não gasta CPU.
@@ -176,7 +198,7 @@ Fica em `src-tauri/src/pomodoro/`. As regras estão em `ciclo.rs`, sem nada do W
   descanso. Ela some se o tempo acabar, se o Pingo fechar ou ficar 10 s sem responder, e por um limite próprio de
   tempo. Segurar o botão ou Esc por 5 s sempre sai. Não há ganchos de teclado nem mudança no Windows.
 - **Tela cheia:** com vídeo, jogo ou apresentação em qualquer monitor, a tela de descanso espera.
-- **Para testar** (só na versão de desenvolvimento): `PINGO_PRESSA=20` acelera o relógio e `PINGO_DESCANSO=pequeno` abre
+- **Para testar** (só na versão de desenvolvimento): `PINGO_PRESSA=20` acelera o relógio (e o tempo entre as brincadeiras) e `PINGO_DESCANSO=pequeno` abre
   a tela de descanso em uma janela pequena.
 
 ## Instalador

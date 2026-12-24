@@ -35,7 +35,7 @@ use super::tela_cheia;
 /// O papel de parede e os ícones: não contam como janela.
 const FUNDO: [&str; 2] = ["Progman", "WorkerW"];
 /// Partes do Windows em que não se mexe.
-pub const SISTEMA: [&str; 4] =
+const SISTEMA: [&str; 4] =
     ["Shell_TrayWnd", "Shell_SecondaryTrayWnd", "NotifyIconOverflowWindow", "Windows.UI.Core.CoreWindow"];
 
 pub struct Maos {
@@ -65,6 +65,11 @@ impl Maos {
         self.parar(pingo);
         self.windows.balao.avisar(texto);
         pingo.ficar_quieto(balao::AVISO);
+    }
+
+    /// Conta a próxima piada, porque alguém pediu.
+    pub fn contar_piada(&mut self, pingo: &mut Pingo) {
+        self.brincadeiras.contar_piada(pingo, &mut self.windows);
     }
 
     /// Há um aviso no balão.
@@ -140,7 +145,7 @@ impl Computador for Windows {
         listar()
     }
 
-    fn janela(&self, id: isize) -> Agora {
+    fn janela(&self, id: isize, maximizada: bool) -> Agora {
         let hwnd = HWND(id as _);
         let mut r = RECT::default();
         unsafe {
@@ -153,7 +158,7 @@ impl Computador for Windows {
                 || GetWindowRect(hwnd, &mut r).is_err()
             {
                 Agora::Fora
-            } else if IsIconic(hwnd).as_bool() || IsZoomed(hwnd).as_bool() {
+            } else if IsIconic(hwnd).as_bool() || IsZoomed(hwnd).as_bool() != maximizada {
                 Agora::Guardada
             } else if IsHungAppWindow(hwnd).as_bool() {
                 Agora::Travada(retangulo(&r))
@@ -204,7 +209,7 @@ fn retangulo(r: &RECT) -> Retangulo {
 /// Descreve uma janela, se ela aparece na tela e não é do Pingo.
 ///
 /// Nada aqui espera resposta da outra janela: tudo é perguntado ao próprio Windows.
-pub unsafe fn olhar(hwnd: HWND) -> Option<Vista> {
+unsafe fn olhar(hwnd: HWND) -> Option<Vista> {
     unsafe {
         if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
             return None;
@@ -249,12 +254,21 @@ pub unsafe fn olhar(hwnd: HWND) -> Option<Vista> {
             && extra & especial.0 == 0
             && !SISTEMA.contains(&classe.as_str())
             && GetWindow(hwnd, GW_OWNER).is_err()
-            && !IsZoomed(hwnd).as_bool()
             // Encaixada em um lado da tela: movê-la desfaria o encaixe.
             && !IsWindowArranged(hwnd).as_bool()
             && !IsHungAppWindow(hwnd).as_bool()
             && !protegido(processo);
-        Some(Vista { id: hwnd.0 as isize, inteira: retangulo(&inteira), visivel: retangulo(&visivel), comum })
+        let maximizada = IsZoomed(hwnd).as_bool();
+        let assento =
+            moldura && !maximizada && extra & WS_EX_TOOLWINDOW.0 == 0 && !SISTEMA.contains(&classe.as_str());
+        Some(Vista {
+            id: hwnd.0 as isize,
+            inteira: retangulo(&inteira),
+            visivel: retangulo(&visivel),
+            comum,
+            maximizada,
+            assento,
+        })
     }
 }
 

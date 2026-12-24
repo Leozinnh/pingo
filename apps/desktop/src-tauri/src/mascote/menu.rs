@@ -33,13 +33,24 @@ use super::ajustes::{Ajustes, Tamanho};
 use super::estado::Modo;
 use super::sprites::{self, cores_rgb};
 use super::tela::Tela;
+use crate::comandos::Comando;
 use crate::painel::Aba;
 
 /// Avisa a janela do Pingo que há uma escolha em `escolhida`.
 pub const MSG_ESCOLHA: u32 = WM_APP + 2;
 
+/// O que o menu está mostrando. Sempre abre na principal.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Pagina {
+    Principal,
+    Comandos,
+    Ajustes,
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Escolha {
+    Pagina(Pagina),
+    Comando(Comando),
     Abrir(Aba),
     /// Liga ou desliga o Pomodoro.
     Pomodoro(bool),
@@ -50,6 +61,10 @@ pub enum Escolha {
     Escutar(bool),
     /// Dizer em voz alta.
     Falar(bool),
+    /// Avisar que o computador está no limite.
+    Vigiar(bool),
+    /// Atender os comandos úteis.
+    Comandos(bool),
     /// Abrir junto com o Windows.
     Inicio(bool),
     Atualizar,
@@ -66,6 +81,8 @@ impl Escolha {
                 | Escolha::Tamanho(_)
                 | Escolha::Brincar(_)
                 | Escolha::Falar(_)
+                | Escolha::Vigiar(_)
+                | Escolha::Comandos(_)
                 | Escolha::Inicio(_)
                 | Escolha::Pomodoro(_)
         )
@@ -149,7 +166,61 @@ struct Desenho {
 }
 
 /// Coloca tudo no lugar. As posições já contam a folga da sombra.
-fn montar(vista: &Vista) -> Desenho {
+fn montar(vista: &Vista, pagina: Pagina) -> Desenho {
+    match pagina {
+        Pagina::Principal => principal(vista),
+        Pagina::Comandos => lista(
+            "COMANDOS",
+            &[
+                ("Limpar o cache", "\u{E74D}", false, Escolha::Comando(Comando::Cache)),
+                ("Limpar o DNS", "\u{E774}", false, Escolha::Comando(Comando::Dns)),
+                ("Esvaziar a lixeira", "\u{E107}", false, Escolha::Comando(Comando::Lixeira)),
+                ("Como está o computador", "\u{E9D9}", false, Escolha::Comando(Comando::Estado)),
+                ("Gerenciador de Tarefas", "\u{E9F5}", false, Escolha::Comando(Comando::Gerenciador)),
+                ("Bloquear a tela", "\u{E72E}", false, Escolha::Comando(Comando::Bloquear)),
+                ("Abracadabra", "\u{E734}", false, Escolha::Comando(Comando::Abracadabra)),
+                ("Hackear (de mentira)", "\u{E943}", false, Escolha::Comando(Comando::Hackear)),
+                ("Contar uma piada", "\u{E76E}", false, Escolha::Comando(Comando::Piada)),
+            ],
+        ),
+        Pagina::Ajustes => {
+            let Ajustes { brincar, falar, vigiar, comandos, .. } = vista.ajustes;
+            let (escutando, inicio) = (vista.escutando, vista.inicio);
+            lista(
+                "AJUSTES",
+                &[
+                    ("Brincar comigo", "\u{E7FC}", brincar, Escolha::Brincar(!brincar)),
+                    ("Escutar “ei Pingo”", "\u{E720}", escutando, Escolha::Escutar(!escutando)),
+                    ("Falar em voz alta", "\u{E767}", falar, Escolha::Falar(!falar)),
+                    ("Avisar do computador", "\u{E9D9}", vigiar, Escolha::Vigiar(!vigiar)),
+                    ("Aceitar comandos", "\u{E756}", comandos, Escolha::Comandos(!comandos)),
+                    ("Abrir com o Windows", "\u{E7B5}", inicio, Escolha::Inicio(!inicio)),
+                ],
+            )
+        }
+    }
+}
+
+/// Uma página com um item por linha e a volta no fim.
+fn lista(titulo: &'static str, linhas: &[(&'static str, &'static str, bool, Escolha)]) -> Desenho {
+    let mut y = SOMBRA + TOPO + 6.0;
+    let titulos = vec![(y, titulo)];
+    y += TITULO;
+    let linha = |y| Area { x: SOMBRA + BORDA, y, l: LARGURA - 2.0 * BORDA, a: LINHA };
+    let mut itens = Vec::new();
+    for &(texto, icone, marcado, escolha) in linhas {
+        itens.push(Item { area: linha(y), texto, icone, marcado, escolha });
+        y += LINHA;
+    }
+    y += 8.0;
+    let divisoria = y;
+    y += 8.0;
+    let escolha = Escolha::Pagina(Pagina::Principal);
+    itens.push(Item { area: linha(y), texto: "Voltar", icone: "\u{E72B}", marcado: false, escolha });
+    Desenho { altura: y + LINHA + BORDA + SOMBRA, itens, titulos, divisoria }
+}
+
+fn principal(vista: &Vista) -> Desenho {
     let esquerda = SOMBRA + BORDA;
     let util = LARGURA - 2.0 * BORDA;
     let mut itens = Vec::new();
@@ -192,33 +263,6 @@ fn montar(vista: &Vista) -> Desenho {
         y += LINHA;
     }
 
-    let brincar = vista.ajustes.brincar;
-    itens.push(Item {
-        area: Area { x: esquerda, y, l: util, a: LINHA },
-        texto: "Brincar comigo",
-        icone: "\u{E7FC}",
-        marcado: brincar,
-        escolha: Escolha::Brincar(!brincar),
-    });
-    y += LINHA;
-    itens.push(Item {
-        area: Area { x: esquerda, y, l: util, a: LINHA },
-        texto: "Escutar “ei Pingo”",
-        icone: "\u{E720}",
-        marcado: vista.escutando,
-        escolha: Escolha::Escutar(!vista.escutando),
-    });
-    y += LINHA;
-    let falar = vista.ajustes.falar;
-    itens.push(Item {
-        area: Area { x: esquerda, y, l: util, a: LINHA },
-        texto: "Falar em voz alta",
-        icone: "\u{E767}",
-        marcado: falar,
-        escolha: Escolha::Falar(!falar),
-    });
-    y += LINHA;
-
     y += 4.0;
     titulos.push((y, "TAMANHO"));
     y += TITULO;
@@ -249,18 +293,13 @@ fn montar(vista: &Vista) -> Desenho {
         });
         y += LINHA;
     }
-    itens.push(Item {
-        area: Area { x: esquerda, y, l: util, a: LINHA },
-        texto: "Abrir com o Windows",
-        icone: "\u{E7B5}",
-        marcado: vista.inicio,
-        escolha: Escolha::Inicio(!vista.inicio),
-    });
-    y += LINHA;
     let (texto, icone) = if vista.escondido { ("Mostrar", "\u{E7B3}") } else { ("Esconder", "\u{ED1A}") };
-    for (texto, icone, escolha) in
-        [(texto, icone, Escolha::Esconder(!vista.escondido)), ("Fechar o Pingo", "\u{E7E8}", Escolha::Fechar)]
-    {
+    for (texto, icone, escolha) in [
+        ("Comandos", "\u{E756}", Escolha::Pagina(Pagina::Comandos)),
+        ("Ajustes", "\u{E713}", Escolha::Pagina(Pagina::Ajustes)),
+        (texto, icone, Escolha::Esconder(!vista.escondido)),
+        ("Fechar o Pingo", "\u{E7E8}", Escolha::Fechar),
+    ] {
         let area = Area { x: esquerda, y, l: util, a: LINHA };
         itens.push(Item { area, texto, icone, marcado: false, escolha });
         y += LINHA;
@@ -279,6 +318,12 @@ fn posicionar(mouse: POINT, tamanho: SIZE, folga: i32, util: RECT) -> POINT {
         x: encaixar(mouse.x, tamanho.cx, util.left, util.right),
         y: encaixar(mouse.y, tamanho.cy, util.top, util.bottom),
     }
+}
+
+/// Onde fica o alto do painel que mudou de altura: o fim dele não sai do lugar, porque é lá que
+/// estão os itens que viram a página.
+fn ao_redor(topo: i32, antes: i32, agora: i32, folga: i32, util: RECT) -> i32 {
+    (topo + antes - agora).min(util.bottom - agora + folga).max(util.top - folga)
 }
 
 /// Uma fonte do Windows, com a altura em pixels. Quem pede deve apagar com `DeleteObject`.
@@ -343,15 +388,20 @@ struct Menu {
     /// Janela em que o usuário estava, para devolver o teclado a ela.
     antes: HWND,
     vista: Vista,
+    pagina: Pagina,
     desenho: Desenho,
     escala: f64,
     canto: POINT,
+    /// O monitor, sem a barra de tarefas.
+    util: RECT,
     tela: Tela,
     /// O painel pronto, sem a linha de luz, que muda a cada quadro.
     pronto: Vec<u8>,
     fontes: Fontes,
     foco: Option<usize>,
     foco_do_mouse: bool,
+    /// Onde o mouse estava na última vez em que andou.
+    mouse: POINT,
     inicio: Instant,
 }
 
@@ -401,8 +451,8 @@ pub fn abrir(dono: HWND, onde: POINT, vista: Vista) {
 pub fn atualizar(vista: Vista) {
     com_menu(|m| {
         if m.vista != vista {
-            m.desenho = montar(&vista);
             m.vista = vista;
+            m.arrumar();
             m.redesenhar();
             m.mostrar();
         }
@@ -419,6 +469,12 @@ fn fechar(devolver_teclado: bool) {
         }
         let _ = DestroyWindow(menu.hwnd);
     }
+}
+
+fn tela(tamanho: SIZE) -> Result<Tela> {
+    let tela = Tela::nova(tamanho.cx as usize, tamanho.cy as usize)?;
+    unsafe { SetBkMode(tela.dc, TRANSPARENT) };
+    Ok(tela)
 }
 
 unsafe fn criar(dono: HWND, antes: HWND, onde: POINT, vista: Vista) -> Result<Menu> {
@@ -441,11 +497,10 @@ unsafe fn criar(dono: HWND, antes: HWND, onde: POINT, vista: Vista) -> Result<Me
         let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
         let escala = dpi as f64 / 96.0;
 
-        let desenho = montar(&vista);
+        let desenho = montar(&vista, Pagina::Principal);
         let px = |v: f64| (v * escala).round() as i32;
         let tamanho = SIZE { cx: px(LARGURA + 2.0 * SOMBRA), cy: px(desenho.altura) };
-        let tela = Tela::nova(tamanho.cx as usize, tamanho.cy as usize)?;
-        SetBkMode(tela.dc, TRANSPARENT);
+        let tela = tela(tamanho)?;
         let hwnd = CreateWindowExW(
             WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
             classe.lpszClassName,
@@ -465,14 +520,17 @@ unsafe fn criar(dono: HWND, antes: HWND, onde: POINT, vista: Vista) -> Result<Me
             dono,
             antes,
             vista,
+            pagina: Pagina::Principal,
             desenho,
             escala,
+            util: info.rcWork,
             canto: posicionar(onde, tamanho, px(SOMBRA), info.rcWork),
             tela,
             pronto: Vec::new(),
             fontes: Fontes::novas(escala),
             foco: None,
             foco_do_mouse: false,
+            mouse: ponteiro(),
             inicio: Instant::now(),
         })
     }
@@ -499,9 +557,22 @@ unsafe extern "system" fn ao_receber(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
     LRESULT(0)
 }
 
+/// Onde o mouse está na tela.
+fn ponteiro() -> POINT {
+    let mut p = POINT::default();
+    unsafe {
+        let _ = GetCursorPos(&mut p);
+    }
+    p
+}
+
 fn escolher(escolha: Option<Escolha>) {
     let Some(escolha) = escolha else { return };
     let Some(dono) = com_menu(|m| m.dono) else { return };
+    if let Escolha::Pagina(pagina) = escolha {
+        com_menu(|m| m.virar(pagina));
+        return;
+    }
     ESCOLHIDA.set(Some(escolha));
     if !escolha.mantem_aberto() {
         fechar(true);
@@ -528,12 +599,42 @@ fn tecla(tecla: VIRTUAL_KEY) {
 }
 
 impl Menu {
+    fn virar(&mut self, pagina: Pagina) {
+        self.pagina = pagina;
+        self.arrumar();
+        // Pelo teclado, já aponta para a primeira linha.
+        self.foco = (!self.foco_do_mouse).then_some(0);
+        self.redesenhar();
+        self.mostrar();
+    }
+
+    /// Refaz o desenho e, se a altura mudou, troca de tamanho em volta do mouse.
+    fn arrumar(&mut self) {
+        self.desenho = montar(&self.vista, self.pagina);
+        let altura = (self.desenho.altura * self.escala).round() as i32;
+        if altura == self.tela.altura as i32 {
+            return;
+        }
+        // Sem memória para a tela nova, fica a que havia: o que sobrar é cortado.
+        let Ok(tela) = tela(SIZE { cx: self.tela.largura as i32, cy: altura }) else { return };
+        let folga = (SOMBRA * self.escala).round() as i32;
+        self.canto.y = ao_redor(self.canto.y, self.tela.altura as i32, altura, folga, self.util);
+        self.tela = tela;
+    }
+
     fn item_em(&self, (x, y): (f64, f64)) -> Option<usize> {
         let (x, y) = (x / self.escala, y / self.escala);
         self.desenho.itens.iter().position(|item| item.area.contem(x, y))
     }
 
     fn mouse_moveu(&mut self, onde: (f64, f64)) {
+        // O Windows também avisa quando é o menu que muda embaixo de um mouse parado, e isso não
+        // pode tirar a escolha de quem está usando o teclado.
+        let agora = ponteiro();
+        if !self.foco_do_mouse && agora == self.mouse {
+            return;
+        }
+        self.mouse = agora;
         let item = self.item_em(onde);
         self.foco_do_mouse = true;
         self.focar(item);
@@ -559,10 +660,7 @@ impl Menu {
     }
 
     fn mouse_dentro(&self) -> bool {
-        let mut p = POINT::default();
-        unsafe {
-            let _ = GetCursorPos(&mut p);
-        }
+        let p = ponteiro();
         let (x, y) = ((p.x - self.canto.x) as f64 / self.escala, (p.y - self.canto.y) as f64 / self.escala);
         self.painel().contem(x, y)
     }
@@ -637,7 +735,12 @@ impl Menu {
             }
             let chave = matches!(
                 item.escolha,
-                Escolha::Brincar(_) | Escolha::Escutar(_) | Escolha::Falar(_) | Escolha::Inicio(_)
+                Escolha::Brincar(_)
+                    | Escolha::Escutar(_)
+                    | Escolha::Falar(_)
+                    | Escolha::Vigiar(_)
+                    | Escolha::Comandos(_)
+                    | Escolha::Inicio(_)
             );
             if item.marcado && !chave {
                 p.caixa(fundo, 10.0, [139, 82, 246], [104, 44, 214], 1.0);
@@ -841,7 +944,14 @@ mod testes {
 
     #[test]
     fn itens_dentro_do_painel_e_sem_se_sobrepor() {
-        let desenho = montar(&vista());
+        for pagina in [Pagina::Principal, Pagina::Comandos, Pagina::Ajustes] {
+            sem_se_sobrepor(montar(&Vista { novidade: true, ..vista() }, pagina));
+        }
+    }
+
+    fn sem_se_sobrepor(desenho: Desenho) {
+        // Tem de caber em um notebook de 1366 por 768.
+        assert!(desenho.altura - 2.0 * SOMBRA <= 728.0, "{}", desenho.altura);
         for (i, a) in desenho.itens.iter().enumerate() {
             assert!(a.area.x >= SOMBRA && a.area.x + a.area.l <= SOMBRA + LARGURA + 1e-6, "{}", a.texto);
             assert!(
@@ -859,13 +969,20 @@ mod testes {
 
     #[test]
     fn marca_o_que_esta_valendo_e_troca_esconder_por_mostrar() {
-        let ajustes = Ajustes { modo: Modo::Cantinho, tamanho: Tamanho::Mini, brincar: true, falar: false };
-        let desenho = montar(&Vista { ajustes, escondido: true, ..vista() });
+        let ajustes = Ajustes {
+            modo: Modo::Cantinho,
+            tamanho: Tamanho::Mini,
+            brincar: true,
+            falar: false,
+            vigiar: false,
+            comandos: false,
+        };
+        let vista = Vista { ajustes, escondido: true, ..vista() };
+        let ligadas = montar(&vista, Pagina::Ajustes).itens.into_iter().filter(|i| i.marcado);
+        assert_eq!(ligadas.map(|i| i.escolha).collect::<Vec<_>>(), [Escolha::Brincar(false)]);
+        let desenho = montar(&vista, Pagina::Principal);
         let marcados: Vec<_> = desenho.itens.iter().filter(|i| i.marcado).map(|i| i.escolha).collect();
-        assert_eq!(
-            marcados,
-            [Escolha::Modo(Modo::Cantinho), Escolha::Brincar(false), Escolha::Tamanho(Tamanho::Mini)]
-        );
+        assert_eq!(marcados, [Escolha::Modo(Modo::Cantinho), Escolha::Tamanho(Tamanho::Mini)]);
         assert!(desenho.itens.iter().any(|i| i.escolha == Escolha::Esconder(false) && i.texto == "Mostrar"));
     }
 
@@ -878,6 +995,10 @@ mod testes {
         let mut menu = unsafe { criar(HWND::default(), HWND::default(), POINT::default(), vista) }.unwrap();
         menu.redesenhar();
         menu.tela.salvar(&pasta.join("menu.bmp"));
+        menu.virar(Pagina::Comandos);
+        menu.tela.salvar(&pasta.join("menu-comandos.bmp"));
+        menu.virar(Pagina::Ajustes);
+        menu.tela.salvar(&pasta.join("menu-ajustes.bmp"));
         unsafe {
             let _ = DestroyWindow(menu.hwnd);
         }

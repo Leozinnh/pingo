@@ -23,9 +23,10 @@ pub fn espera(quanto: Ms) -> Duration {
     Duration::from_millis(quanto.div_ceil(pressa()))
 }
 
-/// Em desenvolvimento, `PINGO_PRESSA=60` faz um minuto passar em um segundo.
+/// Em desenvolvimento, `PINGO_PRESSA=60` faz um minuto passar em um segundo. Vale também para o
+/// tempo entre as brincadeiras.
 #[cfg(debug_assertions)]
-fn pressa() -> u64 {
+pub fn pressa() -> u64 {
     static PRESSA: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *PRESSA.get_or_init(|| {
         std::env::var("PINGO_PRESSA").ok().and_then(|v| v.parse().ok()).unwrap_or(1).clamp(1, 600)
@@ -33,7 +34,7 @@ fn pressa() -> u64 {
 }
 
 #[cfg(not(debug_assertions))]
-fn pressa() -> u64 {
+pub fn pressa() -> u64 {
     1
 }
 

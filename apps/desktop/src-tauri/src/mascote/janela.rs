@@ -7,6 +7,7 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -45,10 +46,12 @@ use super::sprites::{self, Acervo};
 use super::tela::{Imagem, Tela};
 use super::tela_cheia;
 use crate::agenda;
+use crate::comandos::{self, Comando};
 use crate::inicio;
 use crate::painel::Aba;
 use crate::pomodoro::balao::{self, AoTocar, Aviso, Lugar, Toque};
 use crate::pomodoro::{self, Acao, Jeito};
+use crate::saude;
 use crate::voz::{self, Fala};
 
 /// Pedido da bandeja para abrir o menu.
@@ -57,6 +60,11 @@ const MSG_MENU: u32 = WM_APP + 1;
 const MSG_RECADO: u32 = WM_APP + 3;
 /// A agenda tem algo a avisar. O texto fica com ela até a hora de mostrar.
 const MSG_AVISO: u32 = WM_APP + 10;
+/// O tamanho dele no truque de mágica: gigante, ou bem pequeno se já for grande.
+const GIGANTE: f64 = 2.0;
+const MINGUADO: f64 = 0.5;
+/// De onde ele cai depois de sumir, contando do alto da tela. Desta altura ele fica tonto.
+const ALTURA_DA_VOLTA: f64 = 0.22;
 /// O mouse precisa andar isto, com o botão apertado, para ser arraste e não clique.
 const LIMIAR_ARRASTE: f64 = 5.0;
 /// Depois que a janela dele se mexe, por quanto tempo ficar atento ao próximo movimento.
@@ -81,6 +89,12 @@ pub enum Pedido {
     /// Desfaz o último pedido por voz.
     Desfazer,
     Atualizar,
+    /// Um dos comandos úteis. Ele ainda pode perguntar antes.
+    Comando(Comando),
+    /// Passar a aceitar comandos, e atender este.
+    LigarComandos(Comando),
+    /// A pessoa confirmou este.
+    Rodar(Comando),
     Fechar,
 }
 
@@ -113,6 +127,18 @@ enum Recado {
     Dizer(Option<Aviso>),
     Comemorar,
     Descansar(bool),
+    AceitarComandos,
+    ContarPiada,
+    /// Os truques de mágica: valem até o recado contrário.
+    Crescer(bool),
+    Sumir(bool),
+}
+
+/// Ele está na tela: nem escondido, nem dando lugar a algo em tela cheia.
+static A_VISTA: AtomicBool = AtomicBool::new(true);
+
+pub fn a_vista() -> bool {
+    A_VISTA.load(Ordering::Relaxed)
 }
 
 static RECADOS: Mutex<Vec<Recado>> = Mutex::new(Vec::new());
@@ -126,6 +152,26 @@ impl Controle {
     /// Faz festa, como em um clique, se ele estiver à vista e não estiver caindo nem no arraste.
     pub fn comemorar(self) {
         self.mandar(Recado::Comemorar);
+    }
+
+    /// Liga a chave "Aceitar comandos". Vale já, e fica salvo.
+    pub fn aceitar_comandos(self) {
+        comandos::ligar(true);
+        self.mandar(Recado::AceitarComandos);
+    }
+
+    pub fn contar_piada(self) {
+        self.mandar(Recado::ContarPiada);
+    }
+
+    /// Fica gigante, ou bem pequeno se já for grande. O tamanho escolhido no menu não muda.
+    pub fn crescer(self, crescer: bool) {
+        self.mandar(Recado::Crescer(crescer));
+    }
+
+    /// Some e, na volta, cai do alto em outro lugar da tela.
+    pub fn sumir(self, sumir: bool) {
+        self.mandar(Recado::Sumir(sumir));
     }
 
     pub fn descansar(self, descansar: bool) {
@@ -394,8 +440,15 @@ struct Janela {
     mouse_dentro: bool,
     /// Onde o botão do mouse foi apertado, enquanto continuar apertado.
     aperto: Option<POINT>,
-    /// A agenda está esperando ele falar.
+    /// A agenda ou o vigia do computador estão esperando ele falar.
     tem_aviso: bool,
+    /// O aviso que está no balão é sobre o computador, e não da agenda.
+    da_saude: bool,
+    /// Pediram uma piada, e ele conta assim que estiver em pé e quieto.
+    deve_piada: bool,
+    /// Os truques de mágica.
+    crescido: bool,
+    sumido: bool,
 }
 
 impl Janela {
@@ -414,6 +467,8 @@ impl Janela {
             telas.push(medir_tela(tudo, tudo, ajustes.tamanho.fator()));
         }
         voz::ligar(ajustes.falar);
+        saude::ligar(ajustes.vigiar);
+        comandos::ligar(ajustes.comandos);
         let mundo = telas[0];
         let semente = SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
         let agora = Instant::now();
@@ -445,7 +500,20 @@ impl Janela {
             mouse_dentro: false,
             aperto: None,
             tem_aviso: false,
+            da_saude: false,
+            deve_piada: false,
+            crescido: false,
+            sumido: false,
         })
+    }
+
+    /// O tamanho dele agora.
+    fn fator(&self) -> f64 {
+        match self.ajustes.tamanho.fator() {
+            normal if !self.crescido => normal,
+            normal if normal > 1.0 => MINGUADO,
+            _ => GIGANTE,
+        }
     }
 
     /// Quadros por segundo de que ele precisa agora, até o que o computador aguenta.
@@ -522,7 +590,7 @@ impl Janela {
         self.pingo.pausar(pausa);
 
         if self.pingo.na_janela() {
-            self.seguir_janela();
+            self.seguir_janela(dt);
         }
 
         // Se a próxima animação ainda está abrindo, espera na pose atual.
@@ -531,12 +599,16 @@ impl Janela {
         }
         if !menu::aberto() {
             self.dar_aviso();
+            if self.deve_piada && pausa == Pausa::Nenhuma && !self.maos.avisando() && self.pingo.sossegado() {
+                self.deve_piada = false;
+                self.maos.contar_piada(&mut self.pingo);
+            }
             let avisava = self.maos.avisando();
             if avisava || pausa == Pausa::Nenhuma {
                 self.maos.tique(dt, &mut self.pingo);
             }
             if avisava && !self.maos.avisando() {
-                agenda::viram();
+                self.viram_aviso();
             }
         }
         if self.ultima_conferencia.elapsed().as_secs_f64() >= CONFERENCIA {
@@ -546,7 +618,18 @@ impl Janela {
         self.mostrar();
     }
 
-    /// Fala o que a agenda pediu, se estiver em condições.
+    /// O que estava no balão não precisa ser dito de novo.
+    fn viram_aviso(&mut self) {
+        if self.da_saude {
+            saude::viram();
+        } else {
+            agenda::viram();
+        }
+        // Se o outro também queria falar, é a vez dele.
+        self.tem_aviso = true;
+    }
+
+    /// Fala o que a agenda ou o vigia do computador pediram, se estiver em condições.
     fn dar_aviso(&mut self) {
         // Um balão de cada vez: o do Pomodoro tem botões e pode estar esperando a pessoa.
         let ocupado = self.maos.avisando() || balao::aberto() || !self.pingo.sossegado();
@@ -554,16 +637,19 @@ impl Janela {
             return;
         }
         self.tem_aviso = false;
-        // Com a tela bloqueada ninguém leria. A agenda pede de novo em um minuto.
-        if !maos::tela_bloqueada()
-            && let Some(texto) = agenda::recado()
-        {
+        // Com a tela bloqueada ninguém leria. Quem pediu pede de novo em um minuto.
+        if maos::tela_bloqueada() {
+            return;
+        }
+        let agenda = agenda::recado();
+        self.da_saude = agenda.is_none();
+        if let Some(texto) = agenda.or_else(saude::recado) {
             self.maos.avisar(&texto, &mut self.pingo);
-            voz::falar(Fala::Compromisso);
+            voz::falar(if self.da_saude { Fala::Socorro } else { Fala::Compromisso });
         }
     }
 
-    /// Tira o aviso da agenda da tela, para falar de novo assim que der.
+    /// Tira o aviso da tela, para falar de novo assim que der.
     fn adiar_aviso(&mut self) {
         if self.maos.avisando() {
             self.maos.tirar_aviso();
@@ -580,7 +666,7 @@ impl Janela {
     fn conferir_tela(&mut self) {
         self.ritmo.hz = hz_do_monitor();
         self.ritmo.conferir_bateria();
-        self.pingo.mudaram_telas(listar_telas(self.ajustes.tamanho.fator()));
+        self.pingo.mudaram_telas(listar_telas(self.fator()));
         let ocupados = tela_cheia::monitores();
         let ocupada = |t: &Mundo| {
             let meio = ((t.esquerda + t.direita) / 2.0, (t.topo + t.chao) / 2.0);
@@ -604,8 +690,17 @@ impl Janela {
     /// Vê em que janela ele pode sentar, ou se a dele continua à vista.
     fn procurar_janela(&mut self) {
         if !self.pingo.na_janela() {
-            self.poleiro = janelas::ativa();
-            return self.pingo.viu_janela(self.poleiro.and_then(janelas::borda));
+            let borda = if self.pingo.subindo() {
+                // Já escolheu uma e está a caminho.
+                self.poleiro.and_then(janelas::borda)
+            } else {
+                let cena = self.pingo.cena();
+                let pes = self.pingo.no_ar().then_some((cena.x, cena.y));
+                let escolhida = janelas::escolher(|b| self.pingo.cabe(b), pes);
+                self.poleiro = escolhida.map(|e| e.0);
+                escolhida.map(|e| e.1)
+            };
+            return self.pingo.viu_janela(borda, 0.0);
         }
         let cena = self.pingo.cena();
         if !self.pingo.pulando() && !self.poleiro.is_some_and(|id| janelas::a_vista(id, cena.x, cena.y + 4.0))
@@ -615,9 +710,9 @@ impl Janela {
     }
 
     /// Vai junto com a janela em que está.
-    fn seguir_janela(&mut self) {
+    fn seguir_janela(&mut self, dt: f64) {
         let antes = self.pingo.cena();
-        self.pingo.viu_janela(self.poleiro.and_then(janelas::borda));
+        self.pingo.viu_janela(self.poleiro.and_then(janelas::borda), dt);
         let agora = self.pingo.cena();
         if (antes.x, antes.y) != (agora.x, agora.y) {
             self.levado = Some(Instant::now() + LEVADO);
@@ -701,7 +796,7 @@ impl Janela {
             match recado {
                 Recado::Dizer(Some(aviso)) => {
                     self.adiar_aviso();
-                    let escala = self.pingo.mundo().escala / self.ajustes.tamanho.fator();
+                    let escala = self.pingo.mundo().escala / self.fator();
                     balao::mostrar(aviso, self.ao_tocar(), escala);
                     self.levar_balao();
                 }
@@ -711,6 +806,13 @@ impl Janela {
                     self.maos.parar(&mut self.pingo);
                     self.pingo.clicou();
                 }
+                Recado::ContarPiada => self.deve_piada = true,
+                Recado::Crescer(crescer) => {
+                    self.crescido = crescer;
+                    self.conferir_tela();
+                }
+                Recado::Sumir(sumir) => self.sumir(sumir),
+                Recado::AceitarComandos => self.escolheu(Escolha::Comandos(true)),
                 Recado::Descansar(descansar) => {
                     self.descansando = descansar;
                     if self.coberto() {
@@ -781,9 +883,15 @@ impl Janela {
             let avisava = self.maos.avisando();
             if avisava {
                 self.maos.tirar_aviso();
-                agenda::viram();
             }
-            (self.pedir)(Pedido::Abrir(if avisava { Aba::Agenda } else { Aba::Listas }));
+            if avisava && self.da_saude {
+                saude::resolver();
+            } else {
+                (self.pedir)(Pedido::Abrir(if avisava { Aba::Agenda } else { Aba::Listas }));
+            }
+            if avisava {
+                self.viram_aviso();
+            }
         }
         self.perdeu_o_mouse();
         unsafe {
@@ -796,6 +904,8 @@ impl Janela {
         if self.pingo.arrastado() {
             let onde = mouse();
             self.pingo.soltou(onde.x as f64, onde.y as f64);
+            // A janela de baixo dele pode não ser a de meio segundo atrás.
+            self.procurar_janela();
         }
     }
 
@@ -833,6 +943,14 @@ impl Janela {
                 // Para a pessoa ouvir o que acabou de ligar.
                 voz::falar(Fala::Oi);
             }
+            Escolha::Vigiar(vigiar) => {
+                self.ajustes.vigiar = vigiar;
+                saude::ligar(vigiar);
+            }
+            Escolha::Comandos(aceitar) => {
+                self.ajustes.comandos = aceitar;
+                comandos::ligar(aceitar);
+            }
             Escolha::Inicio(ligar) => {
                 if let Err(erro) = inicio::ligar(ligar) {
                     eprintln!("não consegui mudar a abertura com o Windows: {erro}");
@@ -846,6 +964,9 @@ impl Janela {
             }
             Escolha::Escutar(ligar) => return (self.pedir)(Pedido::Escutar(ligar)),
             Escolha::Atualizar => return (self.pedir)(Pedido::Atualizar),
+            Escolha::Comando(comando) => return (self.pedir)(Pedido::Comando(comando)),
+            // O próprio menu cuida das páginas dele.
+            Escolha::Pagina(_) => return,
             Escolha::Abrir(aba) => return (self.pedir)(Pedido::Abrir(aba)),
             Escolha::Fechar => return (self.pedir)(Pedido::Fechar),
         }
@@ -860,8 +981,25 @@ impl Janela {
         self.aparecer_ou_sumir();
     }
 
+    /// O truque de sumir. Na volta, é como se alguém o tivesse soltado lá do alto.
+    fn sumir(&mut self, sumir: bool) {
+        self.sumido = sumir;
+        if !sumir {
+            let (cena, m) = (self.pingo.cena(), *self.pingo.mundo());
+            // Do outro lado da tela.
+            let meio = (m.esquerda + m.direita) / 2.0;
+            let x = meio + (meio - cena.x) * 0.6;
+            let y = m.topo + (m.chao - m.topo) * ALTURA_DA_VOLTA;
+            self.pingo.apertou(cena.x, cena.y);
+            self.pingo.arrastou(x, y);
+            self.pingo.soltou(x, y);
+        }
+        self.aparecer_ou_sumir();
+    }
+
     fn aparecer_ou_sumir(&mut self) {
-        let sumir = self.escondido || self.tela_cheia;
+        A_VISTA.store(!self.escondido && !self.tela_cheia, Ordering::Relaxed);
+        let sumir = self.escondido || self.tela_cheia || self.sumido;
         if balao::aberto() {
             self.levar_balao();
         }

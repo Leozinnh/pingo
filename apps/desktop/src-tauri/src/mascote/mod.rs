@@ -20,8 +20,8 @@ mod tela;
 mod tela_cheia;
 
 pub use fichas::{Anim, Lado};
-pub use janela::{Controle, Pedido, Situacao, iniciar};
-pub use maos::ausente;
+pub use janela::{Controle, Pedido, Situacao, a_vista, iniciar};
+pub use maos::{ausente, listar as janelas_abertas};
 pub use menu::{
     Area, CONTORNO, Cor, FUNDO_ALTO, FUNDO_BAIXO, Pincel, ROXO, TEXTO, TEXTO_FRACO, cor_da_luz, fonte,
 };

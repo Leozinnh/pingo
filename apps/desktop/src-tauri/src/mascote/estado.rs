@@ -181,6 +181,16 @@ pub struct Pingo {
     subida: Option<f64>,
     /// Está nela, ou no pulo até ela, neste ponto.
     apoio: Option<f64>,
+    /// Brincar está ligado: sobe nas janelas em qualquer modo.
+    travesso: bool,
+    /// Quanto a janela em que está andou no último instante, em pixels.
+    sacudida: f64,
+    /// Foi derrubado de uma janela e está caindo.
+    derrubado: bool,
+    /// Já caiu, e ainda não reclamou.
+    ofendido: bool,
+    /// Para onde volta depois de brincar, no modo parado.
+    casa: Option<f64>,
     /// Segundos que faltam para ele poder se assustar de novo.
     calma: f64,
     acaso: Acaso,
@@ -212,6 +222,11 @@ impl Pingo {
             borda: None,
             subida: None,
             apoio: None,
+            travesso: false,
+            sacudida: 0.0,
+            derrubado: false,
+            ofendido: false,
+            casa: None,
             calma: 0.0,
             acaso,
         }
@@ -343,7 +358,7 @@ impl Pingo {
     }
 
     pub fn escolheu_modo(&mut self, modo: Modo) {
-        self.modo = modo;
+        (self.modo, self.casa) = (modo, None);
         match self.estado {
             // Obedece logo, em vez de terminar o que estava fazendo.
             Estado::Parado { .. } | Estado::Andando { .. } => self.mudar(Estado::Parado { resta: 0.2 }),
@@ -394,6 +409,7 @@ impl Pingo {
     pub fn arrastou(&mut self, x: f64, y: f64) {
         if self.estado != Estado::Arrastado {
             self.mudar(Estado::Arrastado);
+            self.casa = None;
         }
         (self.x, self.y) = (x + self.pega.0, y + self.pega.1);
     }
@@ -422,7 +438,7 @@ impl Pingo {
         if mundo == self.mundo && !viagem_acabou && !no_ar {
             return;
         }
-        self.mundo = mundo;
+        (self.mundo, self.casa) = (mundo, None);
         match self.estado {
             Estado::Arrastado => {}
             Estado::Caindo { .. } => self.prender_na_tela(),
@@ -505,6 +521,9 @@ impl Pingo {
         ) {
             self.apoio = None;
         }
+        if !matches!(estado, Estado::Caindo { .. }) {
+            self.derrubado = false;
+        }
         let para = self.anim().ficha().giro;
         let falta = (para - self.angulo).abs();
         if falta < GIRO_MINIMO {
@@ -554,19 +573,20 @@ impl Pingo {
         if self.apoio.is_some() {
             return self.decidir_na_janela();
         }
-        if self.modo == Modo::Passear && self.quis_subir() {
+        if (self.modo == Modo::Passear || self.travesso) && self.quis_subir() {
             return;
         }
         let (min, max) = limites(&self.mundo);
         let destino = match self.modo {
             Modo::Cantinho if max - self.x >= 1.0 => Some(max),
-            Modo::Cantinho | Modo::Parado => None,
+            Modo::Cantinho => None,
+            Modo::Parado => self.casa.filter(|casa| (casa - self.x).abs() >= 1.0),
             Modo::Passear => Some(self.sortear_destino(min, max)),
         };
         let chegou = destino.is_none() && self.modo == Modo::Cantinho;
         let quer_sentar = chegou || self.acaso.fracao() < CHANCE_DE_SENTAR;
-        // A caminho do canto ele não para para sentar.
-        let pode_sentar = self.mundo.pode_sentar && (self.modo != Modo::Cantinho || chegou);
+        // A caminho do lugar dele, ele não para para sentar.
+        let pode_sentar = self.mundo.pode_sentar && (self.modo == Modo::Passear || destino.is_none());
         match destino {
             _ if quer_sentar && pode_sentar => self.mudar(Estado::Sentando),
             Some(destino) => match self.sortear_viagem() {

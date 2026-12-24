@@ -15,6 +15,9 @@ const COMANDOS: &[&str] = &[
 ];
 
 fn main() {
+    // O número da versão mora lá. Sem isto, mudar só ele deixaria o programa com o número antigo, e o
+    // Pingo ofereceria a mesma atualização para sempre.
+    println!("cargo:rerun-if-changed=../package.json");
     let permissoes = tauri_build::AppManifest::new().commands(COMANDOS);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(permissoes))
         .expect("erro ao preparar o programa");

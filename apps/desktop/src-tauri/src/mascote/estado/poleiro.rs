@@ -10,10 +10,19 @@ pub struct Borda {
     pub esquerda: f64,
     pub direita: f64,
     pub topo: f64,
+    /// Entre onde e onde ela aparece, sem outra janela na frente.
+    pub livre: (f64, f64),
+}
+
+impl Borda {
+    /// Sem nada na frente.
+    pub fn inteira(esquerda: f64, direita: f64, topo: f64) -> Borda {
+        Borda { esquerda, direita, topo, livre: (esquerda, direita) }
+    }
 }
 
 /// Chance de, na hora de decidir o que fazer, ir sentar na janela.
-const CHANCE_DE_SUBIR: f64 = 0.3;
+const CHANCE_DE_SUBIR: f64 = 0.4;
 /// Já em cima dela e de pé, chance de sentar de novo em vez de descer.
 const CHANCE_DE_FICAR: f64 = 0.5;
 /// Espaço dos botões de minimizar, maximizar e fechar, que ele não cobre por conta própria.
@@ -22,6 +31,10 @@ const BOTOES: f64 = 160.0;
 const DEGRAU: f64 = 120.0;
 /// Pulando para subir, ele sai deste tanto para o lado.
 const EMBALO: f64 = 70.0;
+/// A janela andando mais que isto (pixels em um piscar de olhos) derruba o Pingo.
+const SACUDIDA: f64 = 120.0;
+/// Esse piscar de olhos, em segundos.
+const MEMORIA: f64 = 0.12;
 
 impl Pingo {
     /// Está em cima da janela, ou no pulo até ela.
@@ -34,11 +47,27 @@ impl Pingo {
         matches!(self.estado, Estado::Pulando(_))
     }
 
-    /// A janela em uso agora. Com ele em cima de uma, é dessa que se fala: a borda anda com ela,
+    /// A caminho de uma janela, para sentar nela.
+    pub fn subindo(&self) -> bool {
+        self.subida.is_some()
+    }
+
+    /// Nas mãos da pessoa ou caindo: a janela que vale é a que estiver embaixo dele.
+    pub fn no_ar(&self) -> bool {
+        matches!(self.estado, Estado::Arrastado | Estado::Caindo { .. })
+    }
+
+    /// A janela em que ele pode sentar. Com ele em cima de uma, é dessa que se fala: a borda anda com ela,
     /// e `None` diz que ela fechou, foi minimizada ou não tem mais lugar para ele.
-    pub fn viu_janela(&mut self, borda: Option<Borda>) {
-        self.borda = borda.filter(|b| self.cabe(b));
-        let Some(ponto) = self.apoio else { return };
+    ///
+    /// `dt` é o tempo desde a última vez, em segundos.
+    pub fn viu_janela(&mut self, borda: Option<Borda>, dt: f64) {
+        let borda = borda.filter(|b| self.cabe(b));
+        let antes = std::mem::replace(&mut self.borda, borda);
+        let Some(ponto) = self.apoio else {
+            self.sacudida = 0.0;
+            return;
+        };
         let Some(borda) = self.borda else {
             self.apoio = None;
             if !matches!(self.estado, Estado::Pulando(_)) {
@@ -46,15 +75,32 @@ impl Pingo {
             }
             return;
         };
+        self.sacudida =
+            self.sacudida * (-dt / MEMORIA).exp() + antes.map_or(0.0, |a| quanto_andou(&a, &borda));
         let (min, max) = lugares(&borda, self.mundo.escala);
         let x = (borda.esquerda + ponto).clamp(min, max);
-        if let Estado::Pulando(pulo) = &mut self.estado {
+        if self.sacudida > SACUDIDA && !self.pulando() {
+            // Um tranco desses ninguém aguenta.
+            self.mudar(Estado::Caindo { velocidade: 0.0, de: self.y });
+            self.prender_na_tela();
+            (self.derrubado, self.ofendido) = (true, true);
+        } else if let Estado::Pulando(pulo) = &mut self.estado {
             pulo.para = (x, borda.topo);
         } else {
             (self.x, self.y) = (x, borda.topo);
             // A janela pode ter sido levada para outro monitor.
             self.mundo = self.tela_perto(x, borda.topo);
         }
+    }
+
+    /// Com "Brincar" ligado ele também sobe nas janelas no cantinho e parado, e depois volta.
+    pub fn travesso(&mut self, sim: bool) {
+        self.travesso = sim;
+    }
+
+    /// Foi derrubado da janela há pouco? Só responde sim uma vez.
+    pub fn reclamar_do_tombo(&mut self) -> bool {
+        std::mem::take(&mut self.ofendido)
     }
 
     /// Outra janela ficou na frente da dele: pula de volta para o chão.
@@ -72,8 +118,13 @@ impl Pingo {
     }
 
     pub(super) fn decidir_na_janela(&mut self) {
-        let fica = self.modo == Modo::Parado || self.acaso.fracao() < CHANCE_DE_FICAR;
-        if fica && self.modo != Modo::Cantinho {
+        let fica = match self.modo {
+            Modo::Passear => self.acaso.fracao() < CHANCE_DE_FICAR,
+            Modo::Cantinho => false,
+            // Se foi a pessoa que o pôs ali, é ali que ele fica.
+            Modo::Parado => self.casa.is_none(),
+        };
+        if fica {
             self.mudar(Estado::Sentando);
         } else {
             self.descer();
@@ -85,10 +136,11 @@ impl Pingo {
         let escala = self.mundo.escala;
         let Some(borda) = self.borda else { return false };
         let (min, max) = lugares(&borda, escala);
+        let (min, max) = (min.max(borda.livre.0 + MARGEM * escala), max.min(borda.livre.1 - MARGEM * escala));
         let (tela_min, tela_max) = limites(&self.mundo);
         // Do meio para a direita, porque à esquerda costumam ficar as abas e os menus.
         let meio = (min + max) / 2.0;
-        let (min, max) = (meio.max(tela_min), (max - BOTOES * escala).min(tela_max));
+        let (min, max) = (meio.max(tela_min), max.min(borda.direita - BOTOES * escala).min(tela_max));
         if max < min || self.acaso.fracao() >= CHANCE_DE_SUBIR {
             return false;
         }
@@ -96,6 +148,9 @@ impl Pingo {
         let embalo = if self.x < x { -EMBALO } else { EMBALO } * escala;
         let destino = (x + embalo).clamp(tela_min, tela_max).round();
         let ponto = x - borda.esquerda;
+        if self.modo == Modo::Parado {
+            self.casa.get_or_insert(self.x);
+        }
         if (destino - self.x).abs() < 1.0 {
             self.subir(ponto);
         } else {
@@ -116,7 +171,7 @@ impl Pingo {
 
     /// O que há embaixo dele: a janela, se ele estiver acima dela, ou o chão.
     pub(super) fn embaixo(&self) -> (f64, Option<f64>) {
-        if let Some(borda) = self.borda {
+        if let Some(borda) = self.borda.filter(|_| !self.derrubado) {
             let (min, max) = lugares(&borda, self.mundo.escala);
             if self.y <= borda.topo && (min..=max).contains(&self.x) {
                 return (borda.topo, Some(self.x - borda.esquerda));
@@ -126,7 +181,7 @@ impl Pingo {
     }
 
     /// Há lugar para ele, de pé, entre a janela e o alto da tela.
-    fn cabe(&self, borda: &Borda) -> bool {
+    pub fn cabe(&self, borda: &Borda) -> bool {
         let (min, max) = lugares(borda, 1.0);
         let tela = self.tela_perto((min + max) / 2.0, borda.topo);
         let (min, max) = lugares(borda, tela.escala);
@@ -136,6 +191,12 @@ impl Pingo {
             && borda.topo - ALTURA * tela.escala >= tela.topo
             && borda.topo <= tela.chao - DEGRAU * tela.escala
     }
+}
+
+/// Quantos pixels a janela saiu do lugar. Mudar só a largura dela não conta.
+fn quanto_andou(antes: &Borda, agora: &Borda) -> f64 {
+    let (e, d) = (agora.esquerda - antes.esquerda, agora.direita - antes.direita);
+    f64::hypot(if e.abs() < d.abs() { e } else { d }, agora.topo - antes.topo)
 }
 
 /// Entre onde e onde ele pode sentar sem sobrar para fora da janela.
@@ -149,12 +210,12 @@ mod testes {
     use super::super::{Mundo, Pausa};
     use super::*;
 
-    const JANELA: Borda = Borda { esquerda: 400.0, direita: 1400.0, topo: 500.0 };
+    const JANELA: Borda = Borda { esquerda: 400.0, direita: 1400.0, topo: 500.0, livre: (400.0, 1400.0) };
     const DT: f64 = 1.0 / 60.0;
 
     fn sentado_nela(semente: u64) -> Pingo {
         let mut p = no_chao(MUNDO, semente);
-        p.viu_janela(Some(JANELA));
+        p.viu_janela(Some(JANELA), DT);
         ate(&mut p, |p| p.na_janela() && p.sentado());
         p
     }
@@ -175,11 +236,14 @@ mod testes {
     fn acompanha_a_janela_que_anda() {
         let mut p = sentado_nela(3);
         let antes = p.cena().x;
-        let nova = Borda { esquerda: 300.0, direita: 1300.0, topo: 620.0 };
-        p.viu_janela(Some(nova));
+        let nova = Borda::inteira(300.0, 1300.0, 620.0);
+        for i in 1..=30 {
+            let t = i as f64 / 30.0;
+            p.viu_janela(Some(Borda::inteira(400.0 - 100.0 * t, 1400.0 - 100.0 * t, 500.0 + 120.0 * t)), DT);
+        }
         assert_eq!((p.cena().x, p.cena().y), (antes - 100.0, 620.0));
         // Encolhida, ele continua dentro dela.
-        p.viu_janela(Some(Borda { direita: 500.0, ..nova }));
+        p.viu_janela(Some(Borda { direita: 500.0, ..nova }), DT);
         assert_eq!(p.cena().x, 440.0);
         assert!(p.sentado());
     }
@@ -191,7 +255,7 @@ mod testes {
         for borda in bordas {
             let mut p = sentado_nela(3);
             p.y = 200.0;
-            p.viu_janela(borda);
+            p.viu_janela(borda, DT);
             assert!(matches!(p.estado, Estado::Caindo { .. }) && !p.na_janela());
             for _ in 0..600 {
                 p.tique(DT);
@@ -204,11 +268,74 @@ mod testes {
     #[test]
     fn janela_que_some_no_meio_do_pulo_nao_deixa_ele_no_ar() {
         let mut p = no_chao(MUNDO, 3);
-        p.viu_janela(Some(JANELA));
+        p.viu_janela(Some(JANELA), DT);
         ate(&mut p, |p| matches!(p.estado, Estado::Pulando(_)) && p.giro.is_none());
-        p.viu_janela(None);
+        p.viu_janela(None, DT);
         ate(&mut p, |p| matches!(p.estado, Estado::Parado { .. }));
         assert_eq!(p.cena().y, MUNDO.chao);
+    }
+
+    #[test]
+    fn sacudir_a_janela_derruba_ele_ate_o_chao() {
+        for fps in [20.0, 60.0, 165.0] {
+            for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 0.7)] {
+                let mut p = sentado_nela(3);
+                let mut b = JANELA;
+                // Vai e volta depressa, como quem chacoalha.
+                for i in 0..(0.4 * fps) as usize {
+                    let anda = 1600.0 / fps * if i as f64 / fps % 0.2 < 0.1 { 1.0 } else { -1.0 };
+                    b = Borda::inteira(b.esquerda + dx * anda, b.direita + dx * anda, b.topo + dy * anda);
+                    p.viu_janela(Some(b), 1.0 / fps);
+                    p.tique(1.0 / fps);
+                }
+                assert!(!p.na_janela(), "continuou nela a {fps} FPS");
+                ate(&mut p, |p| p.livre());
+                assert_eq!(p.cena().y, MUNDO.chao);
+                assert!(p.reclamar_do_tombo() && !p.reclamar_do_tombo());
+            }
+        }
+    }
+
+    #[test]
+    fn levar_a_janela_com_calma_ou_mudar_o_tamanho_nao_derruba() {
+        let mut p = sentado_nela(3);
+        let mut b = JANELA;
+        for i in 0..240 {
+            let anda = if i % 120 < 60 { 10.0 } else { -10.0 };
+            b = Borda::inteira(b.esquerda + anda, b.direita + anda, b.topo);
+            p.viu_janela(Some(b), DT);
+        }
+        p.viu_janela(Some(Borda::inteira(b.esquerda, b.direita + 400.0, b.topo)), DT);
+        assert!(p.na_janela());
+    }
+
+    #[test]
+    fn com_brincar_ligado_sobe_em_qualquer_modo_e_volta() {
+        for modo in [Modo::Cantinho, Modo::Parado] {
+            let mut p = no_chao(MUNDO, 5);
+            p.escolheu_modo(modo);
+            p.travesso(true);
+            for _ in 0..3600 {
+                p.tique(DT);
+            }
+            let lugar = p.x;
+            p.viu_janela(Some(JANELA), DT);
+            ate(&mut p, |p| p.na_janela() && p.sentado());
+            ate(&mut p, |p| !p.na_janela() && p.livre());
+            p.travesso(false);
+            ate(&mut p, |p| p.x == lugar && p.livre());
+            assert_eq!(p.cena().y, MUNDO.chao);
+        }
+    }
+
+    #[test]
+    fn so_senta_na_parte_que_aparece() {
+        for semente in 1..20 {
+            let mut p = no_chao(MUNDO, semente);
+            p.viu_janela(Some(Borda { livre: (400.0, 800.0), ..JANELA }), DT);
+            ate(&mut p, |p| p.na_janela() && p.sentado());
+            assert!((600.0..=740.0).contains(&p.x), "sentou em {}", p.x);
+        }
     }
 
     #[test]
@@ -225,7 +352,7 @@ mod testes {
         for modo in [Modo::Passear, Modo::Parado] {
             let mut p = no_chao(MUNDO, 3);
             p.escolheu_modo(modo);
-            p.viu_janela(Some(JANELA));
+            p.viu_janela(Some(JANELA), DT);
             p.apertou(p.x, p.y);
             p.arrastou(600.0, 470.0);
             p.soltou(600.0, 470.0);
@@ -235,7 +362,7 @@ mod testes {
         // Solto ao lado ou abaixo da borda, vai para o chão.
         for (x, y) in [(200.0, 470.0), (600.0, 700.0)] {
             let mut p = no_chao(MUNDO, 3);
-            p.viu_janela(Some(JANELA));
+            p.viu_janela(Some(JANELA), DT);
             p.apertou(p.x, p.y);
             p.arrastou(x, y);
             p.soltou(x, y);
@@ -257,7 +384,7 @@ mod testes {
         for (modo, borda) in casos {
             let mut p = no_chao(MUNDO, 5);
             p.escolheu_modo(modo);
-            p.viu_janela(Some(borda));
+            p.viu_janela(Some(borda), DT);
             for _ in 0..60_000 {
                 p.tique(DT);
                 assert!(!p.na_janela());

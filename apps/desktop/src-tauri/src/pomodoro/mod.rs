@@ -7,7 +7,7 @@ pub mod balao;
 mod ciclo;
 mod cobertura;
 pub mod descanso;
-mod relogio;
+pub mod relogio;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};

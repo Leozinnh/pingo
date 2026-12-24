@@ -5,6 +5,7 @@ mod agenda;
 mod atalho;
 mod banco;
 mod bandeja;
+mod comandos;
 mod inicio;
 mod listas;
 mod mascote;
@@ -13,6 +14,7 @@ mod ouvido;
 mod painel;
 mod pomodoro;
 mod rede;
+mod saude;
 mod voz;
 
 use std::path::PathBuf;
@@ -34,6 +36,10 @@ fn main() {
     if let Some(resta) = pomodoro::descanso::pedido() {
         // Este processo é só a tela que cobre os monitores no descanso.
         pomodoro::descanso::viver(resta);
+    }
+    if let Some(terminal) = comandos::hacker::pedido() {
+        // Este processo só escreve em um dos terminais do modo hacker.
+        comandos::hacker::viver(terminal);
     }
     if std::env::var_os(PASTA_DE_TESTE).is_none() && ja_esta_aberto() {
         return;
@@ -86,6 +92,12 @@ fn main() {
                         Pedido::BaixarOuvido => ouvido.baixar(pingo),
                         Pedido::Desfazer => ouvido.desfazer(&programa, pingo),
                         Pedido::Atualizar => novidade.atualizar(&programa, pingo),
+                        Pedido::Comando(comando) => comandos::pedir(comando, pingo),
+                        Pedido::LigarComandos(comando) => {
+                            pingo.aceitar_comandos();
+                            comandos::pedir(comando, pingo);
+                        }
+                        Pedido::Rodar(comando) => comandos::rodar(comando, pingo),
                         Pedido::Fechar => programa.exit(0),
                     }
                 }
@@ -98,6 +110,7 @@ fn main() {
                 novidade.iniciar(&app.package_info().version.to_string(), pingo)?;
             }
             agenda::iniciar(dados.join("pingo.db"), pingo)?;
+            saude::iniciar(pingo)?;
             bandeja::criar(app, pingo)?;
             atalho::iniciar(app.handle());
             Ok(())

@@ -19,8 +19,12 @@ export type Anotado = { linhas: [string, string] } & (
   | { tipo: "desejos"; registros: Desejo[] }
   | { tipo: "notas"; registros: Nota[] }
 );
+/** Como `Comando`, em `src-tauri/src/comandos/mod.rs`. */
+export type Comando =
+  | "cache" | "dns" | "lixeira" | "bloquear" | "gerenciador" | "estado"
+  | "abracadabra" | "hackear" | "piada" | "danca";
 /** `dia`: é da agenda, mas faltou dizer quando. `nada`: não é um pedido que ele conheça. */
-export type Resposta = Anotado | { falta: "dia" | "nada" };
+export type Resposta = Anotado | { comando: Comando } | { falta: "dia" | "nada" };
 
 type Destino = Anotado["tipo"];
 /** O começo e o fim de um pedaço da frase. */
@@ -54,6 +58,42 @@ const VERBOS: [padrao: RegExp, jeito: "agenda" | "lembrar" | "anotar" | "comprar
     ],
   ] as const
 ).map(([padrao, jeito]) => [regra(`^(?:${padrao})${FIM}[ ,.:;-]*`), jeito]);
+
+const LIMPAR =
+  "(?:(?:da|de|faz|faca|fazer) uma (?:limpada|limpeza|faxina) (?:em|n?[oa]s?|d[eoa]s?)|(?:limp|apag|delet)(?:a|e|ar|ue)|esvazi(?:a|e|ar)?|exclu(?:i|a|ir)|zer(?:a|e|ar))";
+const O = "(?: tod[oa]s?)?(?: (?:[oa]s?|d[eoa]s?))?(?: (?:meus?|minhas?))?";
+const NO_PC = "(?: d[eo](?:st?e|ss?e)?(?: meu)? (?:computador|pc|windows|sistema|maquina|notebook))?";
+/** O transcritor nem sempre conhece "cache" e "DNS", e escreve o que ouviu. */
+const CACHE = "(?:memoria )?(?:caches?|cash|cashe|cache[st]?|caixe|caxe|cachi|quech[ei]|kesh|cach)";
+const DNS = "(?:d ?[.-]? ?n ?[.-]? ?s\\.?|dnis|denis|de ?ene ?esse|dene ?esse)";
+/**
+ * Só vale a frase inteira: "adicione na lista de tarefas limpar o cache" continua sendo uma tarefa,
+ * e "limpar o cache do cliente amanhã" não apaga nada.
+ */
+const COMANDOS: [padrao: RegExp, comando: Comando][] = (
+  [
+    [`${LIMPAR}${O} (?:${CACHE}|(?:arquivos? |pasta )?(?:temporarios?|temp))${NO_PC}`, "cache"],
+    [`(?:${LIMPAR}|(?:reset|renov|atualiz)(?:a|e|ar))${O} (?:cache d[eo] )?${DNS}${NO_PC}`, "dns"],
+    [`${LIMPAR}${O} lixeira${NO_PC}`, "lixeira"],
+    ["(?:bloque(?:ia|ie|ar|i|io)|tranc(?:a|ar)|tranque)(?: (?:a|o))?(?: (?:meu|minha))? (?:tela|computador|pc|windows|notebook)", "bloquear"],
+    ["(?:abr(?:e|a|ir)|mostr(?:a|e|ar))(?: o)? gerenciador(?: de tarefas?)?", "gerenciador"],
+    [
+      "(?:me )?(?:(?:diz|diga|fala|conta|mostra)(?: ai)?(?: pra mim)? )?como (?:(?:e que )?(?:es)?ta|anda|vai)(?: indo)?(?: o| a)?(?: meu| minha)? (?:computador|pc|maquina|notebook|memoria|processador|disco)",
+      "estado",
+    ],
+    [
+      "(?:me )?(?:(?:diz|diga|fala|conta|mostra)(?: ai)?(?: pra mim)? )?quant[oa](?: (?:eu )?(?:tem|tenho|sobrou|resta))?(?: de)? (?:memoria|ram|espaco|disco)(?: (?:eu )?(?:tem|tenho|ainda|livre|sobrou|sobra|resta|falta|usando|estou|to|esta|ta|no|do|em|uso|disco|computador|pc))*",
+      "estado",
+    ],
+    ["a ?bra[ -]?[ck]a[ -]?d?abra|(?:(?:faz|faca|fazer|mostra|mostre)(?: ai)?(?: uma?| a| o)? )?(?:magicas?|truques?(?: de magica)?)", "abracadabra"],
+    [
+      "(?:(?:ativ|lig)(?:a|e|ar) (?:o )?)?modo (?:hacker|raquer|raker)|(?:[hr]a(?:ck|c|k|qu)(?:e{0,2}i(?:a|e|ar|o)?|e|ear|er)|a(?:ck|qu)ei[ae])(?: (?:ai|tudo|ele|(?:o |a |ao |esse |este |essa )?(?:meu |minha )?(?:computador|pc|sistema|maquina|notebook|nasa|mundo)))?",
+      "hackear",
+    ],
+    ["(?:(?:me )?(?:cont(?:a|e|ar)|fal(?:a|e|ar)|diz|diga|mand(?:a|e|ar)|solt(?:a|e|ar))(?: ai)?(?: pra mim)? )(?:(?:uma|outra|mais uma|a) )?piadas?", "piada"],
+    ["(?:danc(?:a|e|ar)|fa(?:z|ca) (?:uma )?(?:festa|danca|dancinha))(?: (?:pra mim|comigo|um pouco|um pouquinho))?", "danca"],
+  ] as const
+).map(([padrao, comando]) => [regra(`^(?:${padrao})(?: (?:agora|ai|hoje))?$`), comando]);
 
 /** Só com "em", "na", "para a": sem isto, "estudar a agenda" perderia o fim. */
 const PREPOSICAO = "(?:n[ao]s?|em|pr[ao]s?|para(?: [ao]s?)?|dentro d[ao]s?)(?: minh[ao]s?| meus?)?(?: propri[ao])? ";
@@ -98,6 +138,10 @@ export function entender(
   texto = texto.replace(/[ .,!?;:]+$/, "");
   while (tirar(CHAMADO) || tirar(CORTESIA));
   while (tirar(FAVOR_NO_FIM));
+
+  const pedido = simplificar(texto).replace(/[,!?]/g, "");
+  const comando = COMANDOS.find(([padrao]) => padrao.test(pedido));
+  if (comando) return { comando: comando[1] };
 
   let jeito: (typeof VERBOS)[number][1] | null = null;
   for (const [padrao, qual] of VERBOS) {

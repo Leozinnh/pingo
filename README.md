@@ -38,8 +38,8 @@
 - **Passeia pela tela** no ritmo do monitor, girando o corpo para mudar de direção.
 - **Se ajusta ao computador:** reconhece se ele é forte, médio ou fraco e escolhe os quadros por segundo sozinho.
 - **Senta na barra de tarefas** quando há espaço para as pernas.
-- **Senta na janela que você está usando:** de vez em quando pula para a borda de cima dela, longe dos botões, e vai
-  junto se você a mover. Se ela for minimizada, fechada ou coberta, ele cai de volta no chão.
+- **Sobe na janela que você está usando:** de vez em quando pula para a borda de cima dela, longe dos botões, e vai
+  junto se você a mover. Se você a sacudir, ele despenca e reclama. Minimizada, fechada ou coberta, ele também cai.
 - **Reage ao mouse:** leva susto quando o cursor passa por cima e comemora quando você clica.
 - **Guarda suas listas:** um clique nele abre tarefas, compras, desejos e notas. [Veja como usar](#listas-do-dia-a-dia).
 - **Atende por voz:** diga "ei Pingo, adicione nas tarefas…" e ele anota. Vem desligado. [Veja como falar](#ei-pingo).
@@ -48,14 +48,19 @@
   volta da cabeça.
 - **Passeia entre os monitores:** passa andando de um para o outro e, se um for mais alto ou mais baixo, pula.
 - **Some em tela cheia:** com vídeo, jogo ou apresentação no monitor em que está, ele sai da frente e depois volta.
-- **Brinca, se você quiser:** conta piadas, pendura-se no ponteiro do mouse e tenta empurrar uma janela. Vem desligado,
-  só começa com o computador parado, e basta mexer o mouse com firmeza para ele soltar. Não clica, não digita e não lê
-  o que está escrito nas janelas.
+- **Brinca, se você quiser:** foge com o ponteiro do mouse, empurra a janela e depois a devolve, e conta quase 200
+  piadas. Vem desligado, só apronta quando você para de mexer por alguns segundos, e basta mexer o mouse com firmeza
+  para ele soltar. Não clica, não digita e não lê o que está escrito nas janelas.
+- **Cuida do computador:** avisa quando a memória, o disco ou o processador ficam acima de 90%, e quando sobram menos de
+  2 GB livres. Clicar no aviso abre a tela do Windows que ajuda a resolver.
+- **Faz comandos úteis:** "ei Pingo, limpa meu cache". Vem desligado. [Veja quais são](#comandos).
+- **E comandos de zoeira:** "ei Pingo, abracadabra" e "ei Pingo, hackeie". [Veja o que acontece](#comandos-de-zoeira).
 - **Tem um menu com a cara dele**, com o botão direito nele ou pelo ícone ao lado do relógio:
   - passear pela tela, ficar parado ou ficar no cantinho
-  - ligar e desligar as brincadeiras, o Pomodoro, o "ei Pingo" e a voz dele
+  - ligar e desligar o Pomodoro
   - cinco tamanhos, do mini ao muito grande
-  - abrir junto com o Windows (o instalador já deixa ligado)
+  - **Comandos:** limpar o cache, o DNS, a lixeira, fazer mágica e outros
+  - **Ajustes:** brincadeiras, "ei Pingo", voz, avisos do computador, comandos e abrir junto com o Windows
   - esconder, mostrar ou fechar
 - **Lembra dos seus ajustes** na próxima vez que abrir.
 
@@ -79,7 +84,7 @@ Apagou ou concluiu sem querer? **Ctrl+Z** desfaz. Tudo funciona só com o teclad
 
 ### Ei Pingo
 
-Ligue **Escutar "ei Pingo"** no menu do botão direito. Na primeira vez ele pede para baixar o que precisa para entender
+Ligue **Escutar "ei Pingo"** no menu do botão direito, em **Ajustes**. Na primeira vez ele pede para baixar o que precisa para entender
 a fala (190 MB). Depois, fale tudo de uma vez ou chame, espere o balão "Estou ouvindo!" e continue:
 
 | Você fala | Ele anota |
@@ -90,13 +95,51 @@ a fala (190 MB). Depois, fale tudo de uma vez ou chame, espere o balão "Estou o
 | "Ei Pingo, anota que a impressora nova fica no segundo andar" | nota |
 
 Um balão mostra o que ele anotou, com um botão para **Desfazer**, e ele responde em voz alta. Para ele ficar calado,
-desligue **Falar em voz alta** no menu.
+desligue **Falar em voz alta** nos ajustes do menu.
 
 - **Seu som não sai do computador** e não é gravado em arquivo. O reconhecimento funciona sem internet.
 - Enquanto escuta, o Windows mostra o ícone de microfone em uso. Ele descansa com a tela bloqueada ou depois de 10
   minutos sem ninguém usar o computador, e volta quando você voltar.
 - Precisa da fala em português do Windows (Configurações > Hora e idioma > Fala) e de um processador de 2013 em diante.
 - Com fone Bluetooth, o som da música pode piorar enquanto ele escuta: usar o microfone muda o modo do fone.
+
+### Comandos
+
+Peça por voz ou escolha no menu do botão direito, em **Comandos**. Vêm desligados: na primeira vez, ele pergunta se pode.
+Para pedir por voz, ligue antes o [Ei Pingo](#ei-pingo).
+
+#### Comandos úteis
+
+| Você fala | Ele faz |
+|---|---|
+| "Ei Pingo, limpa meu cache" | mostra quanto dá para liberar e, com seu clique, apaga os arquivos temporários (`%TEMP%`) |
+| "Ei Pingo, limpa meu DNS" | com seu clique, roda `ipconfig /flushdns`; o Windows pode pedir permissão |
+| "Ei Pingo, esvazia a lixeira" | mostra o que há nela e, com seu clique, esvazia |
+| "Ei Pingo, como está o computador?" | conta memória, processador e espaço livre |
+| "Ei Pingo, abre o gerenciador de tarefas" | abre |
+| "Ei Pingo, bloqueia a tela" | bloqueia, como Windows+L |
+
+- **O que apaga alguma coisa sempre pergunta antes**, em um balão, mesmo pedido por voz.
+- Na limpeza do cache ficam os arquivos das últimas 24 horas e os que estão em uso.
+
+#### Comandos de zoeira
+
+| Você fala | Ele faz |
+|---|---|
+| "Ei Pingo, abracadabra" | um truque de mágica, um diferente a cada vez |
+| "Ei Pingo, hackeie" | abre seis terminais de letra verde (`color 0a`) e finge invadir tudo, da geladeira do vizinho à NASA |
+| "Ei Pingo, conta uma piada" | conta uma das quase 200 |
+| "Ei Pingo, dança" | faz uma festinha; só por voz |
+
+- **Os truques:** some com todas as janelas e as traz de volta, fica gigante ou minúsculo, transforma o ponteiro do mouse
+  em varinha ou desaparece e cai do alto. No fim, tudo volta para o lugar.
+- **O hacker é só teatro.** Os textos são inventados: ele não lê, não envia e não muda nada no computador. O show acaba
+  sozinho em 18 segundos, ou na hora, se você apertar qualquer tecla em um dos terminais.
+- **No PC da empresa, pense duas vezes** antes do hacker: vários terminais abrindo juntos podem assustar o antivírus, o
+  pessoal da TI ou quem estiver passando.
+- A piada e a dança funcionam mesmo com os comandos desligados.
+
+**Só existem os comandos destas duas tabelas.** Ele não roda nenhum outro, venha de onde vier o texto.
 
 ### Agenda
 
@@ -118,7 +161,7 @@ bloqueada ou o Pingo escondido, o aviso espera. Se o computador estava desligado
 
 > [!IMPORTANT]
 > O Pingo precisa estar aberto para avisar. Quem instala pelo instalador já o tem abrindo com o Windows; nos
-> outros casos, ligue **Abrir com o Windows** no menu do botão direito.
+> outros casos, ligue **Abrir com o Windows** no menu do botão direito, em **Ajustes**.
 
 ### Pomodoro
 
@@ -203,6 +246,9 @@ você clica nele. Ele só usa a internet para duas coisas, e nenhuma leva dados 
 - perguntar ao GitHub, uma vez por dia, se há versão nova (só o Pingo instalado) e baixá-la se você aceitar
 - baixar o que precisa para entender a fala, se você ligar o "ei Pingo"
 
+Os [comandos](#comandos) vêm desligados, são uma lista fechada, e os que apagam ou mudam algo esperam o seu clique. O
+"hackeie" só mostra textos inventados.
+
 Tudo o que ele baixa é conferido (SHA-256) antes de ser usado. O microfone nunca é aberto sem você ligar o "ei Pingo".
 
 **Regras já definidas para as próximas fases:**
@@ -220,7 +266,7 @@ Baixe o `Pingo_…_x64-setup.exe` em [Releases](https://github.com/Leozinnh/ping
 nenhum publicado, [gere o seu](#gerar-o-instalador). Ele:
 
 - instala só para o seu usuário, sem pedir senha de administrador
-- deixa o Pingo abrindo junto com o Windows (dá para desligar no menu do botão direito)
+- deixa o Pingo abrindo junto com o Windows (dá para desligar nos ajustes do menu)
 - baixa o [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) se o computador ainda não tiver
 
 O instalador não tem assinatura digital, então o Windows pode mostrar um aviso de "editor desconhecido".

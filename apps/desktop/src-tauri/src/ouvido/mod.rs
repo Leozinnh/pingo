@@ -25,6 +25,7 @@ use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::System::Threading::{CreateEventW, SetEvent, WaitForMultipleObjects};
 
 use crate::banco::Tipo;
+use crate::comandos::{self, Comando};
 use crate::listas::Listas;
 use crate::mascote::{self, Pedido};
 use crate::painel::{self, Aba};
@@ -60,10 +61,20 @@ fn modelo() -> Arquivo {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "fim", rename_all = "snake_case")]
 pub enum Feito {
-    Anotado { tipo: Tipo, ids: Vec<String>, linhas: [String; 2] },
+    Anotado {
+        tipo: Tipo,
+        ids: Vec<String>,
+        linhas: [String; 2],
+    },
+    /// Não é para anotar: é um dos comandos úteis.
+    Comando {
+        comando: Comando,
+    },
     SemDia,
     NaoEntendi,
-    Erro { motivo: String },
+    Erro {
+        motivo: String,
+    },
 }
 
 /// O que fica em `ouvido.json`.
@@ -402,6 +413,9 @@ impl Controle {
             mudaram(programa, &[]);
             pingo.comemorar();
         }
+        if let Feito::Comando { comando } = feito {
+            return comandos::pedir(comando, pingo);
+        }
         let fala = fala(&feito);
         pingo.dizer(Some(contar(feito, &frase)));
         voz::falar_ate_o_fim(fala);
@@ -469,6 +483,7 @@ fn fala(feito: &Feito) -> Fala {
         Feito::Anotado { .. } => Fala::Pronto,
         Feito::SemDia => Fala::FaltouODia,
         Feito::NaoEntendi => Fala::NaoEntendi,
+        Feito::Comando { .. } => Fala::Posso,
         Feito::Erro { .. } => Fala::Falhou,
     }
 }
@@ -483,6 +498,7 @@ fn contar(feito: Feito, frase: &str) -> Aviso {
                 ["Diga de novo com o dia, como", "“dentista sexta às 14 horas”."],
             );
         }
+        Feito::Comando { .. } => return calado("Um instante", ["", ""], 5),
         Feito::NaoEntendi if frase.is_empty() => {
             return entendi("Não entendi", ["Pode chamar e falar de novo,", "mais perto do microfone?"]);
         }
@@ -555,6 +571,7 @@ mod testes {
                 linhas: ["Leite".into(), "Na lista Mercado".into()]
             }
         );
+        assert_eq!(ler(r#"{"fim":"comando","comando":"dns"}"#), Feito::Comando { comando: Comando::Dns });
         assert_eq!(ler(r#"{"fim":"sem_dia"}"#), Feito::SemDia);
         assert_eq!(ler(r#"{"fim":"nao_entendi"}"#), Feito::NaoEntendi);
         assert_eq!(ler(r#"{"fim":"erro","motivo":"x"}"#), Feito::Erro { motivo: "x".into() });

@@ -16,8 +16,8 @@ use super::microfone::TAXA;
 /// Mais que isto, algo travou.
 const LIMITE: Duration = Duration::from_secs(40);
 /// Mostra a ele o nome do Pingo e o tipo de frase que vem.
-const DICA: &str =
-    "Ei Pingo, adicione na lista de tarefas: revisar o contrato. Ei Pingo, coloca leite na lista de compras.";
+const DICA: &str = "Ei Pingo, adicione na lista de tarefas: revisar o contrato. Ei Pingo, coloca leite na lista de compras. \
+     Ei Pingo, limpa meu cache. Ei Pingo, limpa meu DNS. Ei Pingo, abracadabra. Ei Pingo, hackeie.";
 
 /// O programa vem junto com o Pingo, na mesma pasta.
 pub fn programa() -> Option<PathBuf> {
@@ -131,7 +131,7 @@ mod testes {
         assert_eq!(limpar("a) comprar pão"), "a comprar pão");
     }
 
-    /// `PINGO_SOM` é um WAV de 16 kHz com a frase da tabela do README sobre o novo site.
+    /// `PINGO_SOM` é um WAV de 16 kHz, e `PINGO_ESPERA`, um pedaço do que ele diz.
     #[test]
     #[ignore = "precisa do whisper-cli, do modelo e de uma gravação"]
     fn entende_uma_gravacao() {
@@ -140,7 +140,7 @@ mod testes {
         let som: Vec<i16> = wav[44..].as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b)).collect();
         let texto = transcrever(&caminho("PINGO_WHISPER"), &caminho("PINGO_MODELO"), &som).unwrap();
         println!("{texto}");
-        assert!(texto.contains("programar um novo site"), "{texto}");
+        assert!(texto.contains(&std::env::var("PINGO_ESPERA").unwrap()), "{texto}");
     }
 
     #[test]

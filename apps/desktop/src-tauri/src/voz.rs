@@ -18,6 +18,15 @@ pub enum Fala {
     FaltouODia,
     Falhou,
     Compromisso,
+    /// O computador está no limite.
+    Socorro,
+    /// Antes de rodar um comando.
+    Posso,
+    Limpo,
+    Abracadabra,
+    Hackeando,
+    /// Depois do modo hacker.
+    Zoeira,
     Descanso,
     Volta,
 }
@@ -35,6 +44,12 @@ impl Fala {
             Fala::FaltouODia => include_bytes!("../sons/faltou-o-dia.wav"),
             Fala::Falhou => include_bytes!("../sons/falhou.wav"),
             Fala::Compromisso => include_bytes!("../sons/compromisso.wav"),
+            Fala::Socorro => include_bytes!("../sons/socorro.wav"),
+            Fala::Posso => include_bytes!("../sons/posso.wav"),
+            Fala::Limpo => include_bytes!("../sons/limpo.wav"),
+            Fala::Abracadabra => include_bytes!("../sons/abracadabra.wav"),
+            Fala::Hackeando => include_bytes!("../sons/hackeando.wav"),
+            Fala::Zoeira => include_bytes!("../sons/zoeira.wav"),
             Fala::Descanso => include_bytes!("../sons/descanso.wav"),
             Fala::Volta => include_bytes!("../sons/volta.wav"),
         }

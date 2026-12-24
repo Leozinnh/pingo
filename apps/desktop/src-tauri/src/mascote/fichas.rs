@@ -10,6 +10,13 @@ pub enum Lado {
     Dir,
 }
 
+impl Lado {
+    /// Para onde o `x` da tela vai andando para este lado.
+    pub fn sinal(self) -> f64 {
+        if self == Lado::Dir { 1.0 } else { -1.0 }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Anim {
     Andar(Lado),

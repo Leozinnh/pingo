@@ -5,9 +5,10 @@
 
 use std::f64::consts::TAU;
 
-use super::estado::{Acaso, Modo, Mundo, Pingo, mao_ate_os_pes};
+use super::estado::{Acaso, Mundo, Pingo, mao_ate_os_pes};
 use super::fichas::Lado;
 use super::piadas::{self, Piadas, sortear};
+use crate::pomodoro::relogio::pressa;
 
 /// Em pixels da tela.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +35,9 @@ pub struct Vista {
     pub visivel: Retangulo,
     /// É uma janela comum, em que o Pingo pode mexer.
     pub comum: bool,
+    pub maximizada: bool,
+    /// Dá para sentar na borda de cima dela.
+    pub assento: bool,
 }
 
 /// Como está agora a janela que o Pingo pegou.
@@ -42,7 +46,7 @@ pub enum Agora {
     Livre(Retangulo),
     /// O programa dela parou de responder.
     Travada(Retangulo),
-    /// Minimizada ou maximizada.
+    /// Foi minimizada, maximizada ou restaurada nesse meio-tempo.
     Guardada,
     /// Fechada, ou sendo levada pelo usuário neste momento.
     Fora,
@@ -64,7 +68,8 @@ pub trait Computador {
     fn ocupado(&self) -> bool;
     /// As janelas visíveis que não são do Pingo, da mais da frente para a de trás.
     fn janelas(&self) -> Vec<Vista>;
-    fn janela(&self, id: isize) -> Agora;
+    /// `maximizada` diz como ela estava quando foi pega.
+    fn janela(&self, id: isize, maximizada: bool) -> Agora;
     fn levar_janela(&mut self, id: isize, x: i32, y: i32);
     /// Mostra o balão e diz por quantos segundos ele fica.
     fn dizer(&mut self, texto: &str) -> f64;
@@ -72,15 +77,19 @@ pub trait Computador {
 }
 
 /// Segundos entre uma brincadeira e outra.
-const INTERVALO: (f64, f64) = (180.0, 540.0);
+const INTERVALO: (f64, f64) = (120.0, 360.0);
 /// O mesmo para a primeira, ao abrir o programa.
-const PRIMEIRO_INTERVALO: (f64, f64) = (60.0, 180.0);
+const PRIMEIRO_INTERVALO: (f64, f64) = (30.0, 90.0);
+/// Entre avisar que vai aprontar e a primeira travessura.
+const DEPOIS_DO_OI: (f64, f64) = (20.0, 45.0);
 /// E depois de desistir no caminho.
 const NOVA_TENTATIVA: (f64, f64) = (60.0, 120.0);
 /// Chegada a hora, de quanto em quanto tempo ele vê se já pode.
 const CONFERENCIA: f64 = 1.0;
 /// Quantas conferências ele espera pela brincadeira sorteada antes de contar uma piada.
-const PACIENCIA: u32 = 45;
+const PACIENCIA: u32 = 30;
+/// Destas, quantas ele só pensa na sorteada. Depois serve a outra travessura também.
+const TEIMOSIA: u32 = 8;
 /// Segundos sem mouse nem teclado para poder começar.
 const SOSSEGO: f64 = 3.0;
 /// Depois disto não há ninguém olhando.
@@ -88,26 +97,36 @@ const AUSENTE: f64 = 180.0;
 /// Segundos sem mouse nem teclado, já a caminho, para poder agarrar.
 const SOSSEGO_PERTO: f64 = 1.0;
 
-/// Até onde ele corre, para o lado, atrás de uma brincadeira.
-const ALCANCE: f64 = 650.0;
-/// Até que altura ele pula.
-const PULO: f64 = 700.0;
 /// O menor pulo que vale a pena.
 const PULO_MINIMO: f64 = 20.0;
 
-/// Segundos segurando o ponteiro ou a janela.
+/// Segundos puxando ou empurrando a janela.
 const PUXAO: f64 = 3.0;
+/// Segundos fazendo força no ponteiro antes de ele ceder.
+const PUXAO_NO_PONTEIRO: f64 = 1.5;
 /// Quantas vezes ele faz força nesse tempo.
 const TRANCOS: f64 = 3.0;
-/// Quantos pixels o ponteiro desce no total.
+/// Quantos pixels o ponteiro desce enquanto resiste.
 const PESO_NO_PONTEIRO: f64 = 34.0;
-/// E quantos a janela anda, em qualquer escala.
-const PESO_NA_JANELA: f64 = 10.0;
+/// Depois ele desce até o chão nesta velocidade, em pixels por segundo...
+const DESCIDA: f64 = 900.0;
+/// ...e é levado para longe nesta, no mínimo, até esta distância.
+const FUGA: f64 = 320.0;
+const DISTANCIA_DA_FUGA: f64 = 600.0;
+/// Segundos para passar o ponteiro da mão levantada para a frente do corpo.
+const ABRACO: f64 = 0.3;
+/// Quantos pixels a janela anda, em qualquer escala: empurrada de lado e puxada por baixo.
+const EMPURRAO: f64 = 120.0;
+const PESO_NA_JANELA: f64 = 60.0;
+/// Não vale a pena empurrar menos que isto.
+const EMPURRAO_MINIMO: f64 = 40.0;
 /// Segundos para a janela voltar ao lugar.
-const VOLTA: f64 = 0.35;
+const VOLTA: f64 = 0.6;
 
 /// Da frente do corpo, de lado, até o meio dos pés.
 const FRENTE: f64 = 42.0;
+/// Do chão até onde ele empurra uma janela e carrega o ponteiro.
+const PEITO: f64 = 65.0;
 
 /// O mouse andando mais rápido que isto (pixels em um piscar de olhos) solta o Pingo.
 const FIRME: f64 = 40.0;
@@ -138,6 +157,7 @@ enum Tipo {
 struct Emprestada {
     id: isize,
     original: Retangulo,
+    maximizada: bool,
     /// Cantos em que ele já pediu para o Windows deixar a janela.
     pedidos: Vec<(i32, i32)>,
 }
@@ -145,7 +165,8 @@ struct Emprestada {
 impl Emprestada {
     fn nova(vista: &Vista) -> Emprestada {
         let original = vista.inteira;
-        Emprestada { id: vista.id, original, pedidos: vec![(original.esquerda, original.topo)] }
+        let pedidos = vec![(original.esquerda, original.topo)];
+        Emprestada { id: vista.id, original, maximizada: vista.maximizada, pedidos }
     }
 
     /// Outra pessoa a moveu ou mudou o tamanho dela.
@@ -167,6 +188,10 @@ impl Emprestada {
         }
     }
 
+    fn agora(&self, pc: &impl Computador) -> Agora {
+        pc.janela(self.id, self.maximizada)
+    }
+
     fn fora_do_lugar(&self) -> bool {
         self.pedidos.last() != self.pedidos.first()
     }
@@ -178,6 +203,8 @@ enum Jeito {
     Pendurado,
     /// Empurra andando para este lado.
     Empurrando(Lado),
+    /// Pega no chão mesmo e foge para este lado.
+    DoChao(Lado),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -185,6 +212,13 @@ enum Fase {
     Indo,
     Pulando,
     Puxando,
+    /// Corre com o ponteiro: de onde ele e o ponteiro saíram, para que lado e até que distância.
+    Fugindo {
+        inicio: f64,
+        ponteiro: (f64, f64),
+        lado: Lado,
+        distancia: f64,
+    },
     /// A janela está voltando ao lugar; guarda de onde ela saiu.
     Devolvendo {
         de: (i32, i32),
@@ -196,9 +230,12 @@ struct Brincadeira {
     /// `None` é o ponteiro do mouse.
     janela: Option<Emprestada>,
     jeito: Jeito,
-    /// Onde a mão pega, e onde pegou no começo.
+    /// Onde a mão pega.
     pega: (f64, f64),
-    origem: (f64, f64),
+    /// Quantos pixels a janela vai andar.
+    forca: f64,
+    /// Quanto o usuário andou com o mouse desde que o ponteiro foi pego.
+    desvio: (f64, f64),
     fase: Fase,
     /// Segundos nesta fase.
     passou: f64,
@@ -282,6 +319,8 @@ impl Brincadeiras {
             acaso: Acaso(semente | 1),
         };
         nova.agendar(PRIMEIRO_INTERVALO);
+        // Começa por uma travessura: quem deixou ligado não quer só piada.
+        (nova.proxima, nova.saco) = (Tipo::Ponteiro, vec![Tipo::Piada, Tipo::Janela]);
         nova
     }
 
@@ -300,12 +339,18 @@ impl Brincadeiras {
         let Some(mut atual) = self.atual.take() else { return };
         pingo.largar();
         if let Some(janela) = &mut atual.janela
-            && let Agora::Livre(agora) | Agora::Travada(agora) = pc.janela(janela.id)
+            && let Agora::Livre(agora) | Agora::Travada(agora) = janela.agora(pc)
             && !janela.mexida(&agora)
         {
             janela.levar(0, 0, pc);
         }
         self.agendar(INTERVALO);
+    }
+
+    /// Conta a próxima piada na hora, mesmo com as brincadeiras desligadas.
+    pub fn contar_piada(&mut self, pingo: &mut Pingo, pc: &mut impl Computador) {
+        self.parar(pingo, pc);
+        pingo.ficar_quieto(pc.dizer(self.piadas.proxima(&mut self.acaso)));
     }
 
     pub fn tique(&mut self, dt: f64, pingo: &mut Pingo, pc: &mut impl Computador) {
@@ -318,8 +363,13 @@ impl Brincadeiras {
             }
             return;
         }
+        pingo.travesso(self.ligada);
         if !self.ligada {
             return;
+        }
+        if pingo.livre() && pingo.reclamar_do_tombo() && !pc.ocupado() {
+            let frase = piadas::DERRUBADO[sortear(&piadas::DERRUBADO, &mut self.acaso)];
+            pingo.ficar_quieto(pc.dizer(frase));
         }
         self.falta -= dt;
         if self.falta > 0.0 {
@@ -334,33 +384,40 @@ impl Brincadeiras {
     }
 
     fn comecar(&mut self, pingo: &mut Pingo, pc: &mut impl Computador) {
-        let sair_do_lugar = matches!(self.proxima, Tipo::Ponteiro | Tipo::Janela);
-        // Quem pediu para ele ficar parado, ou no cantinho, só ouve as piadas.
-        if sair_do_lugar && pingo.modo() == Modo::Passear && self.paciencia > 0 {
+        if matches!(self.proxima, Tipo::Ponteiro | Tipo::Janela) && self.paciencia > 0 {
             self.paciencia -= 1;
+            let ponteiro = |pc: &_| ir_ao_ponteiro(pingo, pc);
+            let janela = |pc: &_| ir_a_uma_janela(pingo, pc);
+            let serve_outra = self.paciencia < PACIENCIA - TEIMOSIA;
             let nova = match self.proxima {
-                _ if !pingo.livre() => None,
-                Tipo::Ponteiro => ir_ao_ponteiro(pingo, pc),
-                _ => ir_a_uma_janela(pingo, pc),
+                Tipo::Ponteiro => ponteiro(pc).or_else(|| janela(pc).filter(|_| serve_outra)),
+                _ => janela(pc).or_else(|| ponteiro(pc).filter(|_| serve_outra)),
             };
             // Se ainda não dá, tenta de novo na próxima conferência.
-            if let Some(mut nova) = nova {
-                let frases = if nova.janela.is_some() { &piadas::JANELA[..] } else { &piadas::PONTEIRO };
-                nova.comentario = Some(frases[sortear(frases, &mut self.acaso)]);
-                nova.ao_soltar = piadas::SOLTOU[sortear(&piadas::SOLTOU, &mut self.acaso)];
-                pingo.correr_ate(nova.pes(pingo.mundo().escala));
-                self.atual = Some(nova);
+            let Some(mut nova) = nova else { return };
+            if !pingo.livre() {
+                // Sentado, primeiro ele se levanta.
+                return pingo.preparar();
             }
+            let frases = if nova.janela.is_some() { &piadas::JANELA[..] } else { &piadas::PONTEIRO };
+            nova.comentario = Some(frases[sortear(frases, &mut self.acaso)]);
+            nova.ao_soltar = piadas::SOLTOU[sortear(&piadas::SOLTOU, &mut self.acaso)];
+            pingo.correr_ate(nova.pes(pingo.mundo().escala));
+            self.atual = Some(nova);
             return;
         }
         let oi = self.proxima == Tipo::Oi;
         let texto = if oi { piadas::OI } else { self.piadas.proxima(&mut self.acaso) };
         pingo.ficar_quieto(pc.dizer(texto));
-        self.agendar(if oi { PRIMEIRO_INTERVALO } else { INTERVALO });
+        self.agendar(if oi { DEPOIS_DO_OI } else { INTERVALO });
+        if oi {
+            // Quem acabou de ligar quer ver uma travessura.
+            self.proxima = Tipo::Ponteiro;
+        }
     }
 
     fn agendar(&mut self, (min, max): (f64, f64)) {
-        self.falta = self.acaso.entre(min, max);
+        self.falta = self.acaso.entre(min, max) / pressa() as f64;
         self.paciencia = PACIENCIA;
         if self.saco.is_empty() {
             self.saco = vec![Tipo::Piada, Tipo::Ponteiro, Tipo::Janela];
@@ -376,7 +433,8 @@ impl Brincadeira {
             janela,
             jeito,
             pega,
-            origem: pega,
+            forca: PESO_NA_JANELA,
+            desvio: (0.0, 0.0),
             fase: Fase::Indo,
             passou: 0.0,
             vigia: Vigia::novo(pc),
@@ -399,11 +457,12 @@ impl Brincadeira {
         if notou.ocupado || !pingo.brincando() || self.janela_saiu_do_controle(pc) {
             return self.desistir(pingo, pc);
         }
-        if self.fase == Fase::Puxando {
-            if notou.firme {
-                return self.soltar(pingo, pc);
-            }
-            return self.puxar(notou.andou, pingo, pc);
+        if matches!(self.fase, Fase::Puxando | Fase::Fugindo { .. }) {
+            return match &self.janela {
+                _ if notou.firme => self.soltar(pingo, pc),
+                Some(_) => self.puxar(pingo, pc),
+                None => self.roubar(notou.andou, pingo, pc),
+            };
         }
         let fugiu = self.janela.is_none() && {
             let (x, y) = pc.mouse();
@@ -427,10 +486,10 @@ impl Brincadeira {
                         pingo.pular_ate(self.pega.1);
                         self.mudar(Fase::Pulando);
                     }
-                    Jeito::Empurrando(_) => self.agarrar(),
+                    Jeito::Empurrando(_) | Jeito::DoChao(_) => self.agarrar(pingo),
                 }
             }
-            Fase::Pulando if pingo.pendurado() => self.agarrar(),
+            Fase::Pulando if pingo.pendurado() => self.agarrar(pingo),
             _ => {}
         }
         true
@@ -441,17 +500,29 @@ impl Brincadeira {
         match self.jeito {
             Jeito::Pendurado => self.pega.0 + mao_ate_os_pes().0 * escala,
             Jeito::Empurrando(_) => self.pega.0,
+            Jeito::DoChao(lado) => self.pega.0 - lado.sinal() * FRENTE * escala,
         }
     }
 
-    fn agarrar(&mut self) {
+    fn agarrar(&mut self, pingo: &Pingo) {
+        self.pegou = true;
         if self.janela.is_none() {
             // Onde o ponteiro está agora, para ele não dar um salto.
             self.pega = (self.vigia.mouse.0 as f64, self.vigia.mouse.1 as f64);
         }
-        self.origem = self.pega;
-        self.pegou = true;
-        self.mudar(Fase::Puxando);
+        match self.jeito {
+            Jeito::DoChao(lado) => self.fugir(lado, pingo),
+            _ => self.mudar(Fase::Puxando),
+        }
+    }
+
+    /// Sai correndo com o ponteiro.
+    fn fugir(&mut self, lado: Lado, pingo: &Pingo) {
+        let inicio = pingo.cena().x;
+        let ponteiro = (self.vigia.mouse.0 as f64, self.vigia.mouse.1 as f64);
+        let distancia = espaco(inicio, lado, pingo).min(DISTANCIA_DA_FUGA);
+        self.desvio = (0.0, 0.0);
+        self.mudar(Fase::Fugindo { inicio, ponteiro, lado, distancia });
     }
 
     fn mudar(&mut self, fase: Fase) {
@@ -459,43 +530,70 @@ impl Brincadeira {
         self.passou = 0.0;
     }
 
-    fn puxar(&mut self, andou: (i32, i32), pingo: &mut Pingo, pc: &mut impl Computador) -> bool {
+    /// Leva o ponteiro: faz força pendurado nele, desce com ele até o chão e foge correndo.
+    fn roubar(&mut self, andou: (i32, i32), pingo: &mut Pingo, pc: &mut impl Computador) -> bool {
+        // O usuário continua mandando: o que ele anda se soma ao que o Pingo faz.
+        self.desvio.0 += andou.0 as f64;
+        self.desvio.1 += andou.1 as f64;
+        if f64::hypot(self.desvio.0, self.desvio.1) > PASSEIO_MAXIMO {
+            return self.soltar(pingo, pc);
+        }
+        let mundo = *pingo.mundo();
+        let escala = mundo.escala;
+        let (x, y);
+        if let Fase::Fugindo { inicio, ponteiro, lado, distancia } = self.fase {
+            let velocidade = pingo.pressa().max(FUGA);
+            let anda = velocidade * self.passou;
+            if anda >= distancia {
+                return self.acabar(pingo, pc);
+            }
+            let (min, max) = pingo.alcance();
+            let corpo = (inicio + lado.sinal() * anda + self.desvio.0).clamp(min, max);
+            pingo.fugir(lado, corpo, velocidade);
+            let abraco = suave(self.passou / ABRACO);
+            let frente = corpo + lado.sinal() * FRENTE * escala;
+            x = ponteiro.0 + (frente - ponteiro.0) * abraco;
+            y = ponteiro.1 + (mundo.chao - PEITO * escala - ponteiro.1) * abraco;
+        } else {
+            let chao = mundo.chao - mao_ate_os_pes().1 * escala;
+            let peso = PESO_NO_PONTEIRO * escala * esforco(self.passou / PUXAO_NO_PONTEIRO);
+            let alto = (self.pega.1 + self.desvio.1 + peso).min(chao);
+            let cede = (chao - self.pega.1).max(0.0) / DESCIDA + 0.2;
+            let descida = (self.passou - PUXAO_NO_PONTEIRO) / cede;
+            x = self.pega.0 + self.desvio.0 + 4.0 * escala * (self.passou * TAU / 1.4).sin();
+            y = alto + (chao - alto) * suave(descida);
+            if !ao_alcance(x, y, &mundo) {
+                return self.acabar(pingo, pc);
+            }
+            pingo.segurar(x.round(), y.round());
+            if descida >= 1.0 {
+                self.fugir(mais_espaco(pingo), pingo);
+                return true;
+            }
+        }
+        let onde = (x.round() as i32, y.round() as i32);
+        if onde != self.vigia.mouse && !pc.levar_mouse(onde.0, onde.1) {
+            return self.acabar(pingo, pc);
+        }
+        // O próximo movimento do usuário conta a partir daqui.
+        self.vigia.mouse = onde;
+        true
+    }
+
+    fn puxar(&mut self, pingo: &mut Pingo, pc: &mut impl Computador) -> bool {
         if self.passou >= PUXAO {
             return self.acabar(pingo, pc);
         }
-        let escala = pingo.mundo().escala;
-        let quanto = esforco(self.passou / PUXAO);
-        let Some(janela) = &mut self.janela else {
-            // O usuário continua mandando: o que ele anda se soma ao peso do Pingo.
-            self.pega.0 += andou.0 as f64;
-            self.pega.1 += andou.1 as f64;
-            let longe = f64::hypot(self.pega.0 - self.origem.0, self.pega.1 - self.origem.1);
-            if longe > PASSEIO_MAXIMO * escala {
-                return self.soltar(pingo, pc);
-            }
-            let x = self.pega.0 + 4.0 * escala * (self.passou * TAU / 1.4).sin();
-            let y = self.pega.1 + PESO_NO_PONTEIRO * escala * quanto;
-            let onde = (x.round() as i32, y.round() as i32);
-            if !ao_alcance(x, y, pingo.mundo())
-                || (onde != self.vigia.mouse && !pc.levar_mouse(onde.0, onde.1))
-            {
-                return self.acabar(pingo, pc);
-            }
-            // O próximo movimento do usuário conta a partir daqui.
-            self.vigia.mouse = onde;
-            pingo.segurar(onde.0 as f64, onde.1 as f64);
-            return true;
-        };
-        let anda = (PESO_NA_JANELA * quanto).round();
+        let Some(janela) = &mut self.janela else { return false };
+        let anda = (self.forca * esforco(self.passou / PUXAO)).round();
         match self.jeito {
-            Jeito::Pendurado => {
+            Jeito::Empurrando(lado) => {
+                janela.levar((lado.sinal() * anda) as i32, 0, pc);
+                pingo.empurrar(lado, self.pega.0 + lado.sinal() * anda);
+            }
+            _ => {
                 janela.levar(0, anda as i32, pc);
                 pingo.segurar(self.pega.0, self.pega.1 + anda);
-            }
-            Jeito::Empurrando(lado) => {
-                let anda = if lado == Lado::Dir { anda } else { -anda };
-                janela.levar(anda as i32, 0, pc);
-                pingo.empurrar(lado, self.pega.0 + anda);
             }
         }
         true
@@ -503,7 +601,7 @@ impl Brincadeira {
 
     /// Alguém fechou, moveu, minimizou ou travou a janela dele.
     fn janela_saiu_do_controle(&self, pc: &impl Computador) -> bool {
-        self.janela.as_ref().is_some_and(|janela| match pc.janela(janela.id) {
+        self.janela.as_ref().is_some_and(|janela| match janela.agora(pc) {
             Agora::Livre(agora) => janela.mexida(&agora),
             _ => true,
         })
@@ -539,7 +637,7 @@ impl Brincadeira {
 
     fn devolver(&mut self, de: (i32, i32), pc: &mut impl Computador) -> bool {
         let Some(janela) = &mut self.janela else { return false };
-        let voltou = match pc.janela(janela.id) {
+        let voltou = match janela.agora(pc) {
             Agora::Livre(agora) if janela.mexida(&agora) => true,
             // No meio de um clique a janela não pode sair de baixo do mouse.
             Agora::Livre(_) if pc.botao_apertado() => return true,
@@ -584,31 +682,52 @@ impl Brincadeira {
 /// A mão chega neste ponto pulando do chão?
 fn ao_alcance(x: f64, y: f64, mundo: &Mundo) -> bool {
     let pes = y + mao_ate_os_pes().1 * mundo.escala;
-    let pulo = mundo.chao - pes;
-    x >= mundo.esquerda && x < mundo.direita && y >= mundo.topo && (0.0..=PULO * mundo.escala).contains(&pulo)
+    x >= mundo.esquerda && x < mundo.direita && y >= mundo.topo && pes <= mundo.chao + 0.5
 }
 
-/// Os pés cabem em `x`, e não é longe demais para ir?
+/// Os pés cabem em `x`?
 fn da_para_ir(x: f64, pingo: &Pingo) -> bool {
     let (min, max) = pingo.alcance();
-    (min..=max).contains(&x) && (x - pingo.cena().x).abs() <= ALCANCE * pingo.mundo().escala
+    (min..=max).contains(&x)
+}
+
+/// Quanto dá para andar de `x` até a lateral da tela.
+fn espaco(x: f64, lado: Lado, pingo: &Pingo) -> f64 {
+    let (min, max) = pingo.alcance();
+    if lado == Lado::Dir { (max - x).max(0.0) } else { (x - min).max(0.0) }
+}
+
+/// O lado em que há mais tela para correr.
+fn mais_espaco(pingo: &Pingo) -> Lado {
+    let x = pingo.cena().x;
+    if espaco(x, Lado::Dir, pingo) >= espaco(x, Lado::Esq, pingo) { Lado::Dir } else { Lado::Esq }
 }
 
 fn ir_ao_ponteiro(pingo: &Pingo, pc: &impl Computador) -> Option<Brincadeira> {
     let mundo = pingo.mundo();
-    let (x, y) = (pc.mouse().0 as f64, pc.mouse().1 as f64);
-    let pes = x + mao_ate_os_pes().0 * mundo.escala;
-    let folga = (PULO_MINIMO + PESO_NO_PONTEIRO) * mundo.escala;
-    let da = pc.ponteiro_visivel()
-        && ao_alcance(x, y, mundo)
-        && ao_alcance(x, y + folga, mundo)
-        && da_para_ir(pes, pingo);
-    da.then(|| Brincadeira::nova(None, Jeito::Pendurado, (x, y), pc))
+    let (e, x, y) = (mundo.escala, pc.mouse().0 as f64, pc.mouse().1 as f64);
+    let na_tela = x >= mundo.esquerda && x < mundo.direita && y >= mundo.topo && y < mundo.chao;
+    if !na_tela || !pc.ponteiro_visivel() {
+        return None;
+    }
+    let alto = ao_alcance(x, y + PULO_MINIMO * e, mundo);
+    if alto && da_para_ir(x + mao_ate_os_pes().0 * e, pingo) {
+        return Some(Brincadeira::nova(None, Jeito::Pendurado, (x, y), pc));
+    }
+    // Baixo demais para pular: pega de pé, já virado para onde vai correr.
+    let meio = (mundo.esquerda + mundo.direita) / 2.0;
+    let lado = if x < meio { Lado::Dir } else { Lado::Esq };
+    let da = !alto && da_para_ir(x - lado.sinal() * FRENTE * e, pingo);
+    da.then(|| Brincadeira::nova(None, Jeito::DoChao(lado), (x, y), pc))
 }
 
 fn ir_a_uma_janela(pingo: &Pingo, pc: &impl Computador) -> Option<Brincadeira> {
     let (vista, jeito, pega) = escolher_janela(&pc.janelas(), pingo)?;
-    Some(Brincadeira::nova(Some(Emprestada::nova(&vista)), jeito, pega, pc))
+    let mut nova = Brincadeira::nova(Some(Emprestada::nova(&vista)), jeito, pega, pc);
+    if let Jeito::Empurrando(lado) = jeito {
+        nova.forca = espaco(pega.0, lado, pingo).min(EMPURRAO);
+    }
+    Some(nova)
 }
 
 /// A janela mais perto que ele consegue empurrar de lado ou puxar por baixo.
@@ -622,14 +741,24 @@ fn escolher_janela(janelas: &[Vista], pingo: &Pingo) -> Option<(Vista, Jeito, (f
             r.contem(x, y) && y < mundo.chao && !janelas[..i].iter().any(|j| j.visivel.contem(x, y))
         };
         let mut opcoes = Vec::new();
+        let peito = mundo.chao - PEITO * e;
+        if vista.maximizada {
+            // As bordas ficam na beira da tela: encosta de um lado e empurra para dentro.
+            let (min, max) = pingo.alcance();
+            for (lado, pes) in [(Lado::Dir, min), (Lado::Esq, max)] {
+                if a_vista(pes, peito) && a_vista(pes, peito - 45.0 * e) {
+                    opcoes.push((pes, Jeito::Empurrando(lado), (pes.round(), peito)));
+                }
+            }
+        }
         // De lado, a borda precisa passar na frente do corpo dele.
-        let peito = mundo.chao - 65.0 * e;
         for (lado, borda, dentro) in
             [(Lado::Dir, r.esquerda as f64, 3.0), (Lado::Esq, r.direita as f64, -4.0)]
         {
             let pes = if lado == Lado::Dir { borda - FRENTE * e } else { borda + FRENTE * e };
             let alta = a_vista(borda + dentro, peito) && a_vista(borda + dentro, peito - 45.0 * e);
-            if alta && da_para_ir(pes, pingo) {
+            let cabe = !vista.maximizada && espaco(pes, lado, pingo) >= EMPURRAO_MINIMO;
+            if alta && cabe && da_para_ir(pes, pingo) {
                 opcoes.push((pes, Jeito::Empurrando(lado), (pes.round(), peito)));
             }
         }
@@ -637,10 +766,11 @@ fn escolher_janela(janelas: &[Vista], pingo: &Pingo) -> Option<(Vista, Jeito, (f
         // A mão passa um pouco da borda, para segurar nela.
         let (dx, base) = (mao_ate_os_pes().0 * e, r.base as f64 - 4.0 * e);
         let (min, max) = (r.esquerda as f64 + 40.0 * e, r.direita as f64 - 40.0 * e);
-        if min < max {
+        if min < max && !vista.maximizada {
             let (chao_min, chao_max) = pingo.alcance();
             let mao = (aqui.clamp(chao_min, chao_max) - dx).clamp(min, max);
-            let cabe = ao_alcance(mao, base, mundo) && ao_alcance(mao, base + PULO_MINIMO * e, mundo);
+            let cabe = ao_alcance(mao, base, mundo)
+                && ao_alcance(mao, base + PESO_NA_JANELA.max(PULO_MINIMO * e), mundo);
             if cabe && a_vista(mao, base) && da_para_ir(mao + dx, pingo) {
                 opcoes.push((mao + dx, Jeito::Pendurado, (mao, base)));
             }
@@ -670,6 +800,7 @@ fn esforco(t: f64) -> f64 {
 
 #[cfg(test)]
 mod testes {
+    use super::super::estado::Modo;
     use super::*;
 
     const DT: f64 = 1.0 / 60.0;
@@ -728,7 +859,7 @@ mod testes {
         fn janelas(&self) -> Vec<Vista> {
             self.janelas.clone()
         }
-        fn janela(&self, id: isize) -> Agora {
+        fn janela(&self, id: isize, _: bool) -> Agora {
             let achada = self.janelas.iter().find(|j| j.id == id);
             self.agora.or(achada.map(|j| Agora::Livre(j.inteira))).unwrap_or(Agora::Fora)
         }
@@ -753,7 +884,7 @@ mod testes {
     }
 
     fn vista(id: isize, r: Retangulo) -> Vista {
-        Vista { id, inteira: r, visivel: r, comum: true }
+        Vista { id, inteira: r, visivel: r, comum: true, maximizada: false, assento: true }
     }
 
     struct Cenario {
@@ -765,7 +896,11 @@ mod testes {
     impl Cenario {
         /// Pingo em pé no chão, ninguém usando o computador, e a hora de brincar chegou.
         fn novo(tipo: Tipo) -> Cenario {
-            let mut p = Pingo::novo(vec![MUNDO], Modo::Passear, 3);
+            Cenario::em(MUNDO, tipo)
+        }
+
+        fn em(mundo: Mundo, tipo: Tipo) -> Cenario {
+            let mut p = Pingo::novo(vec![mundo], Modo::Passear, 3);
             while !p.livre() {
                 p.tique(DT);
             }
@@ -817,7 +952,7 @@ mod testes {
         }
 
         fn ate(&mut self, o_que: &str, chegou: impl Fn(&Cenario) -> bool) {
-            for _ in 0..60 * 60 {
+            for _ in 0..10 * 60 * 60 {
                 if chegou(self) {
                     return;
                 }
@@ -852,7 +987,7 @@ mod testes {
             ("botão", |pc| pc.botao = true),
             ("jogo ou apresentação", |pc| pc.ocupado = true),
             ("ponteiro escondido", |pc| pc.visivel = false),
-            ("ponteiro no chão", |pc| pc.mouse.1 = 1000),
+            ("ponteiro na barra de tarefas", |pc| pc.mouse.1 = 1050),
         ];
         for (nome, muda) in casos {
             let mut c = Cenario::novo(Tipo::Ponteiro);
@@ -866,19 +1001,23 @@ mod testes {
     }
 
     #[test]
-    fn puxa_o_ponteiro_de_leve_e_devolve() {
+    fn puxa_o_ponteiro_ate_o_chao_e_foge_com_ele() {
         for fps in [30.0, 40.0, 60.0] {
             let mut c = Cenario::novo(Tipo::Ponteiro);
-            let antes = c.pc.mouse;
+            let mut antes = c.pc.mouse;
+            let mut x = antes.0;
             for _ in 0..(20.0 * fps) as usize {
                 let mouse = c.pc.mouse;
                 c.passo(1.0 / fps);
-                let passo = (c.pc.mouse.0 - mouse.0).abs().max((c.pc.mouse.1 - mouse.1).abs());
-                assert!(passo <= 5, "puxão brusco: {passo} pixels a {fps} FPS");
+                let anda = f64::hypot((c.pc.mouse.0 - mouse.0) as f64, (c.pc.mouse.1 - mouse.1) as f64);
+                assert!(anda * fps <= 1500.0, "o ponteiro saltou {anda} pixels a {fps} FPS");
+                if matches!(c.fase(), Some(Fase::Puxando)) {
+                    (antes, x) = (c.pc.mouse, c.pc.mouse.0);
+                }
             }
-            let desceu = c.pc.mouse.1 - antes.1;
-            assert!((30..=36).contains(&desceu), "desceu {desceu}");
-            assert!((c.pc.mouse.0 - antes.0).abs() <= 5);
+            assert!((antes.1 - 905).abs() <= 3, "a mão parou em {}", antes.1);
+            assert!((c.pc.mouse.0 - x).abs() >= 400, "levou de {x} a {}", c.pc.mouse.0);
+            assert!((c.pc.mouse.1 - 967).abs() <= 2);
             assert!(c.fase().is_none());
             assert_eq!(c.pc.falas.len(), 1);
             assert!(piadas::PONTEIRO.contains(&&*c.pc.falas[0]));
@@ -886,6 +1025,42 @@ mod testes {
             c.segundos(60.0);
             assert_eq!(c.pc.movimentos, parado, "o intervalo é de minutos");
         }
+    }
+
+    #[test]
+    fn da_para_se_soltar_no_meio_da_fuga() {
+        let mut c = Cenario::novo(Tipo::Ponteiro);
+        c.ate("fugir", |c| matches!(c.fase(), Some(Fase::Fugindo { .. })));
+        c.segundos(0.5);
+        c.pc.empurrao = (0, -20);
+        c.segundos(0.1);
+        assert!(!c.p.brincando());
+        let movimentos = c.pc.movimentos;
+        c.pc.empurrao = (0, 0);
+        c.segundos(6.0);
+        assert_eq!(c.pc.movimentos, movimentos);
+        assert!(piadas::SOLTOU.contains(&&*c.pc.falas[0]));
+    }
+
+    #[test]
+    fn reclama_quando_e_derrubado_da_janela() {
+        use crate::mascote::estado::Borda;
+        let mut c = Cenario::novo(Tipo::Piada);
+        c.b.falta = 1e9;
+        let mut borda = Borda::inteira(400.0, 1400.0, 500.0);
+        c.p.viu_janela(Some(borda), DT);
+        c.ate("sentar na janela", |c| c.p.na_janela() && c.p.sentado());
+        for _ in 0..12 {
+            borda = Borda::inteira(borda.esquerda + 30.0, borda.direita + 30.0, 500.0);
+            c.p.viu_janela(Some(borda), DT);
+            c.passo(DT);
+        }
+        assert!(!c.p.na_janela());
+        c.p.viu_janela(None, DT);
+        c.ate("reclamar", |c| !c.pc.falas.is_empty());
+        assert!(piadas::DERRUBADO.contains(&&*c.pc.falas[0]));
+        c.segundos(60.0);
+        assert_eq!(c.pc.falas.len(), 1);
     }
 
     #[test]
@@ -947,9 +1122,9 @@ mod testes {
     }
 
     #[test]
-    fn leva_a_janela_poucos_pixels_e_devolve() {
+    fn leva_a_janela_um_pouco_e_devolve() {
         let encostada = Retangulo { base: 1032, ..SOLTA };
-        for (r, vertical) in [(SOLTA, true), (encostada, false)] {
+        for (r, vertical, limite) in [(SOLTA, true, 60), (encostada, false, 120)] {
             let mut c = Cenario::com_janela(r);
             c.ate_puxar();
             let mut maior = 0;
@@ -961,7 +1136,7 @@ mod testes {
                 assert_eq!((agora.direita - agora.esquerda, agora.base - agora.topo), (800, r.base - r.topo));
                 maior = maior.max(dx + dy);
             }
-            assert_eq!(maior, 10);
+            assert_eq!(maior, limite);
             c.segundos(1.0);
             assert_eq!(c.onde(), r, "não voltou ao lugar");
             c.segundos(20.0);
@@ -1044,20 +1219,58 @@ mod testes {
         let tampa = Vista { comum: false, ..vista(2, em(SOLTA, 500, 250)) };
         assert_eq!(escolhe(&[tampa, boa]), None);
         assert_eq!(escolhe(&[boa, tampa]), Some(1));
-        assert_eq!(escolhe(&[vista(1, em(SOLTA, 500, -480))]), None, "alta demais");
+        assert_eq!(escolhe(&[vista(1, em(SOLTA, 500, -480))]), Some(1), "alta, mas ele pula");
+        assert_eq!(escolhe(&[vista(1, em(SOLTA, 500, -600))]), None, "acima da tela");
         assert_eq!(escolhe(&[vista(1, em(SOLTA, 2500, 200))]), None, "em outro monitor");
     }
 
     #[test]
-    fn parado_ou_no_cantinho_so_conta_piadas() {
-        for modo in [Modo::Parado, Modo::Cantinho] {
+    fn parado_ou_no_cantinho_apronta_e_volta_para_o_lugar() {
+        for (modo, escala) in [(Modo::Parado, 1.0), (Modo::Cantinho, 1.0), (Modo::Cantinho, 0.5)] {
             for tipo in [Tipo::Ponteiro, Tipo::Janela] {
-                let mut c = Cenario::com_janela(SOLTA);
-                c.b.proxima = tipo;
+                let mut c = Cenario::em(Mundo { escala, ..MUNDO }, tipo);
+                c.pc.janelas.push(vista(1, SOLTA));
                 c.p.escolheu_modo(modo);
-                c.b.tique(DT, &mut c.p, &mut c.pc);
-                assert_eq!(c.pc.falas.len(), 1);
-                assert!(!c.p.brincando());
+                // Espera ele chegar ao canto e sentar.
+                c.b.falta = 60.0;
+                c.segundos(59.0);
+                let lugar = c.p.cena().x;
+                c.pc.mouse = (400, 300);
+                c.b.falta = 0.0;
+                c.ate_puxar();
+                c.ate("acabar", |c| c.b.atual.is_none());
+                assert!(c.pc.movimentos > 0);
+                c.b.ligada = false;
+                c.ate("voltar", |c| c.p.cena().x == lugar);
+                assert_eq!(c.p.cena().y, MUNDO.chao);
+            }
+        }
+    }
+
+    #[test]
+    fn empurra_a_janela_maximizada_e_devolve() {
+        let cheia = Retangulo { esquerda: -8, topo: -8, direita: 1928, base: 1040 };
+        for escala in [0.5, 1.0, 1.5] {
+            let mut c = Cenario::em(Mundo { escala, ..MUNDO }, Tipo::Janela);
+            c.pc.janelas.push(Vista { maximizada: true, ..vista(1, cheia) });
+            c.ate_puxar();
+            c.segundos(2.9);
+            let andou = (c.onde().esquerda - cheia.esquerda).abs();
+            assert!((80..=130).contains(&andou), "andou {andou}");
+            c.ate("acabar", |c| c.b.atual.is_none());
+            assert_eq!(c.onde(), cheia);
+        }
+    }
+
+    #[test]
+    fn alcanca_o_ponteiro_em_quase_toda_a_tela() {
+        for escala in [0.5, 1.0, 1.5] {
+            for mouse in [(200, 60), (960, 20), (1900, 400), (1000, 700), (700, 940), (1500, 1025)] {
+                let mut c = Cenario::em(Mundo { escala, ..MUNDO }, Tipo::Ponteiro);
+                c.pc.mouse = mouse;
+                c.ate("levar o ponteiro", |c| matches!(c.fase(), Some(Fase::Fugindo { .. })));
+                c.ate("acabar", |c| c.b.atual.is_none());
+                assert_eq!(c.pc.falas.len(), 1, "{mouse:?}");
             }
         }
     }
@@ -1089,9 +1302,10 @@ mod testes {
                 quando.push(s);
             }
         }
-        // Umas 40 em quatro horas, e nunca menos de três minutos entre duas.
-        assert!((20..=70).contains(&quando.len()), "{} em quatro horas", quando.len());
-        assert!(quando.windows(2).all(|q| q[1] - q[0] >= 180));
+        // Umas 55 em quatro horas, e nunca menos de dois minutos entre duas.
+        assert!((30..=100).contains(&quando.len()), "{} em quatro horas", quando.len());
+        assert!(quando[0] <= 90, "a primeira travessura vem logo");
+        assert!(quando[1..].windows(2).all(|q| q[1] - q[0] >= 120));
         assert!(c.pc.movimentos > 0);
     }
 
