@@ -44,6 +44,8 @@ pub const MSG_ESCOLHA: u32 = WM_APP + 2;
 pub enum Pagina {
     Principal,
     Comandos,
+    Desligar,
+    Brincar,
     Ajustes,
 }
 
@@ -186,9 +188,38 @@ fn montar(vista: &Vista, pagina: Pagina) -> Desenho {
                 ("Bloquear a tela", "\u{E72E}", false, Escolha::Comando(Comando::Bloquear)),
                 ("Abracadabra", "\u{E734}", false, Escolha::Comando(Comando::Abracadabra)),
                 ("Hackear (de mentira)", "\u{E943}", false, Escolha::Comando(Comando::Hackear)),
-                ("Contar uma piada", "\u{E76E}", false, Escolha::Comando(Comando::Piada)),
+                ("Brincar agora…", "\u{E7FC}", false, Escolha::Pagina(Pagina::Brincar)),
+                ("Desligar daqui a…", "\u{E823}", false, Escolha::Pagina(Pagina::Desligar)),
             ],
         ),
+        Pagina::Brincar => lista(
+            "BRINCAR AGORA",
+            &[
+                ("Estourar bolhas", "\u{EA3A}", false, Escolha::Comando(Comando::Bolhas)),
+                ("Bater bola", "\u{E805}", false, Escolha::Comando(Comando::Bola)),
+                ("Pegar o aviãozinho", "\u{E709}", false, Escolha::Comando(Comando::Aviao)),
+                ("Pega-pega", "\u{E7C9}", false, Escolha::Comando(Comando::PegaPega)),
+                ("Contar uma piada", "\u{E76E}", false, Escolha::Comando(Comando::Piada)),
+                ("Dançar", "\u{E8D6}", false, Escolha::Comando(Comando::Danca)),
+                ("Tocar guitarra", "\u{E767}", false, Escolha::Comando(Comando::Guitarra)),
+                ("Tirar uma selfie", "\u{E722}", false, Escolha::Comando(Comando::Selfie)),
+                ("Fazer malabarismo", "\u{E734}", false, Escolha::Comando(Comando::Malabarismo)),
+            ],
+        ),
+        Pagina::Desligar => {
+            let em = |minutos: u32| Escolha::Comando(Comando::Desligar { segundos: minutos * 60 });
+            lista(
+                "DESLIGAR DAQUI A",
+                &[
+                    ("15 minutos", "\u{E823}", false, em(15)),
+                    ("30 minutos", "\u{E823}", false, em(30)),
+                    ("1 hora", "\u{E823}", false, em(60)),
+                    ("1 hora e meia", "\u{E823}", false, em(90)),
+                    ("2 horas", "\u{E823}", false, em(120)),
+                    ("Cancelar o desligamento", "\u{E711}", false, Escolha::Comando(Comando::NaoDesligar)),
+                ],
+            )
+        }
         Pagina::Ajustes => {
             let Ajustes { brincar, falar, vigiar, comandos, programador, ausencia, .. } = vista.ajustes;
             let (escutando, inicio) = (vista.escutando, vista.inicio);
@@ -955,7 +986,9 @@ mod testes {
 
     #[test]
     fn itens_dentro_do_painel_e_sem_se_sobrepor() {
-        for pagina in [Pagina::Principal, Pagina::Comandos, Pagina::Ajustes] {
+        for pagina in
+            [Pagina::Principal, Pagina::Comandos, Pagina::Desligar, Pagina::Brincar, Pagina::Ajustes]
+        {
             sem_se_sobrepor(montar(&Vista { novidade: true, ..vista() }, pagina));
         }
     }
@@ -1010,6 +1043,10 @@ mod testes {
         menu.tela.salvar(&pasta.join("menu.bmp"));
         menu.virar(Pagina::Comandos);
         menu.tela.salvar(&pasta.join("menu-comandos.bmp"));
+        menu.virar(Pagina::Desligar);
+        menu.tela.salvar(&pasta.join("menu-desligar.bmp"));
+        menu.virar(Pagina::Brincar);
+        menu.tela.salvar(&pasta.join("menu-brincar.bmp"));
         menu.virar(Pagina::Ajustes);
         menu.tela.salvar(&pasta.join("menu-ajustes.bmp"));
         unsafe {

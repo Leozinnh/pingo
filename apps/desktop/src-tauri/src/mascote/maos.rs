@@ -28,9 +28,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::BOOL;
 
 use super::balao::{self, Area, Balao};
-use super::brincadeiras::{Agora, Brincadeiras, Computador, Retangulo, Vista};
+use super::brincadeiras::{Agora, Brincadeiras, Computador, Retangulo, Tipo, Vista};
 use super::estado::Pingo;
 use super::tela_cheia;
+use crate::ausencia::brinquedos::{self, Brinquedo, Placar};
 
 /// O papel de parede e os ícones: não contam como janela.
 const FUNDO: [&str; 2] = ["Progman", "WorkerW"];
@@ -67,9 +68,9 @@ impl Maos {
         pingo.ficar_quieto(balao::AVISO);
     }
 
-    /// Conta a próxima piada, porque alguém pediu.
-    pub fn contar_piada(&mut self, pingo: &mut Pingo) {
-        self.brincadeiras.contar_piada(pingo, &mut self.windows);
+    /// Alguém pediu esta brincadeira, ou uma qualquer. Começa assim que der.
+    pub fn pedir(&mut self, tipo: Option<Tipo>) {
+        self.brincadeiras.pedir(tipo);
     }
 
     /// Diz este texto uma vez e fica parado até acabar.
@@ -207,6 +208,22 @@ impl Computador for Windows {
             self.balao.calar();
         }
     }
+
+    fn soltar_brinquedo(&mut self, brinquedo: Brinquedo, de: (f64, f64), chao: f64) -> bool {
+        brinquedos::soltar(brinquedo, de, chao)
+    }
+
+    fn guardar_brinquedo(&mut self) {
+        brinquedos::guardar();
+    }
+
+    fn brinquedo_na_tela(&self) -> bool {
+        brinquedos::na_tela()
+    }
+
+    fn placar(&mut self) -> Option<Placar> {
+        brinquedos::placar()
+    }
 }
 
 /// As janelas que aparecem na tela, da frente para trás.
@@ -316,7 +333,8 @@ pub fn sem_uso() -> f64 {
     unsafe { GetTickCount() }.wrapping_sub(ultimo_uso()) as f64 / 1000.0
 }
 
-fn ultimo_uso() -> u32 {
+/// A hora do último uso do mouse ou do teclado, no relógio do `GetTickCount`.
+pub fn ultimo_uso() -> u32 {
     let mut info = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
     unsafe {
         // Sem resposta, conta como "usado agora", e ele não brinca.

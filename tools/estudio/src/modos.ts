@@ -13,29 +13,29 @@ const { lerp, smoothstep, clamp } = THREE.MathUtils;
 const VERDE = 0x2bff88;
 
 /** 0 fora do trecho, 1 no meio; sobe e desce em `beira`. */
-const trecho = (u: number, de: number, ate: number, beira = 0.06) =>
+export const trecho = (u: number, de: number, ate: number, beira = 0.06) =>
   smoothstep(u, de, de + beira) * (1 - smoothstep(u, ate - beira, ate));
 /** Cresce de 0 a 1 passando um pouco do ponto, como mola. */
-const estouro = (t: number) => {
+export const estouro = (t: number) => {
   const x = clamp(t, 0, 1);
   return x === 0 ? 0 : x === 1 ? 1 : 1 + 2.7 * (x - 1) ** 3 + 1.7 * (x - 1) ** 2;
 };
-const misturar = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+export const misturar = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
-const mat = (cor: number, aspereza = 0.5, extra: THREE.MeshPhysicalMaterialParameters = {}) =>
+export const mat = (cor: number, aspereza = 0.5, extra: THREE.MeshPhysicalMaterialParameters = {}) =>
   new THREE.MeshPhysicalMaterial({ color: cor, roughness: aspereza, ...extra });
 
-function por(pai: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, pos: V3 = [0, 0, 0], esc: V3 = [1, 1, 1], rot: V3 = [0, 0, 0]) {
+export function por(pai: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, pos: V3 = [0, 0, 0], esc: V3 = [1, 1, 1], rot: V3 = [0, 0, 0]) {
   const o = new THREE.Mesh(geo, m);
   o.position.set(...pos); o.scale.set(...esc); o.rotation.set(...rot);
   o.castShadow = o.receiveShadow = true;
   pai.add(o);
   return o;
 }
-function grupo(pai: THREE.Object3D, x = 0, y = 0, z = 0) {
+export function grupo(pai: THREE.Object3D, x = 0, y = 0, z = 0) {
   const g = new THREE.Group(); g.position.set(x, y, z); pai.add(g); return g;
 }
-const caixa = (l: number, a: number, p: number, raio = 1) => new RoundedBoxGeometry(l, a, p, 4, raio);
+export const caixa = (l: number, a: number, p: number, raio = 1) => new RoundedBoxGeometry(l, a, p, 4, raio);
 
 /** Linhas de código verdes que emendam em cima e embaixo. */
 function texturaCodigo() {
@@ -290,7 +290,7 @@ function subirBits(m: ReturnType<typeof modos>, u: number, x: number, forca = 1)
 }
 
 /** Solta uma nuvenzinha: `t` vai de 0 a 1 e fora disso ela não aparece. */
-function nuvem(o: THREE.Object3D, t: number, de: V3, ate: V3, tamanho: number) {
+export function nuvem(o: THREE.Object3D, t: number, de: V3, ate: V3, tamanho: number) {
   o.visible = t > 0 && t < 1;
   o.position.set(...misturar(de, ate, 1 - (1 - clamp(t, 0, 1)) ** 2));
   o.scale.setScalar(Math.max(0.01, Math.sin(Math.sqrt(clamp(t, 0, 1)) * PI) * tamanho));

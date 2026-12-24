@@ -111,13 +111,18 @@ Comandos e acesso remoto ficam desligados por padrão no PC da empresa.
 
 Os comandos já existem, em `src-tauri/src/comandos/`, e vêm desligados em qualquer computador:
 
-- **Lista fechada:** cache, DNS, lixeira, bloquear a tela, Gerenciador de Tarefas e resumo do computador; e, de zoeira,
-  abracadabra, hackear, piada e dança. A frase falada só escolhe um deles (`painel/src/listas/comando.ts`) e precisa ser o pedido inteiro: "limpa o cache do cliente" não vale.
+- **Lista fechada:** cache, DNS, lixeira, bloquear a tela, Gerenciador de Tarefas, resumo do computador, desligar e cancelar o
+  desligamento; de zoeira, abracadabra e hackear; e, só do Pingo, piada, dança e as brincadeiras. A frase falada só escolhe um
+  deles (`painel/src/listas/comando.ts`) e precisa ser o pedido inteiro: "limpa o cache do cliente" não vale. Erros comuns do
+  reconhecedor são aceitos por semelhança de som, com um limite alto para não rodar o que não foi pedido.
 - **Confirmação:** cache, lixeira e DNS dizem o que vão fazer e esperam um clique no balão. A voz não confirma.
 - **Cache (`faxina.rs`):** apaga de `%TEMP%` só o que foi criado e mudado há mais de 24 horas, pula o que está em uso e
   nunca segue atalhos de pasta. Se `%TEMP%` não apontar para uma pasta temporária, não faz nada.
 - **DNS:** roda `ipconfig /flushdns`. Há versões do Windows que só aceitam de um administrador; nelas a permissão é pedida
   pelo próprio Windows.
+- **Desligar (`desligar.rs`, `painel/src/listas/desligar.ts`):** quem conta o tempo é o Windows, com `shutdown /s /f /t N`, então vale
+  mesmo se o Pingo fechar. Se sobrar qualquer palavra que ele não entendeu, não é um pedido. Com 5 minutos ou mais, marca
+  direto e mostra o botão Cancelar; com menos, ou sem tempo, espera um clique. Lembra a 5 minutos e a 1 minuto do fim.
 - **Abracadabra (`magica.rs`):** abertura com a cartola, três de cinco truques, sem repetir até saírem todos, e um final com
   confete (`ausencia::festa`). Cada truque devolve tudo no fim. As janelas
   são guardadas e devolvidas pelo próprio Windows. Mexer no mouse interrompe o truque da varinha. Na versão de
@@ -125,8 +130,12 @@ Os comandos já existem, em `src-tauri/src/comandos/`, e vêm desligados em qual
 - **Hackear (`hacker.rs`, `hacker/cenas.rs`):** doze `cmd` no terminal clássico (`conhost`). O Pingo fica calado, de capuz, no canto
   e com o balão verde (`Tema::Hacker`). Em cada um roda o próprio
   Pingo, com `--terminal N`, que só escreve textos inventados; os endereços são da faixa reservada para exemplos
-  (192.0.2.x). Um evento do Windows avisa todos quando uma tecla é apertada em qualquer um.
-- **Piada e dança** só mexem com o Pingo, por isso valem mesmo com os comandos desligados.
+  (192.0.2.x). Um evento do Windows avisa todos quando uma tecla é apertada em qualquer um. Os terminais ficam por cima das outras
+  janelas até o fim.
+- **Falhas na tela (`ausencia/falhas.rs`):** rasgos, blocos, cores separadas e perda de sinal durante o "hackeie". Elas precisam de
+  uma cópia da tela, que fica só na memória, é refeita a cada falha e some no fim. Nada pisca a tela inteira depressa, por
+  causa da epilepsia fotossensível.
+- **Piada, dança e brincadeiras** só mexem com o Pingo, por isso valem mesmo com os comandos desligados.
 
 ## Metas do mascote sem chat
 
@@ -146,6 +155,8 @@ Código em `apps/desktop/src-tauri/src`:
 | `mascote/tela_cheia.rs` | Percebe vídeo, jogo ou apresentação em tela cheia |
 | `mascote/janela.rs` | A janela transparente e o mouse |
 | `mascote/brincadeiras.rs` | Escolhe quando e como ele brinca, sem nada de Windows |
+| `mascote/pega_pega.rs` | O pega-pega: para onde fugir e quando acaba |
+| `ausencia/brinquedos.rs` | As bolhas, a bola e o aviãozinho, desenhados por cima da tela |
 | `mascote/estado/brincando.rs` | Os movimentos do corpo nas brincadeiras |
 | `mascote/estado/atos.rs` | O que ele encena: socos, fumaça, mágica e os papéis de hacker e programador |
 | `mascote/programador.rs` | Percebe um editor de código aberto, só pelo nome do programa |
@@ -180,6 +191,9 @@ Código em `apps/desktop/src-tauri/src`:
   3 segundos a 3 minutos sem uso do mouse e do teclado e sem nada em tela cheia. Ele foge com o ponteiro por até 600 pixels
   e empurra a janela por até 120, inclusive maximizada, e a devolve ao lugar. Clique, digitação, menu ou arraste encerram
   na hora. Janelas encaixadas, do sistema ou abertas como administrador ficam de fora.
+- **Brinquedos:** bolhas, bola e avião vivem em uma janela transparente que deixa os cliques passarem; o jogo só lê a posição
+  do ponteiro. Quatro teclas seguidas, tela cheia, bloqueio ou o Pingo escondido encerram. Pedidos pelo menu ou por voz valem
+  mesmo com as brincadeiras desligadas. É um brinquedo de cada vez.
 - **Soco:** o ponto do clique, medido na altura dele, escolhe entre cabeça, rosto (de cada lado), barriga e pé. Golpes seguidos
   recomeçam a animação e, somando muitos, ele cai tonto.
 - **Papéis:** `Papel::Programador` entra com um editor à vista (conferido a cada 5 segundos) e sorteia os atos;
@@ -250,13 +264,14 @@ Desligado por padrão. Tudo acontece no computador, e nenhum som vai para o disc
 |---|---|---|
 | Receber o som | `microfone.rs` | WASAPI em modo compartilhado, 16 kHz mono; sai da frente se outro programa pedir o microfone só para ele |
 | Perceber "ei Pingo" | `chamado.rs` | reconhecedor do Windows (SAPI) com uma gramática só dessas frases |
-| Saber quando a pessoa terminou | `fala.rs` | volume contra o ruído da sala; guarda os últimos segundos na memória |
+| Saber quando a pessoa terminou | `fala.rs` | volume contra o ruído da sala; guarda os últimos segundos na memória. A transcrição começa já na primeira pausa e, se a pessoa continuar, é refeita |
 | Transformar em texto | `transcricao.rs` | `whisper-cli` em um processo que só vive durante a frase |
 | Entender e gravar | `painel/src/listas/comando.ts` | as mesmas regras de leitura do painel, em uma janela escondida |
 
 - O modelo `ggml-small-q5_1` (190 MB) é baixado quando a pessoa liga a escuta. Ele ocupa cerca de 700 MB de memória por
   uns 3 segundos a cada pedido; escutando, só o reconhecedor do Windows fica carregado.
 - O que a pessoa disse só vira registro nas listas: nenhuma frase executa comando, abre programa ou envia algo.
+- Na versão de desenvolvimento, `PINGO_GRAVACAO` com um WAV de 16 kHz mono faz as vezes do microfone.
 - Microfone aberto impede o PC de dormir. Por isso ele o fecha com a tela bloqueada ou após 10 minutos sem uso.
 
 ### Falar (`src/voz.rs`)

@@ -14,6 +14,7 @@ mod janela;
 mod janelas;
 mod maos;
 mod menu;
+mod pega_pega;
 mod piadas;
 mod programador;
 mod ritmo;
@@ -21,9 +22,10 @@ mod sprites;
 mod tela;
 mod tela_cheia;
 
+pub use brincadeiras::Tipo as Brincadeira;
 pub use fichas::{Anim, Lado};
 pub use janela::{Controle, Pedido, Situacao, a_vista, iniciar};
-pub use maos::{ausente, listar as janelas_abertas, sem_uso, tela_bloqueada};
+pub use maos::{ausente, listar as janelas_abertas, sem_uso, tela_bloqueada, ultimo_uso};
 pub use menu::{
     Area, CONTORNO, Cor, FUNDO_ALTO, FUNDO_BAIXO, Pincel, ROXO, TEXTO, TEXTO_FRACO, cor_da_luz, fonte,
 };

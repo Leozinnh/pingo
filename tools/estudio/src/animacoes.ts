@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { V3 } from './formas';
 import { ANIMACOES_DO_CORPO, esconderCorpo } from './corpo';
+import { GESTOS, esconderGestos } from './gestos';
 import { alcancar, type Pingo } from './modelo';
 import { MODOS, esconderModos } from './modos';
 
@@ -32,6 +33,7 @@ export function neutra(p: Pingo): Pose {
   p.luzTela.intensity = 0;
   esconderModos(p);
   esconderCorpo(p);
+  esconderGestos(p);
   p.teclas.forEach(t => { t.position.y = 2.2; });
   [...p.confete, ...p.estrelas, ...p.poeira, ...p.passaros.map(b => b.g)].forEach(o => { o.visible = false; });
   return {
@@ -410,6 +412,7 @@ export const ANIMACOES: Record<string, Animacao> = {
   recuperar: { pose: recuperar, quadros: 45, fps: 30, repete: false, giro: 0.2, doisLados: false },
   ...MODOS,
   ...ANIMACOES_DO_CORPO,
+  ...GESTOS,
 };
 
 /** u de cada quadro: no ciclo, o último não repete o primeiro. */

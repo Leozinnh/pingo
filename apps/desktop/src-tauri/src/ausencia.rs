@@ -1,19 +1,24 @@
 //! A bagunça que o Pingo faz quando a pessoa some: enfeita, "apaga" ou "quebra" a tela.
 //!
 //! É só desenho em uma janela transparente por cima de tudo. Nada da tela é lido, copiado ou
-//! mudado, os cliques passam direto e o computador dorme e bloqueia na hora de sempre. Qualquer
-//! toque no mouse ou no teclado tira tudo.
+//! mudado (só as falhas do modo hacker, em `falhas`, copiam a imagem para entortá-la), os cliques
+//! passam direto e o computador dorme e bloqueia na hora de sempre. Qualquer toque no mouse ou no
+//! teclado tira tudo.
 
+pub mod brinquedos;
 mod cenas;
+mod falhas;
 mod festa;
 mod palco;
 mod papel;
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use cenas::{CENAS, Cena, Elenco, Lugar, Saco};
+pub use palco::CLASSE;
 use palco::{Monitor, Palco};
 use papel::Sorte;
 use windows::Win32::System::Power::{CallNtPowerInformation, POWER_INFORMATION_LEVEL};
@@ -41,7 +46,8 @@ const FALAS: [&str; 5] = [
 ];
 
 static LIGADA: AtomicBool = AtomicBool::new(false);
-static EM_FESTA: AtomicBool = AtomicBool::new(false);
+/// Um show que a pessoa pediu está na tela: a festa ou as falhas. A bagunça dá lugar a ele.
+static EM_SHOW: AtomicBool = AtomicBool::new(false);
 static SACO: Mutex<Saco> = Mutex::new(Saco::novo());
 
 pub fn ligar(ligada: bool) {
@@ -56,7 +62,7 @@ pub fn iniciar(pingo: Controle, descansando: impl Fn() -> bool + Send + 'static)
 
 /// Joga confete, cartas e estrelas no monitor principal. Volta na hora.
 pub fn festa(segundos: f64) {
-    if !mascote::telas_cheias().is_empty() || EM_FESTA.swap(true, Ordering::Relaxed) {
+    if !mascote::telas_cheias().is_empty() || EM_SHOW.swap(true, Ordering::Relaxed) {
         return;
     }
     let abriu = std::thread::Builder::new().name("festa".into()).spawn(move || {
@@ -68,11 +74,37 @@ pub fn festa(segundos: f64) {
                 apresentar(&mut [(palco, Box::new(cena))], &mut Elenco::default(), &mut || false);
             }
         }
-        EM_FESTA.store(false, Ordering::Relaxed);
+        EM_SHOW.store(false, Ordering::Relaxed);
     });
     if abriu.is_err() {
-        EM_FESTA.store(false, Ordering::Relaxed);
+        EM_SHOW.store(false, Ordering::Relaxed);
     }
+}
+
+/// Faz a imagem dos monitores falhar, para o modo hacker, até o fim do roteiro ou até `parar`.
+pub fn falhar(parar: impl Fn() -> bool + Send + 'static) -> Option<JoinHandle<()>> {
+    if !mascote::telas_cheias().is_empty() || EM_SHOW.swap(true, Ordering::Relaxed) {
+        return None;
+    }
+    let encenar = move || {
+        por_monitor();
+        let mut palcos: Vec<(Palco, Box<dyn Cena>)> = escolher(palco::monitores())
+            .iter()
+            .filter_map(|m| {
+                let cena = falhas::Falhas::novas(lugar(m), m, sorte().0);
+                Some((Palco::abrir(m).ok()?, Box::new(cena) as Box<dyn Cena>))
+            })
+            .collect();
+        if !palcos.is_empty() {
+            apresentar(&mut palcos, &mut Elenco::default(), &mut || parar());
+        }
+        EM_SHOW.store(false, Ordering::Relaxed);
+    };
+    let abriu = std::thread::Builder::new().name("falhas".into()).spawn(encenar);
+    if abriu.is_err() {
+        EM_SHOW.store(false, Ordering::Relaxed);
+    }
+    abriu.ok()
 }
 
 /// O que pode impedir a brincadeira.
@@ -156,6 +188,9 @@ fn vigiar(pingo: Controle, descansando: impl Fn() -> bool) {
         let comeco = Instant::now();
         let mut conferiu = Instant::now();
         aprontar(pingo, None, &mut || {
+            if EM_SHOW.load(Ordering::Relaxed) {
+                return true;
+            }
             if conferiu.elapsed() < Duration::from_secs(1) {
                 return false;
             }
@@ -223,6 +258,7 @@ fn apresentar(
         palco.limpar();
         palco.opaco(0.0);
     }
+    let quadro = palcos.iter().map(|(_, cena)| cena.quadro()).min().unwrap_or(QUADRO);
     let mut antes = Instant::now();
     loop {
         palco::ouvir_o_windows();
@@ -251,7 +287,7 @@ fn apresentar(
             palco.opaco(f64::min(entrou, TROCA - saindo) / TROCA);
             palco.mostrar();
         }
-        std::thread::sleep(QUADRO.saturating_sub(comeco.elapsed()));
+        std::thread::sleep(quadro.saturating_sub(comeco.elapsed()));
     }
 }
 

@@ -209,7 +209,8 @@ pub struct Pingo {
     /// O ato que começa assim que ele acabar de sentar ou de levantar.
     depois: Option<(Anim, f64)>,
     novo_ato: Option<Anim>,
-    ultimo_gesto: Option<Anim>,
+    /// Os gestos que ele já fez nesta rodada.
+    feitos: Vec<Anim>,
     /// Segundos que faltam do passeio entre um trabalho e outro.
     esticar: f64,
     /// Segundos que faltam para fechar o bico.
@@ -254,7 +255,7 @@ impl Pingo {
             papel: Papel::Nenhum,
             depois: None,
             novo_ato: None,
-            ultimo_gesto: None,
+            feitos: Vec::new(),
             esticar: 0.0,
             falando: 0.0,
             golpes: 0.0,
@@ -622,7 +623,7 @@ impl Pingo {
         if self.pausa != Pausa::Nenhuma {
             return self.ficar_parado();
         }
-        if self.seguir_o_papel(None) {
+        if self.seguir_o_papel(None) || self.quis_se_distrair() {
             return;
         }
         if self.apoio.is_some() {
@@ -993,7 +994,7 @@ mod testes {
     fn corpo_nunca_muda_de_direcao_de_repente() {
         let mut p = no_chao(MUNDO, 8);
         ate(&mut p, |p| p.giro.is_none());
-        let (mut angulo, mut assustou_de_lado) = (p.angulo, false);
+        let (mut angulo, mut encenava, mut assustou_de_lado) = (p.angulo, false, false);
         for i in 0..200_000 {
             if i % 997 == 0 {
                 p.mouse_entrou();
@@ -1005,8 +1006,13 @@ mod testes {
             p.tique(DT);
             let c = p.cena();
             let mostrado = if c.anim == Anim::Girar { p.angulo } else { c.anim.ficha().giro };
-            assert!((mostrado - angulo).abs() < 0.18, "virou de {angulo} para {mostrado}");
-            angulo = mostrado;
+            // Entrando e saindo de um ato, uma imagem se dissolve na outra.
+            let encenando = matches!(p.estado, Estado::Ato { .. });
+            assert!(
+                encenando || encenava || (mostrado - angulo).abs() < 0.18,
+                "virou de {angulo} para {mostrado}"
+            );
+            (angulo, encenava) = (mostrado, encenando);
         }
         assert!(assustou_de_lado);
     }

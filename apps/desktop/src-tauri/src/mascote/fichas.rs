@@ -62,6 +62,27 @@ pub enum Anim {
     Cochilo,
     /// Explica o problema para um pato de borracha.
     Pato,
+    /// Dá tchauzinho com a asa.
+    Acenar,
+    /// Estica o corpo todo e boceja.
+    Espreguicar,
+    Dancar,
+    /// Joga três bolinhas para o alto.
+    Malabarismo,
+    /// Tira uma foto dele mesmo, com flash.
+    Selfie,
+    Guitarra,
+    /// Segura, segura… e espirra.
+    Espirro,
+    /// A bola cresce até estourar no bico.
+    Chiclete,
+    Pizza,
+    /// Procura o erro com uma lupa.
+    Lupa,
+    /// Lança um foguetinho.
+    Deploy,
+    /// O notebook pega fogo, e ele apaga com o extintor.
+    Incendio,
 }
 
 #[derive(Deserialize, Debug)]
@@ -111,7 +132,7 @@ impl Anim {
     ];
 
     /// Só são abertas quando aparecem, e não ficam na memória depois.
-    pub const RARAS: [Anim; 25] = [
+    pub const RARAS: [Anim; 37] = [
         Anim::Falar(Lado::Esq),
         Anim::Falar(Lado::Dir),
         Anim::FalarSentado(Lado::Esq),
@@ -137,6 +158,18 @@ impl Anim {
         Anim::Compilou,
         Anim::Cochilo,
         Anim::Pato,
+        Anim::Acenar,
+        Anim::Espreguicar,
+        Anim::Dancar,
+        Anim::Malabarismo,
+        Anim::Selfie,
+        Anim::Guitarra,
+        Anim::Espirro,
+        Anim::Chiclete,
+        Anim::Pizza,
+        Anim::Lupa,
+        Anim::Deploy,
+        Anim::Incendio,
     ];
 
     /// Os que respondem a um clique, e por isso não podem demorar.
@@ -195,6 +228,18 @@ impl Anim {
             Anim::Compilou => "compilou",
             Anim::Cochilo => "cochilo",
             Anim::Pato => "pato",
+            Anim::Acenar => "acenar",
+            Anim::Espreguicar => "espreguicar",
+            Anim::Dancar => "dancar",
+            Anim::Malabarismo => "malabarismo",
+            Anim::Selfie => "selfie",
+            Anim::Guitarra => "guitarra",
+            Anim::Espirro => "espirro",
+            Anim::Chiclete => "chiclete",
+            Anim::Pizza => "pizza",
+            Anim::Lupa => "lupa",
+            Anim::Deploy => "deploy",
+            Anim::Incendio => "incendio",
         }
     }
 

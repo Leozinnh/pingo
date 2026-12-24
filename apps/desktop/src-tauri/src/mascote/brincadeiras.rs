@@ -6,8 +6,10 @@
 use std::f64::consts::TAU;
 
 use super::estado::{Acaso, Mundo, Pingo, mao_ate_os_pes};
-use super::fichas::Lado;
+use super::fichas::{Anim, Lado};
+use super::pega_pega::{Andamento, PegaPega, VEZES};
 use super::piadas::{self, Piadas, sortear};
+use crate::ausencia::brinquedos::{Brinquedo, Placar};
 use crate::pomodoro::relogio::pressa;
 
 /// Em pixels da tela.
@@ -74,6 +76,12 @@ pub trait Computador {
     /// Mostra o balão e diz por quantos segundos ele fica.
     fn dizer(&mut self, texto: &str) -> f64;
     fn calar(&mut self);
+    /// Põe um brinquedo na tela, saindo deste ponto. Falso se a tela estiver ocupada.
+    fn soltar_brinquedo(&mut self, brinquedo: Brinquedo, de: (f64, f64), chao: f64) -> bool;
+    fn guardar_brinquedo(&mut self);
+    fn brinquedo_na_tela(&self) -> bool;
+    /// Como foi com o último brinquedo, uma vez só. Interrompido, não há placar.
+    fn placar(&mut self) -> Option<Placar>;
 }
 
 /// Segundos entre uma brincadeira e outra.
@@ -145,12 +153,26 @@ const LIMITE_COMENTARIO: f64 = 20.0;
 const LIMITE_GUARDADA: f64 = 600.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tipo {
+pub enum Tipo {
     Oi,
     Piada,
     Ponteiro,
     Janela,
+    Brinquedo(Brinquedo),
+    PegaPega,
 }
+
+/// As que a pessoa pode pedir. Nenhuma mexe no ponteiro nem nas janelas.
+const JOGOS: [Tipo; 4] = [
+    Tipo::Brinquedo(Brinquedo::Bolhas),
+    Tipo::Brinquedo(Brinquedo::Bola),
+    Tipo::Brinquedo(Brinquedo::Aviao),
+    Tipo::PegaPega,
+];
+/// Segundos tentando se levantar para uma brincadeira pedida.
+const LIMITE_PEDIDA: f64 = 6.0;
+/// Do chão ao bico.
+const BICO: f64 = 82.0;
 
 /// Uma janela fora do lugar por culpa do Pingo.
 #[derive(Clone, Debug)]
@@ -248,7 +270,7 @@ struct Brincadeira {
 }
 
 /// Percebe o que o usuário faz com o mouse e o teclado durante a brincadeira.
-struct Vigia {
+pub struct Vigia {
     mouse: (i32, i32),
     uso: u32,
     /// Quanto o mouse andou no último piscar de olhos.
@@ -257,20 +279,20 @@ struct Vigia {
     conferencia: f64,
 }
 
-struct Notou {
+pub struct Notou {
     /// Quanto o usuário andou com o mouse desde a última olhada.
     andou: (i32, i32),
     firme: bool,
     /// Clicou, digitou, ou abriu algo em tela cheia.
-    ocupado: bool,
+    pub ocupado: bool,
 }
 
 impl Vigia {
-    fn novo(pc: &impl Computador) -> Vigia {
+    pub fn novo(pc: &impl Computador) -> Vigia {
         Vigia { mouse: pc.mouse(), uso: pc.ultimo_uso(), forca: 0.0, teclas: 0.0, conferencia: 0.0 }
     }
 
-    fn olhar(&mut self, dt: f64, escala: f64, pc: &impl Computador) -> Notou {
+    pub fn olhar(&mut self, dt: f64, escala: f64, pc: &impl Computador) -> Notou {
         let (mouse, uso) = (pc.mouse(), pc.ultimo_uso());
         let andou = (mouse.0 - self.mouse.0, mouse.1 - self.mouse.1);
         self.forca = self.forca * (-dt / MEMORIA).exp() + f64::hypot(andou.0 as f64, andou.1 as f64);
@@ -303,6 +325,13 @@ pub struct Brincadeiras {
     saco: Vec<Tipo>,
     piadas: Piadas,
     atual: Option<Brincadeira>,
+    /// Há um brinquedo na tela.
+    brinquedo: bool,
+    pega_pega: Option<PegaPega>,
+    /// Pedida pela pessoa, e por quantos segundos ele ainda tenta começar.
+    pedida: Option<(Tipo, f64)>,
+    /// Os jogos que ainda não saíram, quando a pessoa pede qualquer um.
+    jogos: Vec<Tipo>,
     acaso: Acaso,
 }
 
@@ -316,11 +345,15 @@ impl Brincadeiras {
             saco: Vec::new(),
             piadas: Piadas::default(),
             atual: None,
+            brinquedo: false,
+            pega_pega: None,
+            pedida: None,
+            jogos: Vec::new(),
             acaso: Acaso(semente | 1),
         };
         nova.agendar(PRIMEIRO_INTERVALO);
         // Começa por uma travessura: quem deixou ligado não quer só piada.
-        (nova.proxima, nova.saco) = (Tipo::Ponteiro, vec![Tipo::Piada, Tipo::Janela]);
+        (nova.proxima, nova.saco) = (Tipo::Ponteiro, vec![Tipo::Janela, JOGOS[0], JOGOS[1]]);
         nova
     }
 
@@ -336,6 +369,12 @@ impl Brincadeiras {
     /// Para na hora, com tudo de volta no lugar.
     pub fn parar(&mut self, pingo: &mut Pingo, pc: &mut impl Computador) {
         pc.calar();
+        if self.brinquedo || self.pega_pega.take().is_some() {
+            pc.guardar_brinquedo();
+            self.brinquedo = false;
+            pingo.largar();
+            self.agendar(INTERVALO);
+        }
         let Some(mut atual) = self.atual.take() else { return };
         pingo.largar();
         if let Some(janela) = &mut atual.janela
@@ -347,13 +386,127 @@ impl Brincadeiras {
         self.agendar(INTERVALO);
     }
 
-    /// Conta a próxima piada na hora, mesmo com as brincadeiras desligadas.
-    pub fn contar_piada(&mut self, pingo: &mut Pingo, pc: &mut impl Computador) {
+    /// A pessoa pediu esta, ou um jogo qualquer. Vale mesmo com as brincadeiras desligadas, e
+    /// começa assim que ele estiver em pé e quieto.
+    pub fn pedir(&mut self, tipo: Option<Tipo>) {
+        let tipo = tipo.unwrap_or_else(|| {
+            if self.jogos.is_empty() {
+                self.jogos = JOGOS.to_vec();
+            }
+            let i = sortear(&self.jogos, &mut self.acaso);
+            self.jogos.swap_remove(i)
+        });
+        self.pedida = Some((tipo, LIMITE_PEDIDA));
+    }
+
+    /// Falso se ainda não há nada pedido, ou se não dá para começar já.
+    fn atender(&mut self, dt: f64, pingo: &mut Pingo, pc: &mut impl Computador) -> bool {
+        let Some((tipo, resta)) = &mut self.pedida else { return false };
+        if !pingo.sossegado() && !pingo.brincando() {
+            return false;
+        }
+        *resta -= dt;
+        let tipo = if *resta > 0.0 { *tipo } else { Tipo::Piada };
         self.parar(pingo, pc);
-        pingo.ficar_quieto(pc.dizer(self.piadas.proxima(&mut self.acaso)));
+        if pc.brinquedo_na_tela() {
+            // O anterior ainda está sendo guardado.
+            pc.guardar_brinquedo();
+        } else if self.brincar_de(tipo, pingo, pc) {
+            self.pedida = None;
+        }
+        true
+    }
+
+    /// Falso se ele ainda está se levantando.
+    fn brincar_de(&mut self, tipo: Tipo, pingo: &mut Pingo, pc: &mut impl Computador) -> bool {
+        match tipo {
+            Tipo::PegaPega if !pingo.livre() => {
+                if pingo.sentado() {
+                    pingo.preparar();
+                } else {
+                    // Larga o computador, se estiver programando.
+                    pingo.ficar_quieto(0.5);
+                }
+                return false;
+            }
+            Tipo::PegaPega => {
+                pingo.marcar_lugar();
+                self.pega_pega = Some(PegaPega::novo(pc));
+                self.dizer_uma(&piadas::PEGA_PEGA, pingo, pc);
+            }
+            Tipo::Brinquedo(brinquedo) => {
+                let (cena, mundo) = (pingo.cena(), *pingo.mundo());
+                let bico = (cena.x, cena.y - BICO * mundo.escala);
+                if !pc.soltar_brinquedo(brinquedo, bico, mundo.chao) {
+                    return self.brincar_de(Tipo::Piada, pingo, pc);
+                }
+                self.brinquedo = true;
+                let (anim, frases) = match brinquedo {
+                    Brinquedo::Bolhas => (Anim::Chiclete, &piadas::BOLHAS),
+                    Brinquedo::Bola => (Anim::Malabarismo, &piadas::BOLA),
+                    Brinquedo::Aviao => (Anim::Acenar, &piadas::AVIAO),
+                };
+                pc.dizer(frases[sortear(frases, &mut self.acaso)]);
+                pingo.atuar(anim, 0.0);
+            }
+            _ => {
+                pingo.ficar_quieto(pc.dizer(self.piadas.proxima(&mut self.acaso)));
+                self.agendar(INTERVALO);
+            }
+        }
+        true
+    }
+
+    fn dizer_uma(&mut self, frases: &[&str], pingo: &mut Pingo, pc: &mut impl Computador) {
+        pingo.ficar_quieto(pc.dizer(frases[sortear(frases, &mut self.acaso)]));
+    }
+
+    /// Cuida do brinquedo ou do pega-pega em andamento. Falso se não há nenhum.
+    fn jogar(&mut self, dt: f64, pingo: &mut Pingo, pc: &mut impl Computador) -> bool {
+        if self.brinquedo {
+            // Nesta ordem: o placar é anotado antes de o brinquedo sair da tela.
+            let acabou = !pc.brinquedo_na_tela();
+            if let Some(placar) = pc.placar() {
+                self.brinquedo = false;
+                self.contar_como_foi(piadas::placar(placar), pingo, pc);
+            } else if acabou {
+                self.brinquedo = false;
+                self.agendar(INTERVALO);
+            }
+            return true;
+        }
+        let Some(pega_pega) = &mut self.pega_pega else { return false };
+        match pega_pega.tique(dt, pingo, &mut self.acaso, pc) {
+            Andamento::Jogando => {}
+            Andamento::Interrompido => self.parar(pingo, pc),
+            Andamento::Acabou(pegadas) => {
+                self.pega_pega = None;
+                pingo.largar();
+                self.contar_como_foi(piadas::pegadas(pegadas, VEZES), pingo, pc);
+            }
+        }
+        true
+    }
+
+    fn contar_como_foi(
+        &mut self,
+        (texto, foi_bem): (String, bool),
+        pingo: &mut Pingo,
+        pc: &mut impl Computador,
+    ) {
+        let segundos = pc.dizer(&texto);
+        if foi_bem {
+            pingo.festejar();
+        } else {
+            pingo.ficar_quieto(segundos);
+        }
+        self.agendar(INTERVALO);
     }
 
     pub fn tique(&mut self, dt: f64, pingo: &mut Pingo, pc: &mut impl Computador) {
+        if self.atender(dt, pingo, pc) || self.jogar(dt, pingo, pc) {
+            return;
+        }
         if let Some(mut atual) = self.atual.take() {
             if atual.tique(dt, pingo, pc) {
                 self.atual = Some(atual);
@@ -406,14 +559,16 @@ impl Brincadeiras {
             self.atual = Some(nova);
             return;
         }
-        let oi = self.proxima == Tipo::Oi;
-        let texto = if oi { piadas::OI } else { self.piadas.proxima(&mut self.acaso) };
-        pingo.ficar_quieto(pc.dizer(texto));
-        self.agendar(if oi { DEPOIS_DO_OI } else { INTERVALO });
-        if oi {
+        if self.proxima == Tipo::Oi {
+            pingo.ficar_quieto(pc.dizer(piadas::OI));
+            self.agendar(DEPOIS_DO_OI);
             // Quem acabou de ligar quer ver uma travessura.
             self.proxima = Tipo::Ponteiro;
+            return;
         }
+        let tipo = if self.paciencia > 0 && pc.ponteiro_visivel() { self.proxima } else { Tipo::Piada };
+        self.paciencia = self.paciencia.saturating_sub(1);
+        self.brincar_de(tipo, pingo, pc);
     }
 
     fn agendar(&mut self, (min, max): (f64, f64)) {
@@ -421,6 +576,7 @@ impl Brincadeiras {
         self.paciencia = PACIENCIA;
         if self.saco.is_empty() {
             self.saco = vec![Tipo::Piada, Tipo::Ponteiro, Tipo::Janela];
+            self.saco.extend(JOGOS);
         }
         let i = sortear(&self.saco, &mut self.acaso);
         self.proxima = self.saco.swap_remove(i);
@@ -830,6 +986,11 @@ mod testes {
         movimentos: usize,
         /// O usuário anda isto com o mouse a cada quadro.
         empurrao: (i32, i32),
+        soltos: Vec<Brinquedo>,
+        /// A tela não aceita brinquedos.
+        cheia: bool,
+        na_tela: bool,
+        placar: Option<Placar>,
     }
 
     impl Computador for Falso {
@@ -877,6 +1038,22 @@ mod testes {
         fn calar(&mut self) {
             self.falando = false;
         }
+        fn soltar_brinquedo(&mut self, brinquedo: Brinquedo, _: (f64, f64), _: f64) -> bool {
+            if !self.cheia {
+                self.soltos.push(brinquedo);
+                self.na_tela = true;
+            }
+            !self.cheia
+        }
+        fn guardar_brinquedo(&mut self) {
+            self.na_tela = false;
+        }
+        fn brinquedo_na_tela(&self) -> bool {
+            self.na_tela
+        }
+        fn placar(&mut self) -> Option<Placar> {
+            self.placar.take()
+        }
     }
 
     fn em(r: Retangulo, x: i32, y: i32) -> Retangulo {
@@ -920,6 +1097,10 @@ mod testes {
                 falando: false,
                 movimentos: 0,
                 empurrao: (0, 0),
+                soltos: vec![],
+                cheia: false,
+                na_tela: false,
+                placar: None,
             };
             Cenario { b, p, pc }
         }
@@ -1278,7 +1459,7 @@ mod testes {
     #[test]
     fn sem_nada_ao_alcance_acaba_contando_uma_piada() {
         let mut c = Cenario::novo(Tipo::Janela);
-        for _ in 0..200 {
+        for _ in 0..100 {
             c.pc.uso = c.pc.relogio - 10.0;
             c.segundos(1.0);
         }
@@ -1297,16 +1478,111 @@ mod testes {
         for s in 0..4 * 3600 {
             c.pc.uso = c.pc.relogio - 10.0;
             let falas = c.pc.falas.len();
+            c.pc.na_tela = false;
+            let jogava = c.b.pega_pega.is_some();
             c.segundos(1.0);
-            if c.pc.falas.len() > falas {
+            // O fim do pega-pega vem logo depois do convite.
+            if c.pc.falas.len() > falas && !jogava {
                 quando.push(s);
             }
         }
         // Umas 55 em quatro horas, e nunca menos de dois minutos entre duas.
         assert!((30..=100).contains(&quando.len()), "{} em quatro horas", quando.len());
         assert!(quando[0] <= 90, "a primeira travessura vem logo");
-        assert!(quando[1..].windows(2).all(|q| q[1] - q[0] >= 120));
+        let perto: Vec<_> = quando[1..].windows(2).map(|q| q[1] - q[0]).filter(|s| *s < 120).collect();
+        assert!(perto.is_empty(), "{perto:?}");
         assert!(c.pc.movimentos > 0);
+        let brinquedos = [Brinquedo::Bolhas, Brinquedo::Bola, Brinquedo::Aviao];
+        assert!(brinquedos.iter().all(|b| c.pc.soltos.contains(b)), "{:?}", c.pc.soltos);
+    }
+
+    #[test]
+    fn solta_o_brinquedo_pedido_mesmo_desligado_e_conta_como_foi() {
+        let mut c = Cenario::novo(Tipo::Piada);
+        c.b.ligada = false;
+        c.b.pedir(Some(Tipo::Brinquedo(Brinquedo::Bolhas)));
+        c.segundos(1.0);
+        assert_eq!(c.pc.soltos, [Brinquedo::Bolhas]);
+        assert_eq!((c.p.cena().anim, c.pc.falas.len()), (Anim::Chiclete, 1));
+        c.segundos(10.0);
+        (c.pc.placar, c.pc.na_tela) =
+            (Some(Placar { brinquedo: Brinquedo::Bolhas, pontos: 12, total: 18 }), false);
+        c.segundos(0.1);
+        assert!(c.pc.falas[1].contains("12"), "{:?}", c.pc.falas);
+        c.segundos(600.0);
+        assert_eq!(c.pc.falas.len(), 2);
+    }
+
+    #[test]
+    fn outro_pedido_guarda_o_brinquedo_que_estava_na_tela() {
+        let mut c = Cenario::novo(Tipo::Piada);
+        c.b.ligada = false;
+        c.b.pedir(Some(Tipo::Brinquedo(Brinquedo::Bola)));
+        c.segundos(5.0);
+        c.b.pedir(Some(Tipo::Brinquedo(Brinquedo::Aviao)));
+        c.segundos(5.0);
+        assert_eq!(c.pc.soltos, [Brinquedo::Bola, Brinquedo::Aviao]);
+        // Sem lugar na tela, vale uma piada.
+        (c.pc.cheia, c.pc.na_tela) = (true, false);
+        c.b.pedir(None);
+        c.b.pedir(Some(Tipo::Brinquedo(Brinquedo::Bola)));
+        c.segundos(5.0);
+        assert_eq!((c.pc.soltos.len(), c.pc.falas.len()), (2, 3));
+    }
+
+    #[test]
+    fn no_pega_pega_foge_do_mouse_e_volta_para_o_lugar() {
+        for modo in [Modo::Passear, Modo::Parado, Modo::Cantinho] {
+            let mut c = Cenario::novo(Tipo::Piada);
+            c.b.ligada = false;
+            c.p.escolheu_modo(modo);
+            c.segundos(60.0);
+            let lugar = c.p.cena().x;
+            c.b.pedir(Some(Tipo::PegaPega));
+            c.ate("começar", |c| c.b.pega_pega.is_some());
+            let (mut correu, mut mais_longe) = (false, 0.0f64);
+            for _ in 0..60 * 60 {
+                if c.b.pega_pega.is_none() {
+                    break;
+                }
+                // O mouse vai atrás dele, mais rápido que uma corridinha.
+                let falta = c.p.cena().x - c.pc.mouse.0 as f64;
+                let anda = falta.clamp(-9.0, 9.0) as i32;
+                c.pc.mouse = (c.pc.mouse.0 + anda, 980);
+                if anda != 0 {
+                    c.pc.uso = c.pc.relogio;
+                }
+                c.passo(DT);
+                correu |= c.p.brincando();
+                mais_longe = mais_longe.max((c.p.cena().x - lugar).abs());
+            }
+            assert!(c.b.pega_pega.is_none() && correu, "{modo:?}");
+            assert_eq!(c.pc.falas.last().unwrap(), &piadas::pegadas(Some(VEZES), VEZES).0, "{modo:?}");
+            assert!(mais_longe > 200.0 && c.pc.movimentos == 0, "{modo:?}: {mais_longe}");
+            if modo != Modo::Passear {
+                c.pc.mouse = (900, 200);
+                c.ate("voltar", |c| c.p.cena().x == lugar);
+            }
+        }
+    }
+
+    #[test]
+    fn digitar_acaba_com_o_pega_pega_sem_comentario() {
+        let mut c = Cenario::novo(Tipo::Piada);
+        c.b.ligada = false;
+        c.b.pedir(Some(Tipo::PegaPega));
+        c.ate("começar", |c| c.b.pega_pega.is_some());
+        for _ in 0..3 {
+            c.pc.uso = c.pc.relogio;
+            c.segundos(0.1);
+        }
+        assert!(c.b.pega_pega.is_none() && c.p.livre());
+        assert_eq!(c.pc.falas.len(), 1);
+        // E, sem ninguém por perto, ele desiste.
+        c.b.pedir(Some(Tipo::PegaPega));
+        c.pc.mouse = (c.p.cena().x as i32, 100);
+        c.segundos(20.0);
+        assert_eq!(c.pc.falas.last().unwrap(), &piadas::pegadas(None, VEZES).0);
     }
 
     #[test]

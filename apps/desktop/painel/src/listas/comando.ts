@@ -10,6 +10,7 @@ import {
   AVISO, diaParaConferir, diaPorExtenso, escreverHora, escreverPreco, escreverQuantidade, lerCompra, lerCompromisso, lerDesejo,
   lerTarefa, maiuscula, simplificar, somarDias, type Momento,
 } from "./leitura.ts";
+import { lerDesligar, type Desligar } from "./desligar.ts";
 import { avisosDeSempre, avisosPossiveis, contarDe } from "./repeticao.ts";
 
 export type Anotado = { linhas: [string, string] } & (
@@ -22,7 +23,8 @@ export type Anotado = { linhas: [string, string] } & (
 /** Como `Comando`, em `src-tauri/src/comandos/mod.rs`. */
 export type Comando =
   | "cache" | "dns" | "lixeira" | "bloquear" | "gerenciador" | "estado"
-  | "abracadabra" | "hackear" | "piada" | "danca";
+  | "abracadabra" | "hackear" | "piada" | "danca" | "guitarra" | "selfie" | "malabarismo"
+  | "brincar" | "bolhas" | "bola" | "aviao" | "pega_pega" | Desligar;
 /**
  * `resposta`: ele mesmo sabe responder, sem internet. `conversa`: falaram com ele, mas não é nada que ele
  * conheça; é a frase sem o nome dele. `falta: "dia"`: é da agenda, mas não disseram quando.
@@ -51,7 +53,7 @@ const CORTESIA = regra(
   "^(?:por favor|voce (?:pode|poderia)|(?:sera que )?(?:voce )?(?:pode|poderia)|(?:eu )?(?:quero|queria|gostaria)(?: que)?(?: voce)?|(?:eu )?preciso(?: que voce)?|entao|ai|tambem)" +
     `${FIM}[ ,.:;-]*`,
 );
-const FAVOR_NO_FIM = regra("[ ,.;-]+(?:por favor|ta bom|ta|ok|obrigad[ao]|valeu|pingo)[ .!?]*$");
+const FAVOR_NO_FIM = regra("[ ,.;-]+(?:por favor|pra mim|para mim|ta bom|ta|ok|obrigad[ao]|valeu|pingo)[ .!?]*$");
 
 /** O verbo já diz para onde vai, se a pessoa não disser. */
 const VERBOS: [padrao: RegExp, jeito: "agenda" | "lembrar" | "anotar" | "comprar" | "outro"][] = (
@@ -74,10 +76,14 @@ const NO_PC = "(?: d[eo](?:st?e|ss?e)?(?: meu)? (?:computador|pc|windows|sistema
 /** O transcritor nem sempre conhece "cache" e "DNS", e escreve o que ouviu. */
 const CACHE = "(?:memoria )?(?:caches?|cash|cashe|cache[st]?|caixe|caxe|cachi|quech[ei]|kesh|cach)";
 const DNS = "(?:d ?[.-]? ?n ?[.-]? ?s\\.?|dnis|denis|de ?ene ?esse|dene ?esse)";
+/** "Hackeie" não é palavra que ele conheça: vira "hack e", "traquei", "rakeria". Assim solto, só com um alvo depois. */
+const HACKEIE = "(?:h|r|tr)a(?:ck|kh?|qu|c(?![ei]))(?:[rh]{0,2}[ei][a-z]{0,4})?(?: ?(?:e|i|ei|ai|em))?";
+const ALVO = "(?:ai|ele|(?:a )?tudo(?: bem| ai| a| ja)?|(?:o |a |ao |esse |este |essa )?(?:meu |minha )?(?:computador|pc|sistema|maquina|notebook|nasa|mundo))";
 /**
  * Só vale a frase inteira: "adicione na lista de tarefas limpar o cache" continua sendo uma tarefa,
  * e "limpar o cache do cliente amanhã" não apaga nada.
  */
+const JOGAR = "(?:(?:(?:vamos|bora|vem|quero) )?(?:brincar|brinca|jogar|joga|brinque) (?:de |com )?)?";
 const COMANDOS: [padrao: RegExp, comando: Comando][] = (
   [
     [`${LIMPAR}${O} (?:${CACHE}|(?:arquivos? |pasta )?(?:temporarios?|temp))${NO_PC}`, "cache"],
@@ -95,13 +101,85 @@ const COMANDOS: [padrao: RegExp, comando: Comando][] = (
     ],
     ["a ?bra[ -]?[ck]a[ -]?d?abra|(?:(?:faz|faca|fazer|mostra|mostre)(?: ai)?(?: uma?| a| o)? )?(?:magicas?|truques?(?: de magica)?)", "abracadabra"],
     [
-      "(?:(?:ativ|lig)(?:a|e|ar) (?:o )?)?modo (?:hacker|raquer|raker)|(?:[hr]a(?:ck|c|k|qu)(?:e{0,2}i(?:a|e|ar|o)?|e|ear|er)|a(?:ck|qu)ei[ae])(?: (?:ai|tudo|ele|(?:o |a |ao |esse |este |essa )?(?:meu |minha )?(?:computador|pc|sistema|maquina|notebook|nasa|mundo)))?",
+      `(?:(?:ativ|lig)(?:a|e|ar) (?:o )?)?modo (?:hacker|raquer|raker)|(?:hack|[hr]a(?:ck|c|k|qu)(?:e{0,2}i(?:a|e|ar|o)?|e|ear|er)|a(?:ck|qu)ei[ae])(?: ai)?|(?:${HACKEIE}|a(?:ck|qu)ei[ae]) ${ALVO}`,
       "hackear",
     ],
     ["(?:(?:me )?(?:cont(?:a|e|ar)|fal(?:a|e|ar)|diz|diga|mand(?:a|e|ar)|solt(?:a|e|ar))(?: ai)?(?: pra mim)? )(?:(?:uma|outra|mais uma|a) )?piadas?", "piada"],
     ["(?:danc(?:a|e|ar)|fa(?:z|ca) (?:uma )?(?:festa|danca|dancinha))(?: (?:pra mim|comigo|um pouco|um pouquinho))?", "danca"],
+    ["(?:toc(?:a|ar)|toque)(?: ai)?(?: (?:a|uma|sua|na))? (?:guitarra|musica)(?: (?:ai|pra mim))?|(?:da|de|faz|faca|manda|mande)(?: um)? (?:solo|show)(?: de guitarra)?", "guitarra"],
+    ["(?:(?:tir(?:a|e|ar)|faz|faca|bat(?:e|a|er))(?: ai)?(?: (?:uma?|a))? )?(?:selfie|self|foto)(?: (?:comigo|sua|pra mim))?", "selfie"],
+    ["(?:(?:faz|faca|fazer)(?: (?:um|uns))? )?malabarismos?(?: pra mim)?", "malabarismo"],
+    [`${JOGAR}(?:estour(?:a|e|ar) |sopr(?:a|e|ar) |faz(?:er)? |faca |solt(?:a|e|ar) )?(?:(?:as|umas|com) )?(?:bolhas?|bolinhas?)(?: (?:de|com) sabao)?`, "bolhas"],
+    [`${JOGAR}(?:jog(?:a|ue|ar) |bat(?:e|a|er) |solt(?:a|e|ar) )?(?:(?:a|uma|com a|de) )?bola(?: (?:comigo|pra mim))?`, "bola"],
+    [`${JOGAR}(?:jog(?:a|ue|ar) |faz(?:er)? |faca |solt(?:a|e|ar) |lanc(?:a|e|ar) )?(?:(?:o|um|com o) )?avia(?:o|ozinho)(?: de papel)?`, "aviao"],
+    [`${JOGAR}(?:(?:de|o) )?pega(?: |-)?pega(?: comigo)?`, "pega_pega"],
+    ["(?:(?:vamos|bora|vem|quero|quer) )?(?:brincar|brinca|brinque|jogar)(?: (?:comigo|um pouco|um pouquinho|de alguma coisa))*", "brincar"],
   ] as const
 ).map(([padrao, comando]) => [regra(`^(?:${padrao})(?: (?:agora|ai|hoje))?$`), comando]);
+
+/** Como a pessoa costuma pedir, para comparar pelo som com o que o transcritor escreveu. */
+const JEITOS: [Comando, string[]][] = [
+  ["cache", ["limpe o cache", "limpa meu cache", "limpar o cache", "limpe a memória cache", "limpe os arquivos temporários"]],
+  ["dns", ["limpe o dns", "limpa meu dns", "limpar o dns", "limpe o cache do dns"]],
+  ["lixeira", ["limpe a lixeira", "limpa minha lixeira", "limpar a lixeira", "esvazie a lixeira", "esvazia minha lixeira", "apague a lixeira"]],
+  ["bloquear", ["bloqueie a tela", "bloqueia o computador", "tranque o computador", "trava a tela"]],
+  ["gerenciador", ["abra o gerenciador", "abre o gerenciador de tarefas"]],
+  ["estado", ["como está o computador", "como está o meu computador", "como este ano computador", "quanto tem de memória"]],
+  ["abracadabra", ["abracadabra", "faça uma mágica", "faz um truque"]],
+  ["hackear", ["hackeie", "hackeie tudo", "hackeia tudo", "hackeie o computador", "hackeia o meu computador", "modo hacker"]],
+  ["piada", ["conte uma piada", "conta uma piada", "me conta uma piada", "conta outra piada"]],
+  ["danca", ["dance comigo", "faz uma dancinha", "dança pra mim"]],
+  ["guitarra", ["toque guitarra", "toca guitarra", "faz um solo de guitarra"]],
+  ["selfie", ["tire uma selfie", "tira uma selfie"]],
+  ["malabarismo", ["faça malabarismo", "faz malabarismo"]],
+  ["bolhas", ["solte as bolhas", "solta bolhas de sabão", "faça bolhas de sabão"]],
+  ["bola", ["vamos jogar bola", "jogue a bola"]],
+  ["aviao", ["solte o aviãozinho", "faz um aviãozinho de papel"]],
+  ["pega_pega", ["vamos brincar de pega-pega", "pega-pega"]],
+  ["brincar", ["vamos brincar", "brinque comigo", "brinca comigo"]],
+];
+/** Menos parecido que isto é outra coisa. Medido com frases que não são comandos. */
+const PARECIDO = 0.77;
+/** Curto demais para errar tanto: "aceite tudo" soa quase como "hackeie tudo". */
+const PARECIDO_HACKEAR = 0.85;
+
+/** A frase como ela soa: sem espaços, e com a mesma letra para o mesmo som. */
+const som = (texto: string) =>
+  simplificar(texto)
+    .replace(/[^a-z]/g, "")
+    .replace(/ch|sh/g, "x").replace(/[ck]+h?|q(?:u(?=[ei]))?/g, (c, i: number, tudo: string) =>
+      c === "c" && /[ei]/.test(tudo[i + 1] ?? "") ? "s" : "k")
+    .replace(/h/g, "").replace(/z/g, "s").replace(/y/g, "i").replace(/w/g, "u").replace(/(.)\1+/g, "$1");
+
+/** De 0 a 1, pelas letras que é preciso trocar, pôr ou tirar para uma virar a outra. */
+function parecenca(a: string, b: string): number {
+  let linha = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const nova = [i];
+    for (let j = 1; j <= b.length; j++) {
+      nova.push(Math.min(linha[j]! + 1, nova[j - 1]! + 1, linha[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)));
+    }
+    linha = nova;
+  }
+  return 1 - linha[b.length]! / Math.max(a.length, b.length, 1);
+}
+
+/** O comando que soa como esta frase. Os que apagam algo ainda pedem confirmação antes. */
+function comandoPeloSom(pedido: string): Comando | null {
+  // Uma negação ou uma pergunta sobre o assunto não é um pedido.
+  if (/(?<![a-z])(?:nao|nunca|nem)(?![a-z])|^(?:como|por ?que|o que|quando|onde|quem|qual|quais|posso|devo) (?!(?:e que )?(?:es)?ta )/.test(pedido)) return null;
+  // A lixeira ele escreve certo; o verbo, nem sempre: "clumpa a lixeira".
+  if (/^(?!abr|mostr|ve|olh|cade)\S+ (?:a |minha |a minha )?li(?:x|ch|c)eira$/.test(pedido)) return "lixeira";
+  const ouvido = som(pedido);
+  let melhor: { comando: Comando; quanto: number } | null = null;
+  for (const [comando, jeitos] of JEITOS) {
+    for (const jeito of jeitos) {
+      const quanto = parecenca(ouvido, som(jeito));
+      if (quanto >= (comando === "hackear" ? PARECIDO_HACKEAR : PARECIDO) && quanto > (melhor?.quanto ?? 0)) melhor = { comando, quanto };
+    }
+  }
+  return melhor?.comando ?? null;
+}
 
 const ME_DIZ =
   "(?:(?:voce )?sabe(?: me)?(?: dizer| falar)?(?: ai)? |(?:me )?(?:diz|diga|dizer|fala|fale|falar|conta|informa|mostra|ve)(?: ai)?(?: pra mim| para mim)? )?";
@@ -194,6 +272,8 @@ export function entender(
   const pedido = simplificar(texto).replace(/[,!?]/g, "");
   const comando = COMANDOS.find(([padrao]) => padrao.test(pedido));
   if (comando) return { comando: comando[1] };
+  const desligar = lerDesligar(texto, agora);
+  if (desligar) return { comando: desligar };
   const pergunta = PERGUNTAS.find(([padrao]) => padrao.test(pedido));
   if (pergunta) return { resposta: pergunta[1](agora) };
 
@@ -212,6 +292,8 @@ export function entender(
   if (!jeito && !onde) {
     // Sem o nome dele, pode ser só alguém conversando por perto: a frase não vai a lugar nenhum.
     if (!chamaram || !/\p{L}{2}/u.test(dito)) return { falta: "nada" };
+    const soa = comandoPeloSom(pedido);
+    if (soa) return { comando: soa };
     return { conversa: maiuscula(dito) + (/\?\W*$/.test(frase) ? "?" : ".") };
   }
   if (!texto) return { falta: "nada" };

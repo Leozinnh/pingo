@@ -4,6 +4,7 @@
 //! `painel/src/listas/comando.ts`. O que apaga ou muda alguma coisa mostra antes o que vai fazer e
 //! espera um clique. Vêm desligados, e quem liga é a pessoa.
 
+mod desligar;
 mod faxina;
 pub mod hacker;
 mod magica;
@@ -25,7 +26,8 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
 use windows::core::{HRESULT, HSTRING, PCWSTR, w};
 
-use crate::mascote::{self, Pedido};
+use crate::ausencia::brinquedos::Brinquedo;
+use crate::mascote::{self, Anim, Brincadeira, Pedido};
 use crate::pomodoro::balao::{Aviso, Toque};
 use crate::saude;
 use crate::voz::{self, Fala};
@@ -42,6 +44,12 @@ pub enum Comando {
     Lixeira,
     /// Pede a senha para voltar, como Windows+L.
     Bloquear,
+    /// Desliga daqui a este tempo, fechando tudo. Zero é "sem dizer quando".
+    Desligar {
+        segundos: u32,
+    },
+    /// Desiste do desligamento marcado.
+    NaoDesligar,
     Gerenciador,
     /// Conta como o computador está.
     Estado,
@@ -51,12 +59,33 @@ pub enum Comando {
     Hackear,
     Piada,
     Danca,
+    Guitarra,
+    Selfie,
+    Malabarismo,
+    /// Um dos jogos abaixo.
+    Brincar,
+    Bolhas,
+    Bola,
+    Aviao,
+    PegaPega,
 }
 
 impl Comando {
     /// Só mexe com o próprio Pingo: não depende da chave "Aceitar comandos".
     fn so_do_pingo(self) -> bool {
-        matches!(self, Comando::Piada | Comando::Danca)
+        matches!(
+            self,
+            Comando::Piada
+                | Comando::Danca
+                | Comando::Guitarra
+                | Comando::Selfie
+                | Comando::Malabarismo
+                | Comando::Brincar
+                | Comando::Bolhas
+                | Comando::Bola
+                | Comando::Aviao
+                | Comando::PegaPega
+        )
     }
 }
 
@@ -117,14 +146,33 @@ pub fn pedir(comando: Comando, pingo: mascote::Controle) {
             ["Rodo ipconfig /flushdns. Talvez", "o Windows peça permissão."],
             [("Limpar", Pedido::Rodar(comando))],
         ),
-        // Estes só mostram ou abrem alguma coisa, ou devolvem tudo no fim.
+        Comando::Desligar { segundos } if segundos < desligar::PERTO => {
+            let linhas = desligar::pergunta(segundos);
+            perguntar(
+                pingo,
+                "Desligar o computador?",
+                [&linhas[0], &linhas[1]],
+                [("Desligar", Pedido::Rodar(comando))],
+            );
+        }
+        // Com mais tempo dá para cancelar no balão, e quem pediu pode já ter saído de perto.
+        Comando::Desligar { .. } | Comando::NaoDesligar => fazer(comando, pingo),
+        // Os outros só mostram ou abrem alguma coisa, ou devolvem tudo no fim.
         Comando::Bloquear
         | Comando::Gerenciador
         | Comando::Estado
         | Comando::Abracadabra
         | Comando::Hackear
         | Comando::Piada
-        | Comando::Danca => {
+        | Comando::Danca
+        | Comando::Guitarra
+        | Comando::Selfie
+        | Comando::Malabarismo
+        | Comando::Brincar
+        | Comando::Bolhas
+        | Comando::Bola
+        | Comando::Aviao
+        | Comando::PegaPega => {
             pingo.dizer(None);
             fazer(comando, pingo);
         }
@@ -169,6 +217,8 @@ fn fazer(comando: Comando, pingo: mascote::Controle) {
                 falhou(pingo, ["O Windows não me deixou", "bloquear a tela."]);
             }
         }
+        Comando::Desligar { segundos } => desligar::marcar(segundos, pingo),
+        Comando::NaoDesligar => desligar::cancelar(pingo),
         Comando::Gerenciador => unsafe {
             ShellExecuteW(None, w!("open"), w!("taskmgr.exe"), None, None, SW_SHOWNORMAL);
         },
@@ -183,11 +233,11 @@ fn fazer(comando: Comando, pingo: mascote::Controle) {
         Comando::Hackear => no_palco(|| {
             // Neste modo ele fica calado: só os balões, em verde.
             pingo.hacker(true);
-            pingo.dizer(Some(calado("Modo hacker", ["É só teatro. Qualquer tecla", "acaba com o show."], 8)));
+            pingo.dizer(Some(calado("Modo hacker", ["Acesso concedido.", "Qualquer tecla encerra."], 8)));
             match hacker::apresentar() {
                 None => contar(pingo, "Não consegui", ["O computador não me deixou", "abrir os terminais."]),
                 Some(Fim::Inteiro) => {
-                    contar(pingo, "Era brincadeira!", ["Não mexi em nada. Só fiz", "pose de hacker."]);
+                    contar(pingo, "Era brincadeira!", ["Seu computador e seu monitor", "estão inteiros."]);
                 }
                 Some(Fim::Interrompido) => {
                     contar(pingo, "Fui descoberto!", ["Era brincadeira, não mexi", "em nada."]);
@@ -195,11 +245,19 @@ fn fazer(comando: Comando, pingo: mascote::Controle) {
             }
             pingo.hacker(false);
         }),
-        Comando::Piada | Comando::Danca if !mascote::a_vista() => {
+        _ if comando.so_do_pingo() && !mascote::a_vista() => {
             contar(pingo, "Estou escondido!", ["Escolha “Mostrar” no menu, que", "eu me apresento."]);
         }
-        Comando::Piada => pingo.contar_piada(),
-        Comando::Danca => pingo.comemorar(),
+        Comando::Piada => pingo.brincar(Some(Brincadeira::Piada)),
+        Comando::Danca => pingo.atuar(Anim::Dancar, 0.0),
+        Comando::Guitarra => pingo.atuar(Anim::Guitarra, 0.0),
+        Comando::Selfie => pingo.atuar(Anim::Selfie, 0.0),
+        Comando::Malabarismo => pingo.atuar(Anim::Malabarismo, 0.0),
+        Comando::Brincar => pingo.brincar(None),
+        Comando::Bolhas => pingo.brincar(Some(Brincadeira::Brinquedo(Brinquedo::Bolhas))),
+        Comando::Bola => pingo.brincar(Some(Brincadeira::Brinquedo(Brinquedo::Bola))),
+        Comando::Aviao => pingo.brincar(Some(Brincadeira::Brinquedo(Brinquedo::Aviao))),
+        Comando::PegaPega => pingo.brincar(Some(Brincadeira::PegaPega)),
     }
 }
 
@@ -302,18 +360,43 @@ mod testes {
         assert_eq!(ler("\"abracadabra\""), Some(Comando::Abracadabra));
         assert_eq!(ler("\"hackear\""), Some(Comando::Hackear));
         assert_eq!(ler("\"danca\""), Some(Comando::Danca));
-        for outro in ["\"format c:\"", "\"\"", "\"powershell\"", "{\"cache\":\"C:\\\\\"}"] {
+        assert_eq!(ler("\"pega_pega\""), Some(Comando::PegaPega));
+        assert_eq!(ler("\"aviao\""), Some(Comando::Aviao));
+        assert_eq!(ler("{\"desligar\":{\"segundos\":5400}}"), Some(Comando::Desligar { segundos: 5400 }));
+        assert_eq!(ler("\"nao_desligar\""), Some(Comando::NaoDesligar));
+        for outro in [
+            "{\"desligar\":{\"segundos\":-1}}",
+            "{\"desligar\":\"/r\"}",
+            "\"desligar\"",
+            "\"format c:\"",
+            "\"\"",
+            "\"powershell\"",
+            "{\"cache\":\"C:\\\\\"}",
+        ] {
             assert_eq!(ler(outro), None, "{outro}");
         }
     }
 
     #[test]
-    fn so_piada_e_danca_dispensam_a_chave() {
+    fn so_as_brincadeiras_dispensam_a_chave() {
         use Comando::*;
-        for precisa in [Cache, Dns, Lixeira, Bloquear, Gerenciador, Estado, Abracadabra, Hackear] {
+        for precisa in [
+            Cache,
+            Dns,
+            Lixeira,
+            Bloquear,
+            Desligar { segundos: 0 },
+            NaoDesligar,
+            Gerenciador,
+            Estado,
+            Abracadabra,
+            Hackear,
+        ] {
             assert!(!precisa.so_do_pingo(), "{precisa:?}");
         }
-        assert!(Piada.so_do_pingo() && Danca.so_do_pingo());
+        for livre in [Piada, Danca, Guitarra, Selfie, Malabarismo, Brincar, Bolhas, Bola, Aviao, PegaPega] {
+            assert!(livre.so_do_pingo(), "{livre:?}");
+        }
     }
 
     #[test]

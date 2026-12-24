@@ -535,5 +535,161 @@
       "x": 78,
       "y": 166.31
     }
+  },
+  "acenar": {
+    "largura": 139,
+    "altura": 175,
+    "colunas": 8,
+    "quadros": 44,
+    "fps": 24,
+    "repete": false,
+    "giro": 0.3,
+    "ancora": {
+      "x": 54,
+      "y": 171.31
+    }
+  },
+  "espreguicar": {
+    "largura": 153,
+    "altura": 189,
+    "colunas": 9,
+    "quadros": 60,
+    "fps": 20,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 79,
+      "y": 185.31
+    }
+  },
+  "dancar": {
+    "largura": 187,
+    "altura": 185,
+    "colunas": 9,
+    "quadros": 80,
+    "fps": 24,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 98,
+      "y": 181.31
+    }
+  },
+  "malabarismo": {
+    "largura": 120,
+    "altura": 210,
+    "colunas": 13,
+    "quadros": 84,
+    "fps": 26,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 57,
+      "y": 206.31
+    }
+  },
+  "selfie": {
+    "largura": 163,
+    "altura": 167,
+    "colunas": 9,
+    "quadros": 72,
+    "fps": 20,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 61,
+      "y": 163.31
+    }
+  },
+  "guitarra": {
+    "largura": 183,
+    "altura": 185,
+    "colunas": 10,
+    "quadros": 84,
+    "fps": 24,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 98,
+      "y": 181.31
+    }
+  },
+  "espirro": {
+    "largura": 143,
+    "altura": 177,
+    "colunas": 9,
+    "quadros": 60,
+    "fps": 24,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 62,
+      "y": 173.31
+    }
+  },
+  "chiclete": {
+    "largura": 135,
+    "altura": 186,
+    "colunas": 10,
+    "quadros": 72,
+    "fps": 22,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 63,
+      "y": 182.31
+    }
+  },
+  "pizza": {
+    "largura": 115,
+    "altura": 168,
+    "colunas": 11,
+    "quadros": 80,
+    "fps": 22,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 56,
+      "y": 164.31
+    }
+  },
+  "lupa": {
+    "largura": 209,
+    "altura": 182,
+    "colunas": 9,
+    "quadros": 80,
+    "fps": 22,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 104,
+      "y": 171.31
+    }
+  },
+  "deploy": {
+    "largura": 212,
+    "altura": 210,
+    "colunas": 9,
+    "quadros": 80,
+    "fps": 24,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 88,
+      "y": 183.31
+    }
+  },
+  "incendio": {
+    "largura": 176,
+    "altura": 179,
+    "colunas": 10,
+    "quadros": 84,
+    "fps": 24,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 66,
+      "y": 175.31
+    }
   }
 }

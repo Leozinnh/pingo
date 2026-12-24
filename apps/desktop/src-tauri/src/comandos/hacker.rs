@@ -1,8 +1,9 @@
 //! "Ei Pingo, hackeie": vários terminais verdes com um espetáculo de mentira.
 //!
 //! Cada terminal é um `cmd` de verdade, com `color 0a`, mas quem escreve nele é o próprio Pingo,
-//! aberto com `--terminal`. Nada é lido, enviado ou mudado no computador. Tudo some sozinho, e
-//! qualquer tecla em um deles fecha todos.
+//! aberto com `--terminal`. Enquanto isso a imagem do monitor falha (`ausencia::falhar`). Nada é
+//! guardado, enviado ou mudado no computador. Tudo some sozinho, e qualquer tecla acaba com tudo,
+//! mesmo com o foco em outro programa.
 
 mod cenas;
 
@@ -12,7 +13,7 @@ use std::os::windows::io::AsRawHandle;
 use std::process::exit;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{CloseHandle, HANDLE, RECT, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, POINT, RECT, WAIT_OBJECT_0, WAIT_TIMEOUT};
 use windows::Win32::System::Console::{
     ATTACH_PARENT_PROCESS, AttachConsole, CONSOLE_SCREEN_BUFFER_INFO, ENABLE_EXTENDED_FLAGS,
     ENABLE_PROCESSED_OUTPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING, ENABLE_WRAP_AT_EOL_OUTPUT,
@@ -20,16 +21,21 @@ use windows::Win32::System::Console::{
     SetConsoleOutputCP, SetConsoleTitleW,
 };
 use windows::Win32::System::Threading::{
-    CREATE_NEW_CONSOLE, CreateEventW, CreateProcessW, INFINITE, PROCESS_INFORMATION, ResetEvent,
-    STARTUPINFOW, SetEvent, WaitForSingleObject,
+    CREATE_NEW_CONSOLE, CreateEventW, CreateProcessW, PROCESS_INFORMATION, ResetEvent, STARTUPINFOW,
+    SetEvent, WaitForSingleObject,
 };
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON, VK_XBUTTON1, VK_XBUTTON2,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowPos,
-    SystemParametersInfoW,
+    FindWindowExW, FindWindowW, GetCursorPos, GetSystemMetrics, HWND_TOPMOST, SM_CXVIRTUALSCREEN,
+    SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SPI_GETWORKAREA, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowPos, SystemParametersInfoW,
 };
 use windows::core::{HSTRING, PWSTR, w};
 
+use crate::{ausencia, mascote};
 use cenas::{Acaso, QUANTOS};
 
 const ARGUMENTO: &str = "--terminal";
@@ -82,6 +88,45 @@ impl Drop for Aviso {
     }
 }
 
+/// Quando o computador foi usado pela última vez, e onde estava o mouse antes e depois de olhar.
+///
+/// Serve para saber que uma tecla qualquer foi apertada em outro programa sem ler qual.
+struct Uso {
+    antes: POINT,
+    quando: u32,
+    depois: POINT,
+    botao: bool,
+}
+
+impl Uso {
+    fn agora() -> Uso {
+        let mouse = || {
+            let mut ponto = POINT::default();
+            let _ = unsafe { GetCursorPos(&mut ponto) };
+            ponto
+        };
+        let botoes = [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2];
+        let (antes, quando, depois) = (mouse(), mascote::ultimo_uso(), mouse());
+        // O resto do valor diz se o botão foi apertado desde a última pergunta.
+        let botao = botoes.map(|b| unsafe { GetAsyncKeyState(b.0 as i32) } != 0).contains(&true);
+        Uso { antes, quando, depois, botao }
+    }
+
+    /// Houve uso desde `antes` e não foi o mouse.
+    fn foi_o_teclado(&self, antes: &Uso) -> bool {
+        self.quando != antes.quando
+            && self.depois == antes.antes
+            && !(self.botao || antes.botao || na_beirada(self.depois))
+    }
+}
+
+/// Empurrar o mouse contra a beirada conta como uso, mas não muda a posição dele.
+fn na_beirada(p: POINT) -> bool {
+    let [x, y, l, a] = [SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN]
+        .map(|m| unsafe { GetSystemMetrics(m) });
+    p.x <= x || p.y <= y || p.x >= x + l - 1 || p.y >= y + a - 1
+}
+
 /// Abre os terminais e volta quando o último fechar. `None` se eles não puderam abrir.
 pub fn apresentar() -> Option<Fim> {
     let aviso = Aviso::novo()?;
@@ -91,6 +136,7 @@ pub fn apresentar() -> Option<Fim> {
     // SAFETY: no Windows, mudar uma variável é seguro com outras linhas de execução rodando.
     unsafe { std::env::set_var(PROGRAMA, format!("\"\" \"{}\"", pingo.display())) };
     let comecou = Instant::now();
+    let falhas = Aviso::novo().and_then(|aviso| ausencia::falhar(move || aviso.esperar(Duration::ZERO)));
     let mut terminais = Vec::new();
     for terminal in 0..QUANTOS {
         // O `conhost` garante o terminal clássico: no novo, o `color` e as posições não valem.
@@ -105,17 +151,25 @@ pub fn apresentar() -> Option<Fim> {
             break;
         }
     }
+    let mut uso = Uso::agora();
     for processo in terminais {
+        while unsafe { WaitForSingleObject(processo, 60) } == WAIT_TIMEOUT {
+            let antes = std::mem::replace(&mut uso, Uso::agora());
+            if comecou.elapsed() > CARENCIA && uso.foi_o_teclado(&antes) {
+                aviso.fechar_tudo();
+            }
+        }
         unsafe {
-            WaitForSingleObject(processo, INFINITE);
             let _ = CloseHandle(processo);
         }
     }
-    if aviso.esperar(Duration::ZERO) {
-        Some(Fim::Interrompido)
-    } else {
-        (comecou.elapsed() > CURTO).then_some(Fim::Inteiro)
+    let interrompido = aviso.esperar(Duration::ZERO);
+    // Se os terminais sumiram antes da hora, a imagem volta ao normal com eles.
+    aviso.fechar_tudo();
+    if let Some(falhas) = falhas {
+        let _ = falhas.join();
     }
+    if interrompido { Some(Fim::Interrompido) } else { (comecou.elapsed() > CURTO).then_some(Fim::Inteiro) }
 }
 
 /// Abre um programa sem passar a ele nenhuma entrada ou saída do Pingo.
@@ -219,8 +273,17 @@ fn arrumar(terminal: usize) {
         }
         let lugar = lugar(terminal, area);
         let (largura, altura) = (lugar.right - lugar.left, lugar.bottom - lugar.top);
-        let como = SWP_NOZORDER | SWP_NOACTIVATE;
-        let _ = SetWindowPos(GetConsoleWindow(), None, lugar.left, lugar.top, largura, altura, como);
+        // Por cima dos programas, senão ele abriria atrás da janela em uso.
+        let (janela, por_cima) = (GetConsoleWindow(), Some(HWND_TOPMOST));
+        let _ = SetWindowPos(janela, por_cima, lugar.left, lugar.top, largura, altura, SWP_NOACTIVATE);
+        // Mas por baixo das falhas da imagem e, sem elas, do Pingo.
+        let falhas = std::iter::successors(FindWindowW(ausencia::CLASSE, None).ok(), |acima| {
+            FindWindowExW(None, Some(*acima), ausencia::CLASSE, None).ok()
+        });
+        if let Some(falhas) = falhas.last().or_else(|| FindWindowW(w!("PingoMascote"), None).ok()) {
+            let como = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
+            let _ = SetWindowPos(janela, Some(falhas), 0, 0, 0, 0, como);
+        }
     }
     // O terminal refaz as linhas um pouco depois de mudar de tamanho.
     std::thread::sleep(Duration::from_millis(60));
@@ -276,6 +339,19 @@ fn vigiar_teclado(teclado: File, comecou: Instant, aviso: &Aviso) {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn so_o_teclado_encerra() {
+        let uso = |x, quando, botao| {
+            let mouse = POINT { x, y: 300 };
+            Uso { antes: mouse, quando, depois: mouse, botao }
+        };
+        assert!(uso(300, 2, false).foi_o_teclado(&uso(300, 1, false)));
+        assert!(!uso(300, 1, false).foi_o_teclado(&uso(300, 1, false)), "ninguém mexeu");
+        assert!(!uso(301, 2, false).foi_o_teclado(&uso(300, 1, false)), "o mouse andou");
+        assert!(!uso(300, 2, true).foi_o_teclado(&uso(300, 1, false)), "apertou o mouse");
+        assert!(!uso(300, 2, false).foi_o_teclado(&uso(300, 1, true)), "soltou o mouse");
+    }
 
     #[test]
     fn os_terminais_cabem_na_tela_e_todos_aparecem() {

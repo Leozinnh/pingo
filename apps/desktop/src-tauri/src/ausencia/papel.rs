@@ -11,7 +11,7 @@ pub struct Ret {
 
 impl Ret {
     /// Em volta destes limites, com folga para a borda suave.
-    fn em_volta(x0: f64, y0: f64, x1: f64, y1: f64) -> Ret {
+    pub fn em_volta(x0: f64, y0: f64, x1: f64, y1: f64) -> Ret {
         Ret {
             x0: (x0 - 1.0).floor() as i32,
             y0: (y0 - 1.0).floor() as i32,

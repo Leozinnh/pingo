@@ -27,8 +27,36 @@ const AGUENTA: f64 = 5.0;
 pub(super) const PERDOA: f64 = 0.7;
 /// Chance de, depois de programar um tempo, ele ir passear em vez de fazer um gesto.
 const CHANCE_DE_ESTICAR: f64 = 0.25;
-const GESTOS: [Anim; 6] =
-    [Anim::Bug, Anim::CafeMaquina, Anim::Ideia, Anim::Compilou, Anim::Cochilo, Anim::Pato];
+/// O que ele faz entre um trecho de código e outro.
+const GESTOS: [Anim; 11] = [
+    Anim::Bug,
+    Anim::CafeMaquina,
+    Anim::Ideia,
+    Anim::Compilou,
+    Anim::Cochilo,
+    Anim::Pato,
+    Anim::Lupa,
+    Anim::Deploy,
+    Anim::Incendio,
+    Anim::Pizza,
+    Anim::Espreguicar,
+];
+/// O que ele inventa sozinho quando não há nada para fazer.
+const PASSATEMPOS: [Anim; 9] = [
+    Anim::Acenar,
+    Anim::Espreguicar,
+    Anim::Dancar,
+    Anim::Malabarismo,
+    Anim::Selfie,
+    Anim::Guitarra,
+    Anim::Espirro,
+    Anim::Chiclete,
+    Anim::Pizza,
+];
+/// Chance de se distrair com um deles a cada vez que decide o que fazer...
+const CHANCE_DE_PASSATEMPO: f64 = 0.16;
+/// ...e com "Brincar comigo" ligado.
+const CHANCE_DE_TRAVESSO: f64 = 0.34;
 
 /// Atos com ele no chão, com as pernas dobradas.
 fn sentado_em(anim: Anim) -> bool {
@@ -202,10 +230,36 @@ impl Pingo {
         self.esticar > 0.0 || lugar.is_some_and(|x| self.apoio.is_some() || (x - self.x).abs() >= 1.0)
     }
 
+    /// De vez em quando, faz uma graça no lugar em que está.
+    pub(super) fn quis_se_distrair(&mut self) -> bool {
+        let chance = if self.travesso { CHANCE_DE_TRAVESSO } else { CHANCE_DE_PASSATEMPO };
+        if self.papel != Papel::Nenhum || self.quer_andar() || self.acaso.fracao() >= chance {
+            return false;
+        }
+        let anim = self.sortear(&PASSATEMPOS);
+        self.atuar(anim, 0.0)
+    }
+
+    /// Tira um da lista, e só repete depois de passar por todos.
+    fn sortear(&mut self, lista: &[Anim]) -> Anim {
+        let novos = |feitos: &[Anim]| -> Vec<Anim> {
+            lista.iter().copied().filter(|anim| !feitos.contains(anim)).collect()
+        };
+        let mut restam = novos(&self.feitos);
+        if restam.is_empty() {
+            // O último não vem duas vezes seguidas.
+            let ultimo = self.feitos.pop();
+            self.feitos.retain(|anim| !lista.contains(anim));
+            self.feitos.extend(ultimo);
+            restam = novos(&self.feitos);
+        }
+        let anim = restam[(self.acaso.fracao() * restam.len() as f64) as usize];
+        self.feitos.push(anim);
+        anim
+    }
+
     fn sortear_gesto(&mut self) -> (Anim, f64) {
-        let outros: Vec<Anim> = GESTOS.into_iter().filter(|g| Some(*g) != self.ultimo_gesto).collect();
-        let gesto = outros[(self.acaso.fracao() * outros.len() as f64) as usize];
-        self.ultimo_gesto = Some(gesto);
+        let gesto = self.sortear(&GESTOS);
         (gesto, if gesto == Anim::Cochilo { self.acaso.entre(8.0, 14.0) } else { 0.0 })
     }
 
@@ -397,6 +451,33 @@ mod testes {
             }
             assert!(andou);
             assert!(GESTOS.iter().chain([&Anim::CafeBeber]).all(|g| vistos.contains(g)), "{vistos:?}");
+        }
+    }
+
+    #[test]
+    fn se_distrai_sozinho_no_lugar_que_a_pessoa_escolheu() {
+        for modo in [Modo::Passear, Modo::Cantinho, Modo::Parado] {
+            let mut vezes = [0, 0];
+            for travesso in [false, true] {
+                let mut p = no_chao(MUNDO, 3);
+                p.escolheu_modo(modo);
+                p.travesso(travesso);
+                let (mut vistos, mut anterior) = (Vec::new(), None);
+                for _ in 0..60 * 60 * 120 {
+                    p.tique(DT);
+                    let Some(novo) = p.novo_ato() else { continue };
+                    assert!(PASSATEMPOS.contains(&novo));
+                    assert_ne!(anterior, Some(novo), "o mesmo duas vezes seguidas");
+                    anterior = Some(novo);
+                    vistos.push(novo);
+                    if modo == Modo::Cantinho {
+                        assert_eq!(p.x, 1860.0);
+                    }
+                }
+                assert!(PASSATEMPOS.iter().all(|a| vistos.contains(a)), "{modo:?}: {vistos:?}");
+                vezes[travesso as usize] = vistos.len();
+            }
+            assert!(vezes[1] > vezes[0], "{modo:?}: {vezes:?}");
         }
     }
 

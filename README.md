@@ -58,9 +58,10 @@
   volta da cabeça.
 - **Passeia entre os monitores:** passa andando de um para o outro e, se um for mais alto ou mais baixo, pula.
 - **Some em tela cheia:** com vídeo, jogo ou apresentação no monitor em que está, ele sai da frente e depois volta.
-- **Brinca, se você quiser:** foge com o ponteiro do mouse, empurra a janela e depois a devolve, e conta quase 200
-  piadas. Vem desligado, só apronta quando você para de mexer por alguns segundos, e basta mexer o mouse com firmeza
-  para ele soltar. Não clica, não digita e não lê o que está escrito nas janelas.
+- **Brinca, se você quiser:** solta bolhas, joga bola, lança aviãozinho, corre de você, foge com o ponteiro do mouse e
+  conta quase 200 piadas. Vem desligado. [Veja as brincadeiras](#brincadeiras).
+- **Inventa o que fazer:** acena, dança, se espreguiça, espirra, toca guitarra, faz malabarismo, tira selfie, estoura
+  chiclete e come pizza.
 - **Cuida do computador:** avisa quando a memória, o disco ou o processador ficam acima de 90%, e quando sobram menos de
   2 GB livres. Clicar no aviso abre a tela do Windows que ajuda a resolver.
 - **Faz comandos úteis:** "ei Pingo, limpa meu cache". Vem desligado. [Veja quais são](#comandos).
@@ -69,7 +70,8 @@
   - passear pela tela, ficar parado ou ficar no cantinho
   - ligar e desligar o Pomodoro
   - cinco tamanhos, do mini ao muito grande
-  - **Comandos:** limpar o cache, o DNS, a lixeira, fazer mágica e outros
+  - **Comandos:** limpar o cache, o DNS, a lixeira, desligar daqui a um tempo, fazer mágica e outros
+  - **Brincar agora**, dentro de Comandos: escolha a brincadeira na hora
   - **Ajustes:** brincadeiras, "ei Pingo", voz, avisos do computador, comandos, modo programador, bagunça, conversa e
     abrir junto com o Windows
   - esconder, mostrar ou fechar
@@ -106,6 +108,9 @@ a fala (190 MB). Depois, fale tudo de uma vez ou chame, espere o balão "Estou o
 | "Ei Pingo, marca dentista sexta às 14 horas" | compromisso na agenda, com os avisos de sempre |
 | "Ei Pingo, anota que a impressora nova fica no segundo andar" | nota |
 
+Não precisa falar exatamente assim: ele aceita outros jeitos de pedir e perdoa palavras que o reconhecedor ouviu torto. A
+resposta costuma sair poucos segundos depois que você para de falar.
+
 Um balão mostra o que ele anotou, com um botão para **Desfazer**, e ele responde em voz alta. Para ele ficar calado,
 desligue **Falar em voz alta** nos ajustes do menu.
 
@@ -133,8 +138,26 @@ dizer "ei Pingo, por que o céu é azul?". A resposta aparece no balão. Vem des
 
 Com um editor de código à vista (VS Code, Visual Studio, Cursor, os da JetBrains e outros), o Pingo senta com o notebook e
 programa junto. De vez em quando ele acha um bug e fica uma fera, tem uma ideia, passa um café na cafeteira, cochila em cima
-do teclado, explica o problema para um pato de borracha ou comemora porque compilou. Desligue em **Programar comigo**, nos
-ajustes do menu. Ele só olha o nome do programa aberto, nunca o seu código.
+do teclado, explica o problema para um pato de borracha, procura o erro com uma lupa, manda o deploy de foguete, apaga o
+notebook pegando fogo, come pizza ou comemora porque compilou. Desligue em **Programar comigo**, nos ajustes do menu. Ele só
+olha o nome do programa aberto, nunca o seu código.
+
+### Brincadeiras
+
+Ligue **Brincar comigo** no menu do botão direito, em **Ajustes**, e ele apronta sozinho quando você para de mexer por alguns
+segundos. Para brincar na hora, mesmo com isso desligado, use **Comandos > Brincar agora…** ou peça por voz:
+
+| Você fala | O que acontece |
+|---|---|
+| "Ei Pingo, vamos brincar" | ele escolhe |
+| "Ei Pingo, faz bolhas" | sopra 18 bolhas; estoure passando o mouse |
+| "Ei Pingo, joga bola" | rebata com o mouse e não deixe cair três vezes |
+| "Ei Pingo, joga um aviãozinho" | pegue o avião de papel, que desvia de você |
+| "Ei Pingo, pega-pega" | ele foge do mouse; pegue três vezes |
+| "Ei Pingo, toca guitarra", "tira uma selfie" ou "faz malabarismo" | ele se apresenta |
+
+Sozinho, ele também foge com o ponteiro do mouse e empurra a janela, que depois devolve. Mexa o mouse com firmeza para ele
+soltar. Se você começar a digitar, a brincadeira acaba. Ele não clica, não digita e não lê o que está nas janelas.
 
 ### Quando você sai
 
@@ -161,28 +184,36 @@ Para pedir por voz, ligue antes o [Ei Pingo](#ei-pingo).
 | "Ei Pingo, como está o computador?" | conta memória, processador e espaço livre |
 | "Ei Pingo, abre o gerenciador de tarefas" | abre |
 | "Ei Pingo, bloqueia a tela" | bloqueia, como Windows+L |
+| "Ei Pingo, desligue meu computador em 90 minutos" | marca com `shutdown /s /f /t 5400` e avisa quando faltarem 5 minutos e 1 minuto |
+| "Ei Pingo, cancela o desligamento" | desmarca, mesmo que tenha sido marcado por fora do Pingo |
 
 - **O que apaga alguma coisa sempre pergunta antes**, em um balão, mesmo pedido por voz.
 - Na limpeza do cache ficam os arquivos das últimas 24 horas e os que estão em uso.
+- **Para desligar**, vale também "daqui a uma hora e meia" e "às 23h", até 24 horas. O balão tem um botão para cancelar. Com
+  menos de 5 minutos, ou sem dizer o tempo, ele pergunta antes.
+
+> [!WARNING]
+> O desligamento é forçado: na hora marcada, os programas fecham sem perguntar, e **o que não foi salvo se perde**.
 
 #### Comandos de zoeira
 
 | Você fala | Ele faz |
 |---|---|
 | "Ei Pingo, abracadabra" | um espetáculo: cartola, três truques e um final com confete, diferente a cada vez |
-| "Ei Pingo, hackeie" | veste o capuz, vai para o canto e abre doze terminais de letra verde (`color 0a`), fingindo invadir tudo, da geladeira do vizinho à NASA |
+| "Ei Pingo, hackeie" | veste o capuz, vai para o canto, abre doze terminais de letra verde (`color 0a`) e faz a imagem do monitor falhar, como se tudo estivesse sendo invadido |
 | "Ei Pingo, conta uma piada" | conta uma das quase 200 |
-| "Ei Pingo, dança" | faz uma festinha; só por voz |
+| "Ei Pingo, dança" | dança |
 
 - **Os truques:** some com todas as janelas e as traz de volta, fica gigante ou minúsculo, transforma o ponteiro do mouse
   em varinha, desaparece e cai do alto ou se teletransporta em nuvens de fumaça. No fim, tudo volta para o lugar.
-- **O hacker é só teatro.** Os textos são inventados: ele não lê, não envia e não muda nada no computador. O show acaba
-  sozinho em pouco mais de 20 segundos, ou na hora, se você apertar qualquer tecla em um dos terminais.
+- **O hacker é só teatro.** Os textos são inventados: ele não lê arquivos, não envia e não muda nada no computador. Para
+  entortar a imagem ele usa uma cópia da tela, que fica só na memória e some no fim. O show acaba sozinho em pouco mais de
+  20 segundos, ou na hora, se você apertar qualquer tecla.
 - **No PC da empresa, pense duas vezes** antes do hacker: vários terminais abrindo juntos podem assustar o antivírus, o
   pessoal da TI ou quem estiver passando.
-- A piada e a dança funcionam mesmo com os comandos desligados.
+- A piada, a dança e as [brincadeiras](#brincadeiras) funcionam mesmo com os comandos desligados.
 
-**Só existem os comandos destas duas tabelas.** Ele não roda nenhum outro, venha de onde vier o texto.
+**Só existem os comandos destas duas tabelas e os da tabela de brincadeiras.** Ele não roda nenhum outro, venha de onde vier o texto.
 
 ### Agenda
 
@@ -227,8 +258,9 @@ de foco e de descanso e o que acontece quando o foco termina:
 | CPU (do total do computador) | 0,040% | 0,061% |
 
 Medido em um Ryzen 7 5700X, no tamanho mini, por 45 segundos. No tamanho médio são 40 MB de memória. Ao abrir ou trocar
-de tamanho, a memória passa de 100 MB por instantes. Escondido por causa de uma tela cheia, ele não gastou CPU
-mensurável.
+de tamanho, a memória passa de 100 MB por instantes. Digitando com você no modo programador, foram 37 MB e 0,32% de CPU. O
+show do hacker, com os doze terminais, chega a cerca de 200 MB por 20 segundos. Escondido por causa de uma tela cheia, ele
+não gastou CPU mensurável.
 
 ### Quadros por segundo
 
@@ -408,6 +440,7 @@ Abra o endereço que aparecer (normalmente http://localhost:5180). A parte 3D da
 | Movimentos, duração, quadros por segundo | `animacoes.ts` |
 | Falar, socos, fumaça, mágica e vassoura | `corpo.ts` |
 | Modos hacker e programador | `modos.ts` |
+| Dança, guitarra, selfie, pizza e outros gestos | `gestos.ts` |
 | Luz, câmera, tamanho | `cena.ts` |
 
 Para levar a mudança ao programa, refaça as imagens (usa o Edge ou o Chrome já instalado) e gere o Pingo de novo:

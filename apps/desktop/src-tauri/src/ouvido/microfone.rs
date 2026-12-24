@@ -114,6 +114,8 @@ impl Microfone {
                 for i in 0..quantas as usize {
                     self.bloco.push(if mudo { 0 } else { dados.cast::<i16>().add(i).read_unaligned() });
                     if self.bloco.len() == BLOCO {
+                        #[cfg(debug_assertions)]
+                        tocar_gravacao(&mut self.bloco);
                         usar(&self.bloco);
                         self.bloco.clear();
                     }
@@ -131,6 +133,24 @@ impl Drop for Microfone {
         unsafe {
             let _ = self.cliente.Stop();
         }
+    }
+}
+
+/// `PINGO_GRAVACAO=frase.wav` faz de conta que a pessoa disse aquilo, uma vez, 3 segundos depois de
+/// abrir o microfone. O som é de 16 kHz, um canal.
+#[cfg(debug_assertions)]
+fn tocar_gravacao(bloco: &mut [i16]) {
+    use std::sync::{Mutex, OnceLock};
+    static SOM: OnceLock<Option<Mutex<std::vec::IntoIter<i16>>>> = OnceLock::new();
+    let som = SOM.get_or_init(|| {
+        let wav = std::fs::read(std::env::var("PINGO_GRAVACAO").ok()?).ok()?;
+        let mut som = vec![0; TAXA * 3];
+        som.extend(wav.get(44..)?.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b)));
+        Some(Mutex::new(som.into_iter()))
+    });
+    let Some(som) = som else { return };
+    if let Ok(mut som) = som.lock() {
+        bloco.fill_with(|| som.next().unwrap_or(0));
     }
 }
 

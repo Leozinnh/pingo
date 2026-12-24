@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::System::Threading::{CreateEventW, SetEvent, WaitForMultipleObjects};
@@ -34,8 +34,9 @@ use crate::painel::{self, Aba};
 use crate::pomodoro::balao::{Aviso, Toque};
 use crate::rede::{self, Arquivo};
 use crate::voz::{self, Fala};
-use chamado::Chamado;
+use chamado::{Chamado, Trecho};
 use microfone::{Falta, Microfone};
+use transcricao::Transcricao;
 
 /// O modelo que transforma som em texto. Pesa demais para vir no instalador.
 const MODELO: &str = "ggml-small-q5_1.bin";
@@ -50,6 +51,8 @@ const TENTAR: Duration = Duration::from_secs(5);
 const VOLTOU: Duration = Duration::from_secs(2);
 /// Quanto esperar a janela escondida anotar.
 const ANOTAR: Duration = Duration::from_secs(20);
+/// O maior pedido, mais o tempo de virar texto.
+const FALANDO: Duration = Duration::from_secs(70);
 
 fn modelo() -> Arquivo {
     Arquivo {
@@ -106,6 +109,8 @@ struct Estado {
     baixador: Option<JoinHandle<()>>,
     /// O que a pessoa disse, à espera da janela escondida.
     frase: Option<String>,
+    /// Muda a cada janela escondida aberta ou fechada, para a anterior não levar a frase da nova.
+    janela: u32,
     feito: Option<Feito>,
     /// O último pedido anotado, para desfazer.
     ultimo: Option<(Tipo, Vec<String>)>,
@@ -128,13 +133,61 @@ unsafe impl Sync for Evento {}
 
 /// Por que ele parou de escutar.
 enum Fim {
-    /// A pessoa chamou, e este é o som do pedido.
-    Ouviu(Vec<i16>),
+    /// A pessoa chamou e já fez o pedido.
+    Ouviu(Pedindo),
     /// Foi desligado ou a pessoa saiu do computador.
     Pausa,
     /// Outro programa está com o microfone só para ele.
     Emprestado,
     SemMicrofone,
+}
+
+/// O que se adianta enquanto a pessoa ainda fala, para a resposta não demorar.
+struct Pedindo {
+    trecho: Trecho,
+    janela: Escondida,
+    /// O texto do que ela disse até aqui, e o bloco em que se calou.
+    texto: Option<(usize, Transcricao)>,
+}
+
+/// A janela que entende a frase. Abrir leva mais de um segundo, por isso ela abre junto com o chamado.
+struct Escondida {
+    controle: Controle,
+    abrindo: Option<JoinHandle<tauri::Result<WebviewWindow>>>,
+}
+
+impl Escondida {
+    fn abrir(controle: &Controle, programa: &AppHandle) -> Escondida {
+        let mut estado = controle.estado();
+        estado.janela += 1;
+        estado.frase = None;
+        estado.feito = None;
+        drop(estado);
+        let programa = programa.clone();
+        let abrindo = std::thread::spawn(move || painel::escondida(&programa, "ouvido", "ouvido.html"));
+        Escondida { controle: controle.clone(), abrindo: Some(abrindo) }
+    }
+
+    /// Espera abrir, se ainda estiver abrindo. Na segunda vez já não há o que esperar.
+    fn aberta(&mut self) -> Option<tauri::Result<WebviewWindow>> {
+        self.abrindo.take()?.join().ok()
+    }
+}
+
+impl Drop for Escondida {
+    fn drop(&mut self) {
+        self.controle.estado().janela += 1;
+        self.controle.0.anotou.notify_all();
+        if let Some(Ok(janela)) = self.aberta() {
+            fechar(&janela);
+        }
+    }
+}
+
+fn fechar(janela: &WebviewWindow) {
+    if let Err(motivo) = janela.destroy() {
+        eprintln!("não consegui fechar a janela do ouvido: {motivo}");
+    }
 }
 
 /// Comanda o ouvido a partir do menu e do balão.
@@ -329,11 +382,11 @@ impl Controle {
                 self.dormir(Some(VOLTOU));
                 continue;
             }
-            match self.escutar_ate(pingo) {
+            match self.escutar_ate(programa, pingo) {
                 Fim::Pausa => {}
-                Fim::Ouviu(som) => {
+                Fim::Ouviu(pedido) => {
                     avisou = false;
-                    self.atender(programa, pingo, &som);
+                    self.atender(programa, pingo, pedido);
                 }
                 // É dele por enquanto. Sem avisar: a pessoa está em um jogo ou em uma chamada.
                 Fim::Emprestado => self.dormir(Some(TENTAR)),
@@ -354,7 +407,7 @@ impl Controle {
         esperar(&[self.0.mudou.0], tempo);
     }
 
-    fn escutar_ate(&self, pingo: mascote::Controle) -> Fim {
+    fn escutar_ate(&self, programa: &AppHandle, pingo: mascote::Controle) -> Fim {
         let mut microfone = match Microfone::abrir() {
             Ok(microfone) => microfone,
             Err(Falta::Emprestado) => return Fim::Emprestado,
@@ -368,14 +421,14 @@ impl Controle {
             }
         };
         let mut memoria = fala::Memoria::default();
-        let mut trecho = None;
+        let mut pedido: Option<Pedindo> = None;
         let (mut som, mut conferi) = (Instant::now(), Instant::now());
         loop {
             esperar(&[microfone.chegou(), chamado.avisos(), self.0.mudou.0], Some(Duration::from_secs(1)));
             if !self.ligado() {
                 return Fim::Pausa;
             }
-            if trecho.is_none() && conferi.elapsed() > VOLTOU {
+            if pedido.is_none() && conferi.elapsed() > VOLTOU {
                 conferi = Instant::now();
                 if mascote::ausente() || microfone.trocaram() {
                     return Fim::Pausa;
@@ -383,7 +436,7 @@ impl Controle {
             }
             let lido = microfone.ler(|bloco| {
                 memoria.guardar(bloco);
-                if trecho.is_none() {
+                if pedido.is_none() {
                     chamado.ouvir(bloco);
                 }
             });
@@ -397,17 +450,32 @@ impl Controle {
                     return Fim::Emprestado;
                 }
             }
-            if trecho.is_none() {
-                trecho = chamado.chamaram();
-                if trecho.is_some() {
+            if pedido.is_none() {
+                pedido = chamado.chamaram().map(|trecho| Pedindo {
+                    trecho,
+                    janela: Escondida::abrir(self, programa),
+                    texto: None,
+                });
+                if pedido.is_some() {
                     let linhas = ["Pode falar: tarefa, compra,", "compromisso, desejo ou nota."];
                     pingo.dizer(Some(calado("Estou ouvindo!", linhas, 20)));
                 }
             }
-            if let Some(t) = &trecho {
-                match memoria.pedido(t.inicio, t.fim) {
+            if let Some(p) = &mut pedido {
+                let Trecho { inicio, fim } = p.trecho;
+                let ja = p.texto.as_ref().map(|(onde, _)| *onde);
+                if let Some((onde, som)) = memoria.pausou(inicio, fim, ja) {
+                    p.texto = Some((onde, Transcricao::comecar(self.0.modelo.clone(), som)));
+                }
+                match memoria.pedido(inicio, fim) {
                     fala::Pedido::Falando => {}
-                    fala::Pedido::Pronto(som) => return Fim::Ouviu(som),
+                    fala::Pedido::Pronto(som) => {
+                        // Só no lugar barulhento, em que ela nunca fez uma pausa, falta começar.
+                        if p.texto.as_ref().is_none_or(|(onde, _)| !memoria.calou_em(inicio, fim, *onde)) {
+                            p.texto = Some((0, Transcricao::comecar(self.0.modelo.clone(), som)));
+                        }
+                        return pedido.map_or(Fim::Pausa, Fim::Ouviu);
+                    }
                     fala::Pedido::Vazio => {
                         pingo.dizer(None);
                         return Fim::Pausa;
@@ -418,19 +486,23 @@ impl Controle {
     }
 
     /// Entende o que foi dito, anota e conta o que fez.
-    fn atender(&self, programa: &AppHandle, pingo: mascote::Controle, som: &[i16]) {
+    fn atender(&self, programa: &AppHandle, pingo: mascote::Controle, pedido: Pedindo) {
         pingo.dizer(Some(calado("Um instante", ["Estou entendendo o que você", "disse."], 60)));
-        let ouvido = transcricao::programa()
-            .ok_or_else(|| std::io::ErrorKind::NotFound.into())
-            .and_then(|whisper| transcricao::transcrever(&whisper, &self.0.modelo, som));
+        let Pedindo { texto, janela, .. } = pedido;
+        let relogio = Instant::now();
+        let ouvido =
+            texto.map_or_else(|| Err(std::io::ErrorKind::NotFound.into()), |(_, texto)| texto.terminar());
         let (frase, feito) = match ouvido {
             Ok(frase) if frase.is_empty() => (frase, Feito::NaoEntendi),
             Ok(frase) => {
-                let feito = self.anotar(programa, &frase);
+                let feito = self.anotar(janela, &frase);
                 (frase, feito)
             }
             Err(erro) => (String::new(), Feito::Erro { motivo: erro.to_string() }),
         };
+        if cfg!(debug_assertions) {
+            eprintln!("entendi {feito:?} em {} ms depois da pausa", relogio.elapsed().as_millis());
+        }
         if let Feito::Anotado { tipo, ids, .. } = &feito {
             self.estado().ultimo = Some((*tipo, ids.clone()));
             mudaram(programa, &[]);
@@ -440,7 +512,8 @@ impl Controle {
             Feito::Comando { comando } => return comandos::pedir(comando, pingo),
             Feito::Resposta { texto } => return pingo.responder(texto),
             Feito::Conversa { texto } if programa.state::<ia::Controle>().ligada() => {
-                pingo.dizer(Some(calado("Hmm...", ["Deixa eu pensar um pouquinho.", ""], 60)));
+                let ouvi = format!("“{}”", encurtar(&texto, 30));
+                pingo.dizer(Some(calado("Deixa eu pensar...", [&ouvi, ""], 60)));
                 return match programa.state::<ia::Controle>().perguntar(&texto) {
                     Ok(resposta) => pingo.responder(resposta),
                     Err(falha) => {
@@ -456,16 +529,15 @@ impl Controle {
         voz::falar_ate_o_fim(fala);
     }
 
-    /// Abre a janela escondida, que lê a frase e grava na lista certa.
-    fn anotar(&self, programa: &AppHandle, frase: &str) -> Feito {
-        let mut estado = self.estado();
-        estado.frase = Some(frase.into());
-        estado.feito = None;
-        drop(estado);
+    /// Entrega a frase à janela escondida, que grava na lista certa.
+    fn anotar(&self, mut escondida: Escondida, frase: &str) -> Feito {
         let erro = |motivo: String| Feito::Erro { motivo };
-        let janela = match painel::escondida(programa, "ouvido", "ouvido.html") {
-            Ok(janela) => janela,
-            Err(motivo) => return erro(motivo.to_string()),
+        self.estado().frase = Some(frase.into());
+        self.0.anotou.notify_all();
+        let janela = match escondida.aberta() {
+            Some(Ok(janela)) => janela,
+            Some(Err(motivo)) => return erro(motivo.to_string()),
+            None => return erro("a janela não abriu".into()),
         };
         let (mut estado, _) = self
             .0
@@ -475,9 +547,7 @@ impl Controle {
         let feito = estado.feito.take();
         estado.frase = None;
         drop(estado);
-        if let Err(motivo) = janela.destroy() {
-            eprintln!("não consegui fechar a janela do ouvido: {motivo}");
-        }
+        fechar(&janela);
         feito.unwrap_or_else(|| erro("demorou demais".into()))
     }
 }
@@ -576,9 +646,20 @@ fn encurtar(texto: &str, letras: usize) -> String {
     format!("{}…", curto.trim_end())
 }
 
-#[tauri::command]
+/// Espera a pessoa terminar de falar, fora da linha de execução das janelas.
+#[tauri::command(async)]
 pub fn ouvido_frase(ouvido: tauri::State<Controle>) -> Result<String, String> {
-    ouvido.estado().frase.take().ok_or_else(|| "ninguém pediu nada".into())
+    let estado = ouvido.estado();
+    let minha = estado.janela;
+    let (mut estado, _) = ouvido
+        .0
+        .anotou
+        .wait_timeout_while(estado, FALANDO, |estado| estado.frase.is_none() && estado.janela == minha)
+        .unwrap_or_else(PoisonError::into_inner);
+    if estado.janela != minha {
+        return Err("a pessoa desistiu".into());
+    }
+    estado.frase.take().ok_or_else(|| "ninguém pediu nada".into())
 }
 
 #[tauri::command]

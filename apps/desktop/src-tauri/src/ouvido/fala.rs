@@ -9,6 +9,8 @@ const BLOCOS_POR_SEGUNDO: usize = TAXA / BLOCO;
 const GUARDAR: usize = 20 * BLOCOS_POR_SEGUNDO;
 /// Uma pausa deste tamanho encerra o pedido. As pausas do meio de uma frase são menores.
 const PAUSA: usize = 15;
+/// Com esta já dá para ir entendendo, enquanto se espera a outra.
+const PAUSA_CURTA: usize = 5;
 /// Quem chama e não diz nada tem este tempo para começar.
 const PENSANDO: usize = 5 * BLOCOS_POR_SEGUNDO;
 /// O maior pedido, para um lugar barulhento em que o silêncio nunca chega.
@@ -72,8 +74,36 @@ impl Memoria {
         } else {
             return Pedido::Falando;
         };
+        Pedido::Pronto(self.som(inicio, ate))
+    }
+
+    /// O pedido até aqui, se a pessoa fez uma pausa e pode ter acabado. O número diz em que bloco ela
+    /// se calou: se ele for `ja`, nada mudou desde a última vez.
+    pub fn pausou(&self, inicio: u64, fim: u64, ja: Option<usize>) -> Option<(usize, Vec<i16>)> {
+        let posicao = |amostra: u64| (amostra as usize / BLOCO).saturating_sub(self.sairam);
+        let total = self.blocos.len();
+        let inicio = posicao(inicio).min(total);
+        let fim = posicao(fim).clamp(inicio, total);
+        let limite = self.limite(inicio, fim);
+        let mut faladas = (fim..total).filter(|i| self.blocos[*i].volume > limite);
+        let quantas = faladas.clone().count();
+        let ultima = faladas.next_back()?;
+        let onde = ultima + self.sairam;
+        if quantas < MINIMO || total - ultima <= PAUSA_CURTA || ja == Some(onde) {
+            return None;
+        }
+        Some((onde, self.som(inicio, ultima + 1 + FOLGA)))
+    }
+
+    /// Se a última coisa dita foi mesmo neste bloco.
+    pub fn calou_em(&self, inicio: u64, fim: u64, onde: usize) -> bool {
+        self.pausou(inicio, fim, None).is_some_and(|(ultima, _)| ultima == onde)
+    }
+
+    /// O som do pedido, com a folga antes do começo.
+    fn som(&self, inicio: usize, ate: usize) -> Vec<i16> {
         let de = inicio.saturating_sub(FOLGA);
-        Pedido::Pronto(self.blocos.range(de..ate).flat_map(|b| b.amostras.iter().copied()).collect())
+        self.blocos.range(de..ate).flat_map(|b| b.amostras.iter().copied()).collect()
     }
 
     /// O volume que separa a voz do barulho do lugar: no meio do caminho entre os dois.
@@ -125,6 +155,28 @@ mod testes {
             // Do chamado ao fim são 40 blocos, com a folga dos dois lados.
             assert_eq!(blocos(ouvir(&format!("{falando}.."), voz, lugar)), 40 + 2 * FOLGA);
         }
+    }
+
+    #[test]
+    fn a_pausa_curta_ja_traz_o_mesmo_som() {
+        let mut memoria = Memoria::default();
+        let falar = |memoria: &mut Memoria, cena: &str| {
+            for (i, letra) in cena.chars().enumerate() {
+                memoria.guardar(&[if letra == 'F' { 5000 + i as i16 } else { 50 }; BLOCO]);
+            }
+        };
+        let (inicio, fim) = (10 * BLOCO as u64, 20 * BLOCO as u64);
+        falar(&mut memoria, &format!("{CHAMOU}..FFFFF...."));
+        assert!(memoria.pausou(inicio, fim, None).is_none());
+        falar(&mut memoria, ".");
+        let (onde, som) = memoria.pausou(inicio, fim, None).unwrap();
+        assert!(memoria.pausou(inicio, fim, Some(onde)).is_none());
+        assert_eq!(memoria.pedido(inicio, fim), Pedido::Falando);
+        falar(&mut memoria, "..........");
+        assert_eq!(memoria.pedido(inicio, fim), Pedido::Pronto(som));
+        // Ela continuou: o que foi adiantado não vale mais.
+        falar(&mut memoria, "FFFF......");
+        assert_ne!(memoria.pausou(inicio, fim, Some(onde)).unwrap().0, onde);
     }
 
     #[test]

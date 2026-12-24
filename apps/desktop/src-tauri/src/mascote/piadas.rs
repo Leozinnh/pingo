@@ -2,6 +2,7 @@
 
 use super::estado::Acaso;
 use super::fichas::Anim;
+use crate::ausencia::brinquedos::{Brinquedo, Placar};
 
 pub const OI: &str = "Oba! De vez em quando eu apronto alguma. Para me soltar, é só mexer o mouse com força.";
 
@@ -383,8 +384,93 @@ const PATINHO: [&str; 5] = [
     "Meu revisor é de borracha e muito exigente.",
 ];
 
-/// O que ele pode dizer ao começar uma cena de programador.
-pub fn de_programador(anim: Anim) -> &'static [&'static str] {
+const PROCURANDO: [&str; 5] = [
+    "Cadê você, ponto e vírgula?",
+    "Elementar: o erro está na linha 1.",
+    "Achei uma pista: um console.log esquecido.",
+    "O suspeito fugiu para a produção.",
+    "Investigando quem escreveu isto. Fui eu.",
+];
+const SUBIU: [&str; 6] = [
+    "3… 2… 1… foi para produção!",
+    "Deploy na sexta? Eu gosto do perigo!",
+    "Subiu! Agora ninguém respira.",
+    "Lançamento autorizado pelo pinguim.",
+    "Foi! E o plano de volta? Que plano?",
+    "Houston, temos um deploy.",
+];
+const PEGOU_FOGO: [&str; 6] = [
+    "Produção pegando fogo! Literalmente!",
+    "Calma, está tudo sob controle… mais ou menos.",
+    "Foi só um loop infinito. Muito infinito.",
+    "Quem abriu 80 abas do Chrome?",
+    "Apaguei o incêndio. Volto às 18h com outro.",
+    "Está tudo bem. (Não está.)",
+];
+const COM_FOME: [&str; 5] = [
+    "Pizza: a única entrega que não atrasa.",
+    "Pausa para o rodízio.",
+    "Pinguim que se preze pede de sardinha.",
+    "Uma fatia por bug resolvido.",
+    "Quer um pedaço? Tarde demais.",
+];
+const COM_SONO: [&str; 5] = [
+    "Estica também! Suas costas agradecem.",
+    "Uaaah… que horas são?",
+    "Hora de alongar as nadadeiras.",
+    "Levanta um pouquinho, vai. Eu espero.",
+    "Crec. Foi a minha coluna ou a cadeira?",
+];
+const DANDO_OI: [&str; 6] = [
+    "Oi! Eu estou aqui, viu?",
+    "Psiu! Aqui embaixo!",
+    "Só passei para dar um oi.",
+    "Oi! Quanto tempo! Já faz cinco minutos?",
+    "Tudo certo por aí?",
+    "Bebeu água hoje?",
+];
+const DANCANDO: [&str; 5] = [
+    "Essa é a minha música!",
+    "Ninguém me segura na pista.",
+    "O passo se chama “pinguim com pressa”.",
+    "Vem dançar! Ou mexe só a cadeira.",
+    "Aprendi com um tutorial de dois minutos.",
+];
+const JOGANDO_BOLINHAS: [&str; 4] = [
+    "Três bolinhas, duas nadadeiras, zero medo.",
+    "É assim que eu cuido das suas tarefas.",
+    "Olha, sem as mãos! Eu nem tenho mãos.",
+    "Se cair, foi o vento.",
+];
+const NA_FOTO: [&str; 5] = [
+    "Diga xis! Ou sardinha.",
+    "Saí de olho fechado. De novo.",
+    "Esse é o meu melhor lado. O outro também é.",
+    "Foto nova de perfil!",
+    "Sem filtro, só frio.",
+];
+const TOCANDO: [&str; 5] = [
+    "Solo de guitarra! Os vizinhos que lutem.",
+    "Rock no gelo!",
+    "Aceito pedidos. Só sei esta.",
+    "Obrigado, obrigado! Fico até sábado.",
+    "Cuidado: som pesado e pinguim leve.",
+];
+const ESPIRROU: [&str; 4] = [
+    "Atchim! Um pinguim resfriado, que vergonha.",
+    "Saúde para mim!",
+    "É alergia a planilha.",
+    "Alguém deixou a janela aberta? Qual delas?",
+];
+const COM_CHICLETE: [&str; 4] = [
+    "Ploc!",
+    "Meu recorde é uma bola maior que eu.",
+    "Grudou no bico. De novo.",
+    "Tutti-frutti com um toque de sardinha.",
+];
+
+/// O que ele pode dizer ao começar uma cena.
+pub fn de_ato(anim: Anim) -> &'static [&'static str] {
     match anim {
         Anim::Bug => &DEU_BUG,
         Anim::CafeMaquina => &HORA_DO_CAFE,
@@ -392,7 +478,68 @@ pub fn de_programador(anim: Anim) -> &'static [&'static str] {
         Anim::Compilou => &COMPILOU,
         Anim::Cochilo => &COCHILOU,
         Anim::Pato => &PATINHO,
+        Anim::Lupa => &PROCURANDO,
+        Anim::Deploy => &SUBIU,
+        Anim::Incendio => &PEGOU_FOGO,
+        Anim::Pizza => &COM_FOME,
+        Anim::Espreguicar => &COM_SONO,
+        Anim::Acenar => &DANDO_OI,
+        Anim::Dancar => &DANCANDO,
+        Anim::Malabarismo => &JOGANDO_BOLINHAS,
+        Anim::Selfie => &NA_FOTO,
+        Anim::Guitarra => &TOCANDO,
+        Anim::Espirro => &ESPIRROU,
+        Anim::Chiclete => &COM_CHICLETE,
         _ => &[],
+    }
+}
+
+/// Ao soltar cada brinquedo na tela.
+pub const BOLHAS: [&str; 3] = [
+    "Bolhas de sabão! Estoure com o mouse antes que elas fujam!",
+    "Olha as bolhas! Quantas você consegue estourar?",
+    "Soprei! Passe o mouse nelas, rápido!",
+];
+pub const BOLA: [&str; 3] = [
+    "Bola na área! Bata nela com o mouse e não deixe cair!",
+    "Pensa rápido! Rebata com o mouse!",
+    "Altinha! Três quedas e a bola vai embora.",
+];
+pub const AVIAO: [&str; 3] = [
+    "Decolou! Tente pegar o aviãozinho com o mouse!",
+    "Fiz com um relatório velho. Pega ele com o mouse!",
+    "Atenção, senhores passageiros! Quem alcança?",
+];
+pub const PEGA_PEGA: [&str; 3] = [
+    "Pega-pega! Duvido você encostar o mouse em mim três vezes!",
+    "Está com você! Encoste o mouse em mim, se conseguir!",
+    "Você não me pega! Três vezes e eu admito que perdi.",
+];
+
+/// Como a pessoa se saiu com o brinquedo, e se ele faz festa.
+pub fn placar(Placar { brinquedo, pontos, total }: Placar) -> (String, bool) {
+    match (brinquedo, pontos) {
+        (Brinquedo::Bolhas, 0) => ("Nenhuma bolha estourada. Elas agradecem!".into(), false),
+        (Brinquedo::Bolhas, _) if pontos == total => {
+            (format!("Todas as {total}! Não sobrou uma bolha para contar história!"), true)
+        }
+        (Brinquedo::Bolhas, _) => (format!("Você estourou {pontos} de {total} bolhas!"), pontos * 2 >= total),
+        (Brinquedo::Bola, 0) => ("Ninguém quis jogar… Guardei a bola.".into(), false),
+        (Brinquedo::Bola, 1) => ("Um toque só? Eu sei que você joga mais que isso!".into(), false),
+        (Brinquedo::Bola, _) => (format!("Foram {pontos} toques seguidos sem deixar cair!"), pontos >= 4),
+        (Brinquedo::Aviao, 0) => ("Escapou! Próxima parada: Polo Sul.".into(), false),
+        (Brinquedo::Aviao, _) => ("Pegou! Que reflexo!".into(), true),
+    }
+}
+
+/// O fim do pega-pega. `None` se ninguém veio atrás dele.
+pub fn pegadas(quantas: Option<u32>, bastam: u32) -> (String, bool) {
+    match quantas {
+        None => ("Ninguém veio atrás de mim. Ganhei sem suar!".into(), false),
+        Some(0) => ("Ufa! Não me pegou nenhuma vez!".into(), true),
+        Some(vezes) if vezes >= bastam => ("Tá bom, você me pegou! Cansei as perninhas.".into(), true),
+        Some(1) => ("Tempo! Você me pegou só uma vez.".into(), false),
+        Some(vezes) => (format!("Tempo! Você me pegou {vezes} vezes. Quase!"), false),
     }
 }
 

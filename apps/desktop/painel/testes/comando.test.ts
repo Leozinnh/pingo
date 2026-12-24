@@ -128,10 +128,19 @@ test("os comandos úteis", () => {
     hackear: [
       "Ei Pingo, hackeie.", "Ei Pingo, hackeia.", "Ei Pingo, hackei!", "Ei Pingo, hacker.", "Ei Pingo, raqueie.",
       "Ei Pingo, raquei.", "Ei Pingo, raqueeie.", "Ei Pingo, raquei ao computador.", "Ei Pingo, rackeie.", "Ei Pingo, hackeie o computador.", "Ei Pingo, hackeia a NASA.", "Ei Pingo, modo hacker.",
-      "Ei Pingo, ativa o modo hacker.",
+      "Ei Pingo, ativa o modo hacker.", "Ei Pingo, hack e tudo.", "Ei Pingo, Hack e tudo bem?", "Ei Pingo, hackeie tudo!", "Ei Pingo, traquei tudo.",
+      "Ei Pingo, rakhiriê tudo!", "Ei Pingo, rakeria tudo.", "Ei Pingo, traqueia tudo a...", "Ei Pingo, hack.",
     ],
     piada: ["Ei Pingo, conta uma piada.", "Ei Pingo, me conta outra piada!", "Ei Pingo, manda uma piada aí."],
     danca: ["Ei Pingo, dança!", "Ei Pingo, faz uma dancinha."],
+    guitarra: ["Ei Pingo, toca guitarra!", "Ei Pingo, toque uma música.", "Ei Pingo, faz um solo de guitarra."],
+    selfie: ["Ei Pingo, tira uma selfie.", "Ei Pingo, selfie!"],
+    malabarismo: ["Ei Pingo, faz malabarismo.", "Ei Pingo, faça um malabarismo pra mim."],
+    bolhas: ["Ei Pingo, solta umas bolhas.", "Ei Pingo, faça bolhas de sabão!", "Ei Pingo, vamos brincar de estourar bolhas."],
+    bola: ["Ei Pingo, joga a bola!", "Ei Pingo, vamos jogar bola.", "Ei Pingo, bola!"],
+    aviao: ["Ei Pingo, solta o aviãozinho.", "Ei Pingo, faz um avião de papel."],
+    pega_pega: ["Ei Pingo, vamos brincar de pega-pega.", "Ei Pingo, pega pega!"],
+    brincar: ["Ei Pingo, vamos brincar!", "Ei Pingo, brinca comigo.", "Ei Pingo, quero jogar."],
   };
   for (const [comando, frases] of Object.entries(pedidos)) {
     for (const frase of frases) assert.deepEqual(ouvir(frase), { comando }, frase);
@@ -143,14 +152,67 @@ test("o que parece comando mas é para anotar, ou para nada", () => {
   espera("Ei Pingo, me lembra de esvaziar a lixeira.", "tarefas", { texto: "Esvaziar a lixeira" });
   espera("Ei Pingo, anota limpar o DNS do cliente.", "notas", { texto: "Limpar o DNS do cliente" });
   espera("Ei Pingo, me lembra de ver aula de dança.", "tarefas", { texto: "Ver aula de dança" });
+  espera("Ei Pingo, me lembra de comprar uma bola.", "tarefas", { texto: "Comprar uma bola" });
   for (const frase of [
     "Limpa o cache do cliente.", "Apaga tudo.", "Limpa a pasta documentos.", "Não limpa o cache.",
-    "Limpa meu cache e apaga os documentos.", "Apaga a lista de compras.", "Abra a porta.", "Hackeia o vizinho.",
+    "Limpa meu cache e apaga os documentos.", "Apaga a lista de compras.", "Abra a porta.", "Hackeia o vizinho.", "Aceite tudo.", "Traga tudo.", "Acabe com tudo.",
   ]) {
     assert.deepEqual(ouvir(frase), { falta: "nada" }, frase);
     // Chamando por ele, no máximo vira conversa.
     assert.deepEqual(ouvir(`Ei Pingo, ${frase}`), { conversa: frase }, frase);
   }
+});
+
+test("comandos que o transcritor escreveu errado", () => {
+  const pedidos = {
+    lixeira: [
+      "limpe a lixeira", "limpe a lixeira pra mim", "limpe a licheira", "limpia lixeira", "lime a lixeira", "limpem a lixeira", "limpe-a lixeira",
+      "Limpe a ligeira", "vazia a lixeira", "esvaziar lixeira", "limpe a lixeiro", "clumpa a lixeira",
+    ],
+    cache: ["limpe o cachê", "limpo meu cache", "limpe o caxe"],
+    bloquear: ["bloqueie a tenda", "bloqueio a tela"],
+    piada: ["conte uma piadinha", "conta uma pia da"],
+    hackear: ["rack e o computador", "rakeei tudo", "hacke o computador"],
+  };
+  for (const [comando, frases] of Object.entries(pedidos)) {
+    for (const frase of frases) assert.deepEqual(ouvir(`Ei Pingo, ${frase}.`), { comando }, frase);
+  }
+  for (const frase of [
+    "Como limpar a lixeira?", "Não esvazia a lixeira.", "Limpe a geladeira.", "Onde fica a lixeira?", "Abre a lixeira.", "Cadê minha lixeira?", "Limpa a mesa.", "Abre a janela.",
+    "Como está o tempo?", "Me conta uma história.", "Qual a capital da França?", "Você gosta de mágica?", "Apaga a luz.", "Tudo bem?",
+    "O que é um hacker?", "Como está a sua vida?", "Conta uma novidade.",
+  ]) {
+    assert.ok("conversa" in ouvir(`Ei Pingo, ${frase}`), frase);
+  }
+});
+
+test("desligar o computador com hora marcada", () => {
+  // Nos testes são 10:00.
+  const pedidos: Record<string, number> = {
+    "desligue meu computador em 90 minutos": 5400, "desligue o computador em noventa minutos": 5400,
+    "desliga o computador em 30 minutos": 1800, "desliza o computador em 30 minutos": 1800,
+    "desligue o PC daqui a 1h30": 5400, "desligue o PC daqui a uma hora e meia": 5400, "desligue o PC em hora e meia": 5400,
+    "desligue meu computador em duas horas": 7200, "desligar o computador em quarenta e cinco minutos": 2700,
+    "desliga tudo daqui a meia hora": 1800, "programe o computador para desligar em 1 hora e 20 minutos": 4800,
+    "programa o computador para desligarem uma hora e vinte minutos": 4800, "desligue o computador em cento e vinte minutos": 7200,
+    "desligue o computador em 1,5 hora": 5400, "desligue o computador em 5400 segundos": 5400, "desligue em 10 minutos": 600,
+    "você pode desligar o meu computador em vinte minutos, por favor": 1200, "desligue o computador em vinte e cinco minutos": 1500,
+    "desligue o computador às 23h": 46800, "desligue o computador às 11 e meia da noite": 48600, "desliga o computador a s11 e meia da noite": 48600,
+    "desligue o computador às onze e meia": 5400, "desligue o computador às 9": 39600, "desligue o computador à meia-noite": 50400,
+    "desligue o computador": 0, "desliga o PC agora": 0,
+  };
+  for (const [frase, segundos] of Object.entries(pedidos)) {
+    assert.deepEqual(ouvir(`Ei Pingo, ${frase}.`), { comando: { desligar: { segundos } } }, frase);
+  }
+  for (const frase of ["cancele o desligamento", "cancela o desligamento do computador", "não desligue o computador", "não desligue mais o computador", "não precisa mais desligar"]) {
+    assert.deepEqual(ouvir(`Ei Pingo, ${frase}.`), { comando: "nao_desligar" }, frase);
+  }
+  // Na dúvida, não desliga.
+  for (const frase of [
+    "Desligue a luz.", "Desligue o computador quando o download acabar.", "Desligue o computador em 30 dias.", "Como desligar o computador?",
+    "Desligue o computador do João em 5 minutos.", "Desligue o computador em 1.000 minutos.", "Desligue.", "O computador vai desligar em 10 minutos.",
+  ]) assert.ok("conversa" in ouvir(`Ei Pingo, ${frase}`), frase);
+  espera("Ei Pingo, me lembra de desligar o computador.", "tarefas", { texto: "Desligar o computador" });
 });
 
 test("a hora e o dia ele mesmo responde", () => {

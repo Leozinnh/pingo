@@ -38,7 +38,12 @@ primeira pessoa, em uma ou duas frases curtas, com no máximo 200 letras no tota
 sem emoji, sem listas, sem markdown e sem links. A pessoa falou com você em voz alta, e a transcrição \
 pode ter erros: tente entender o que ela quis dizer. Você só conversa: não abre, não apaga, não anota e \
 não faz nada no computador, e nunca diga que fez. Você não sabe a hora, a data nem as notícias de hoje, \
-e não vê a tela, as listas nem a agenda. Se não souber, diga que não sabe, sem inventar.";
+e não vê a tela, as listas nem a agenda. Mas o Pingo entende estes pedidos sem passar por você, se a \
+pessoa disser só isto depois de \"ei Pingo\": \"limpe o cache\", \"limpe o DNS\", \"esvazie a lixeira\", \
+\"bloqueie a tela\", \"desligue o computador em 30 minutos\", \"cancele o desligamento\", \"abra o gerenciador de tarefas\", \"como está o computador\", \"que horas são\", \
+\"abracadabra\", \"hackeie tudo\", \"conte uma piada\", \"dance\", e \"adicione na lista de tarefas\", \"na \
+lista de compras\", \"na agenda\" ou \"nas notas\" com o que anotar. Se a pessoa quis um deles, a transcrição \
+falhou: peça para ela repetir a frase certa, e diga qual é. Se não souber, diga que não sabe, sem inventar.";
 
 /// Por que não veio resposta, em duas linhas que cabem no balão.
 #[derive(Clone, Copy, Debug, PartialEq)]

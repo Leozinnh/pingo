@@ -21,7 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_POWERBROADCAST, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     WS_EX_TRANSPARENT, WS_POPUP,
 };
-use windows::core::{BOOL, GUID, Result, w};
+use windows::core::{BOOL, GUID, PCWSTR, Result, w};
 
 use super::cenas::{Cena, Elenco};
 use super::papel::{Papel, Ret};
@@ -29,6 +29,8 @@ use crate::mascote::Tela;
 
 /// O Windows avisa por aqui quando apaga o monitor.
 const MONITOR_LIGADO: GUID = GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
+/// O nome das janelas da bagunça para o Windows.
+pub const CLASSE: PCWSTR = w!("PingoBagunca");
 
 thread_local! {
     static APAGADO: Cell<bool> = const { Cell::new(false) };
@@ -224,7 +226,7 @@ unsafe fn criar(canto: POINT) -> Result<(HWND, Option<HPOWERNOTIFY>)> {
         let classe = WNDCLASSW {
             lpfnWndProc: Some(ao_receber),
             hInstance: instancia,
-            lpszClassName: w!("PingoBagunca"),
+            lpszClassName: CLASSE,
             ..Default::default()
         };
         // Da segunda vez em diante a classe já existe, e isso não é problema.

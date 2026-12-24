@@ -36,6 +36,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, w};
 
 use super::ajustes::Ajustes;
+use super::brincadeiras::Tipo as Brincadeira;
 use super::estado::{Acaso, Mundo, Papel, Pausa, Pingo};
 use super::fichas::{Anim, Lado};
 use super::janelas;
@@ -139,7 +140,8 @@ enum Recado {
     Comemorar,
     Descansar(bool),
     AceitarComandos,
-    ContarPiada,
+    /// Uma piada ou um jogo; `None` é um jogo qualquer.
+    Brincar(Option<Brincadeira>),
     /// Os truques de mágica: valem até o recado contrário.
     Crescer(bool),
     Sumir(bool),
@@ -180,8 +182,10 @@ impl Controle {
         self.mandar(Recado::AceitarComandos);
     }
 
-    pub fn contar_piada(self) {
-        self.mandar(Recado::ContarPiada);
+    /// Conta uma piada ou começa um jogo assim que der, mesmo com "Brincar comigo" desligado.
+    /// `None` sorteia um jogo.
+    pub fn brincar(self, brincadeira: Option<Brincadeira>) {
+        self.mandar(Recado::Brincar(brincadeira));
     }
 
     /// Fica gigante, ou bem pequeno se já for grande. O tamanho escolhido no menu não muda.
@@ -491,8 +495,8 @@ struct Janela {
     tem_aviso: bool,
     /// O aviso que está no balão é sobre o computador, e não da agenda.
     da_saude: bool,
-    /// Pediram uma piada, e ele conta assim que estiver em pé e quieto.
-    deve_piada: bool,
+    /// O que ele vai encenar foi pedido pela pessoa, e merece um comentário.
+    pediram: bool,
     /// Os truques de mágica.
     crescido: bool,
     sumido: bool,
@@ -559,7 +563,7 @@ impl Janela {
             aperto: None,
             tem_aviso: false,
             da_saude: false,
-            deve_piada: false,
+            pediram: false,
             crescido: false,
             sumido: false,
             deu_lugar: false,
@@ -670,10 +674,6 @@ impl Janela {
         // No modo hacker ele fica calado, e os avisos esperam o espetáculo acabar.
         if !menu::aberto() && !self.hacker {
             self.dar_aviso();
-            if self.deve_piada && pausa == Pausa::Nenhuma && !self.maos.avisando() && self.pingo.sossegado() {
-                self.deve_piada = false;
-                self.maos.contar_piada(&mut self.pingo);
-            }
             let avisava = self.maos.avisando();
             if avisava || pausa == Pausa::Nenhuma {
                 self.maos.tique(dt, &mut self.pingo);
@@ -689,15 +689,17 @@ impl Janela {
         self.mostrar();
     }
 
-    /// Às vezes diz alguma coisa sobre o que começou a encenar com um editor de código aberto.
+    /// Às vezes diz alguma coisa sobre o que começou a encenar. Se foi a pessoa que pediu, sempre.
     fn comentar(&mut self, pausa: Pausa) {
         let Some(ato) = self.pingo.novo_ato() else { return };
+        let pediram = std::mem::take(&mut self.pediram);
         let calado = menu::aberto() || pausa != Pausa::Nenhuma || self.maos.ocupadas();
-        if calado || self.pingo.qual_papel() != Papel::Programador {
+        let conversa = self.ajustes.brincar || self.pingo.qual_papel() == Papel::Programador;
+        if calado || !(conversa || pediram) {
             return;
         }
-        let falas = piadas::de_programador(ato);
-        if !falas.is_empty() && self.comentou.elapsed() >= ENTRE_COMENTARIOS {
+        let falas = piadas::de_ato(ato);
+        if !falas.is_empty() && (pediram || self.comentou.elapsed() >= ENTRE_COMENTARIOS) {
             self.comentou = Instant::now();
             self.maos.comentar(falas[piadas::sortear(falas, &mut self.acaso)]);
         }
@@ -932,7 +934,7 @@ impl Janela {
                 Recado::Atuar(..) | Recado::Fumaca(_) if self.escondido || self.tela_cheia => {}
                 Recado::Atuar(anim, segundos) => {
                     self.maos.parar(&mut self.pingo);
-                    self.pingo.atuar(anim, segundos);
+                    self.pediram = self.pingo.atuar(anim, segundos);
                 }
                 Recado::Fumaca(para) => {
                     self.maos.parar(&mut self.pingo);
@@ -941,7 +943,7 @@ impl Janela {
                         (m.esquerda + (m.direita - m.esquerda) * x, m.topo + (m.chao - m.topo) * y)
                     }));
                 }
-                Recado::ContarPiada => self.deve_piada = true,
+                Recado::Brincar(brincadeira) => self.maos.pedir(brincadeira),
                 Recado::Crescer(crescer) => {
                     self.crescido = crescer;
                     self.conferir_tela();

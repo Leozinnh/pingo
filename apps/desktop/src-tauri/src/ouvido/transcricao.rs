@@ -7,6 +7,9 @@ use std::io::{Read, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
@@ -17,7 +20,8 @@ use super::microfone::TAXA;
 const LIMITE: Duration = Duration::from_secs(40);
 /// Mostra a ele o nome do Pingo e o tipo de frase que vem.
 const DICA: &str = "Ei Pingo, adicione na lista de tarefas: revisar o contrato. Ei Pingo, coloca leite na lista de compras. \
-     Ei Pingo, limpa meu cache. Ei Pingo, limpa meu DNS. Ei Pingo, abracadabra. Ei Pingo, hackeie.";
+     Ei Pingo, limpa meu cache. Ei Pingo, limpa meu DNS. Ei Pingo, abracadabra. \
+     Ei Pingo, que horas são? Ei Pingo, hackeie tudo! Ei Pingo, hackeia o computador.";
 
 /// O programa vem junto com o Pingo, na mesma pasta.
 pub fn programa() -> Option<PathBuf> {
@@ -31,9 +35,43 @@ pub fn computador_serve() -> bool {
         && std::is_x86_feature_detected!("f16c")
 }
 
-pub fn transcrever(programa: &Path, modelo: &Path, som: &[i16]) -> std::io::Result<String> {
+/// Uma transcrição que corre enquanto ele ainda escuta. Quem a larga, cancela.
+pub struct Transcricao {
+    linha: Option<JoinHandle<std::io::Result<String>>>,
+    desistir: Arc<AtomicBool>,
+}
+
+impl Transcricao {
+    pub fn comecar(modelo: PathBuf, som: Vec<i16>) -> Transcricao {
+        let desistir = Arc::new(AtomicBool::new(false));
+        let desistiu = desistir.clone();
+        let linha = std::thread::spawn(move || {
+            let programa = programa().ok_or(std::io::ErrorKind::NotFound)?;
+            transcrever(&programa, &modelo, &som, &desistiu)
+        });
+        Transcricao { linha: Some(linha), desistir }
+    }
+
+    pub fn terminar(mut self) -> std::io::Result<String> {
+        let linha = self.linha.take().ok_or(std::io::ErrorKind::NotFound)?;
+        linha.join().unwrap_or_else(|_| Err(std::io::Error::other("a transcrição quebrou")))
+    }
+}
+
+impl Drop for Transcricao {
+    fn drop(&mut self) {
+        self.desistir.store(true, Relaxed);
+    }
+}
+
+fn transcrever(
+    programa: &Path,
+    modelo: &Path,
+    som: &[i16],
+    desistir: &AtomicBool,
+) -> std::io::Result<String> {
     // Metade dos processadores: rápido, sem travar o que a pessoa está fazendo.
-    let nucleos = std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(2, 4);
+    let nucleos = std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(2, 8);
     let mut filho = Command::new(programa)
         .arg("--model")
         .arg(modelo)
@@ -62,12 +100,12 @@ pub fn transcrever(programa: &Path, modelo: &Path, som: &[i16]) -> std::io::Resu
         if let Some(fim) = filho.try_wait()? {
             break fim;
         }
-        if comecou.elapsed() > LIMITE {
+        if comecou.elapsed() > LIMITE || desistir.load(Relaxed) {
             filho.kill()?;
             filho.wait()?;
             return Err(std::io::ErrorKind::TimedOut.into());
         }
-        std::thread::sleep(Duration::from_millis(30));
+        std::thread::sleep(Duration::from_millis(15));
     };
     if !fim.success() {
         mandado?;
@@ -138,7 +176,9 @@ mod testes {
         let caminho = |nome| PathBuf::from(std::env::var(nome).unwrap());
         let wav = std::fs::read(caminho("PINGO_SOM")).unwrap();
         let som: Vec<i16> = wav[44..].as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b)).collect();
-        let texto = transcrever(&caminho("PINGO_WHISPER"), &caminho("PINGO_MODELO"), &som).unwrap();
+        let texto =
+            transcrever(&caminho("PINGO_WHISPER"), &caminho("PINGO_MODELO"), &som, &AtomicBool::new(false))
+                .unwrap();
         println!("{texto}");
         assert!(texto.contains(&std::env::var("PINGO_ESPERA").unwrap()), "{texto}");
     }

@@ -68,6 +68,18 @@ fn arquivos(anim: Anim) -> (&'static [u8], &'static [u8]) {
         Anim::Compilou => par!("compilou"),
         Anim::Cochilo => par!("cochilo"),
         Anim::Pato => par!("pato"),
+        Anim::Acenar => par!("acenar"),
+        Anim::Espreguicar => par!("espreguicar"),
+        Anim::Dancar => par!("dancar"),
+        Anim::Malabarismo => par!("malabarismo"),
+        Anim::Selfie => par!("selfie"),
+        Anim::Guitarra => par!("guitarra"),
+        Anim::Espirro => par!("espirro"),
+        Anim::Chiclete => par!("chiclete"),
+        Anim::Pizza => par!("pizza"),
+        Anim::Lupa => par!("lupa"),
+        Anim::Deploy => par!("deploy"),
+        Anim::Incendio => par!("incendio"),
     }
 }
 

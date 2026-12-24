@@ -10,6 +10,8 @@ mod neve;
 mod quebrado;
 mod tv;
 
+use std::time::Duration;
+
 use super::papel::{Papel, Sorte};
 use crate::mascote::{Anim, Folha, Lado, cores_rgb};
 
@@ -19,6 +21,10 @@ pub trait Cena {
     /// Desenha o que se mexe, por cima do que ficou.
     fn frente(&mut self, papel: &mut Papel, elenco: &mut Elenco);
     fn acabou(&self) -> bool;
+    /// De quanto em quanto tempo ela precisa ser redesenhada.
+    fn quadro(&self) -> Duration {
+        super::QUADRO
+    }
 }
 
 /// O tamanho do monitor em pixels, e a escala dele.

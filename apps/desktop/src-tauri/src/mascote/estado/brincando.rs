@@ -140,11 +140,16 @@ impl Pingo {
         let (min, max) = self.alcance();
         let destino = x.clamp(min, max).round();
         self.lado = if destino > self.x { Lado::Dir } else { Lado::Esq };
+        self.marcar_lugar();
+        let velocidade = self.pressa().max((destino - self.x).abs() / CORRIDA_MAIS_LONGA);
+        self.mudar(Estado::Brincando(Passo::Correndo { destino, velocidade }));
+    }
+
+    /// Vai brincar longe daqui. Quem fica parado volta para este lugar depois.
+    pub fn marcar_lugar(&mut self) {
         if self.modo == Modo::Parado {
             self.casa.get_or_insert(self.x);
         }
-        let velocidade = self.pressa().max((destino - self.x).abs() / CORRIDA_MAIS_LONGA);
-        self.mudar(Estado::Brincando(Passo::Correndo { destino, velocidade }));
     }
 
     /// Pixels por segundo de uma corridinha.
