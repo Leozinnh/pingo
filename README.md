@@ -8,6 +8,11 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Leozinnh/pingo/releases/latest/download/Pingo_x64-setup.exe"><img src="https://img.shields.io/badge/Baixar%20o%20Pingo-para%20Windows-7c3aed?style=for-the-badge&labelColor=4b3a8c" alt="Baixar o Pingo para Windows" height="44"></a><br>
+  <sub>Grátis · 54 MB · Windows 10 e 11 (64 bits) · sem senha de administrador · <a href="#instalar">como instalar</a></sub>
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-4b3a8c?style=flat-square" alt="Windows 10 e 11">
   <img src="https://img.shields.io/badge/Tauri-2-4b3a8c?style=flat-square" alt="Tauri 2">
   <img src="https://img.shields.io/badge/Rust-est%C3%A1vel-4b3a8c?style=flat-square" alt="Rust estável">
@@ -339,14 +344,16 @@ Tudo o que ele baixa é conferido (SHA-256) antes de ser usado. O microfone nunc
 
 ## Instalar
 
-Baixe o `Pingo_…_x64-setup.exe` em [Releases](https://github.com/Leozinnh/pingo/releases) e abra. Se ainda não houver
-nenhum publicado, [gere o seu](#gerar-o-instalador). Ele:
+1. **[Baixe o instalador](https://github.com/Leozinnh/pingo/releases/latest/download/Pingo_x64-setup.exe)** (`Pingo_x64-setup.exe`, 54 MB).
+2. Abra o arquivo. Se aparecer "O Windows protegeu o computador", clique em **Mais informações** e depois em **Executar
+   assim mesmo**. O aviso aparece porque o instalador não tem assinatura digital.
+3. Siga até o fim. O Pingo aparece na sua tela; clique nele com o botão direito para ver o menu.
+
+As outras versões ficam em [Releases](https://github.com/Leozinnh/pingo/releases). O instalador:
 
 - instala só para o seu usuário, sem pedir senha de administrador
 - deixa o Pingo abrindo junto com o Windows (dá para desligar nos ajustes do menu)
 - baixa o [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) se o computador ainda não tiver
-
-O instalador não tem assinatura digital, então o Windows pode mostrar um aviso de "editor desconhecido".
 
 ### Atualizar
 
@@ -391,7 +398,7 @@ Aberto assim, sem instalar, ele faz tudo menos o "ei Pingo" e as atualizações.
 npm --prefix apps/desktop run instalador
 ```
 
-O arquivo sai em `apps\desktop\src-tauri\target\release\bundle\nsis`. Na primeira vez são baixadas as ferramentas de
+O arquivo sai em `instalador\Pingo_x64-setup.exe`, na raiz do projeto. Na primeira vez são baixadas as ferramentas de
 instalador do Tauri (cerca de 2,5 MB) e o código do [whisper.cpp](https://github.com/ggml-org/whisper.cpp), que é
 compilado para entender a fala.
 
@@ -408,10 +415,10 @@ compilado para entender a fala.
    ```
 
 2. Envie o código para o GitHub.
-3. No GitHub, em **Releases > Draft a new release**, crie a tag com o mesmo número (por exemplo, `v0.2.0`), arraste o
-   `Pingo_0.2.0_x64-setup.exe` e publique.
+3. No GitHub, em [**Releases > Draft a new release**](https://github.com/Leozinnh/pingo/releases/new), crie a tag com o
+   mesmo número (por exemplo, `v0.4.0`), arraste o `instalador\Pingo_x64-setup.exe` sem mudar o nome e publique.
 
-Em até um dia, cada Pingo instalado percebe a versão nova e oferece a atualização.
+O botão de baixar deste README passa a entregar a versão nova na hora. Em até um dia, cada Pingo instalado percebe a versão nova e oferece a atualização.
 
 ## Testar e medir
 

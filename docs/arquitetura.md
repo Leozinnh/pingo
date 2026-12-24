@@ -231,6 +231,9 @@ Fica em `src-tauri/src/pomodoro/`. As regras estão em `ciclo.rs`, sem nada do W
 
 ## Instalador
 
+O arquivo final vai para `instalador/Pingo_x64-setup.exe` (`scripts/entregar.mjs`), sempre com esse nome, porque o README aponta
+para `releases/latest/download/Pingo_x64-setup.exe`.
+
 `npm --prefix apps/desktop run instalador` gera um instalador NSIS em português, só para o usuário atual, sem
 administrador. A configuração está em `bundle`, no `tauri.conf.json`; o `build` comum não gera instalador.
 

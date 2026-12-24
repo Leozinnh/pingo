@@ -213,7 +213,7 @@ mod testes {
                 {{"name":"{nome}","size":9,"digest":{digest},"browser_download_url":"{onde}v0.2.0/{nome}"}}]}}"#
             )
         };
-        let nome = "Pingo_0.2.0_x64-setup.exe";
+        let nome = "Pingo_x64-setup.exe";
         let certo = format!("\"sha256:{sha}\"");
         assert_eq!(
             escolher(resposta(nome, ONDE, &certo).as_bytes()),
