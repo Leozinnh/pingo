@@ -148,7 +148,8 @@ export function criarPingo() {
     }
     cranio.setAttribute('color', new THREE.BufferAttribute(cores, 3));
   }
-  por(cabeca, cranio, material(0xffffff, 0.52, { vertexColors: true, clearcoat: 0.2, clearcoatRoughness: 0.5 }), [0, 0, 0], [33, 29.5, 30]);
+  const rosto = material(0xffffff, 0.52, { vertexColors: true, clearcoat: 0.2, clearcoatRoughness: 0.5 });
+  por(cabeca, cranio, rosto, [0, 0, 0], [33, 29.5, 30]);
 
   // olhos
   const olhos = [-1, 1].map(k => {
@@ -284,7 +285,8 @@ export function criarPingo() {
   const tampa = grupo(notebook, 0, 1, 13.5);
   tampa.rotation.x = 0.32;
   por(tampa, new RoundedBoxGeometry(46, 30, 2, 4, 0.9), metal, [0, 15, 0]);
-  por(tampa, new RoundedBoxGeometry(42, 26, 0.6, 2, 0.2), new THREE.MeshBasicMaterial({ color: 0x9fd8ff }), [0, 15, -1.1]);
+  const visor = new THREE.MeshBasicMaterial({ color: 0x9fd8ff });
+  por(tampa, new RoundedBoxGeometry(42, 26, 0.6, 2, 0.2), visor, [0, 15, -1.1]);
   por(tampa, esfera, leds[1], [0, 15, 1], [4.6, 4.6, 0.7]);
   const teclas = Array.from({ length: 12 }, (_, i) =>
     por(notebook, new RoundedBoxGeometry(4.6, 1.2, 4.4, 2, 0.4), leds[i % 3], [-14.5 + (i % 6) * 5.8, 2.2, -7 + Math.floor(i / 6) * 5.6]));
@@ -336,6 +338,7 @@ export function criarPingo() {
   return {
     giro, raiz, corpo, cabeca, topete, olhos, sobrancelhas, mandibula, bracos, pernas,
     notebook, teclas, luzTela, alerta, confete, passaros, estrelas, poeira, leds, lente,
+    moletom, moletomEscuro, rosto, tampa, visor, // os modos trocam a cor e devolvem
   };
 }
 

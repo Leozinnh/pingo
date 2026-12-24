@@ -81,6 +81,15 @@ impl Balao {
         self.fala.as_ref().is_some_and(|f| f.aviso)
     }
 
+    pub fn aberto(&self) -> bool {
+        self.fala.is_some()
+    }
+
+    /// Ainda está dizendo o texto, e não só esperando alguém ler.
+    pub fn falando(&self) -> bool {
+        self.fala.as_ref().is_some_and(|f| f.passou < tempo_de_fala(f.texto.chars().count()))
+    }
+
     pub fn calar(&mut self) {
         self.fala = None;
     }
@@ -111,6 +120,11 @@ impl Balao {
             _ => self.fala = None,
         }
     }
+}
+
+/// Segundos para dizer tantas letras em voz alta. Um texto longo cansa o bico antes do fim.
+pub fn tempo_de_fala(letras: usize) -> f64 {
+    (letras as f64 * 0.055).min(8.0)
 }
 
 fn tempo_de_leitura(texto: &str) -> f64 {

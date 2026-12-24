@@ -7,7 +7,7 @@
  */
 import type { Compra, Compromisso, Desejo, ListaDeCompras, Nota, Tarefa } from "./dados";
 import {
-  AVISO, diaParaConferir, escreverHora, escreverPreco, escreverQuantidade, lerCompra, lerCompromisso, lerDesejo,
+  AVISO, diaParaConferir, diaPorExtenso, escreverHora, escreverPreco, escreverQuantidade, lerCompra, lerCompromisso, lerDesejo,
   lerTarefa, maiuscula, simplificar, somarDias, type Momento,
 } from "./leitura.ts";
 import { avisosDeSempre, avisosPossiveis, contarDe } from "./repeticao.ts";
@@ -23,8 +23,16 @@ export type Anotado = { linhas: [string, string] } & (
 export type Comando =
   | "cache" | "dns" | "lixeira" | "bloquear" | "gerenciador" | "estado"
   | "abracadabra" | "hackear" | "piada" | "danca";
-/** `dia`: é da agenda, mas faltou dizer quando. `nada`: não é um pedido que ele conheça. */
-export type Resposta = Anotado | { comando: Comando } | { falta: "dia" | "nada" };
+/**
+ * `resposta`: ele mesmo sabe responder, sem internet. `conversa`: falaram com ele, mas não é nada que ele
+ * conheça; é a frase sem o nome dele. `falta: "dia"`: é da agenda, mas não disseram quando.
+ */
+export type Resposta =
+  | Anotado
+  | { comando: Comando }
+  | { resposta: string }
+  | { conversa: string }
+  | { falta: "dia" | "nada" };
 
 type Destino = Anotado["tipo"];
 /** O começo e o fim de um pedaço da frase. */
@@ -95,6 +103,46 @@ const COMANDOS: [padrao: RegExp, comando: Comando][] = (
   ] as const
 ).map(([padrao, comando]) => [regra(`^(?:${padrao})(?: (?:agora|ai|hoje))?$`), comando]);
 
+const ME_DIZ =
+  "(?:(?:voce )?sabe(?: me)?(?: dizer| falar)?(?: ai)? |(?:me )?(?:diz|diga|dizer|fala|fale|falar|conta|informa|mostra|ve)(?: ai)?(?: pra mim| para mim)? )?";
+const JA = "(?: (?:agora|ai|hoje|ja|neste momento|nesse momento|por ai))*";
+/** O que ele responde olhando o relógio. Também só vale a frase inteira. */
+const PERGUNTAS = (
+  [
+    [
+      `(?:q(?:ue|uais|uantas) horas?(?: que)?(?: (?:sao|e|eh|tem|temos|deu|ta|esta|marca))?|(?:qual (?:e |eh )?)?(?:a |as )?(?:hora(?: certa| atual)?|horas))${JA}`,
+      ({ hora }) => dizerHora(hora),
+    ],
+    [
+      `(?:(?:em )?(?:que|qual(?: e| eh)?(?: o)?) (?:dia|data)(?: (?:da semana|do mes))?(?: que)?(?: (?:e|eh|sao|estamos|esta|ta|foi))?|(?:hoje|agora) (?:e|eh) (?:que|qual) (?:dia|data)(?: da semana| do mes)?|(?:qual (?:e |eh )?)?a data(?: atual| de hoje)?)${JA}`,
+      ({ dia }) => `Hoje é ${oDia(dia)}.`,
+    ],
+    [
+      "(?:que|qual) dia(?: da semana)?(?: que)?(?: (?:e|eh|vai ser|sera|cai))? amanha",
+      ({ dia }) => `Amanhã é ${oDia(somarDias(dia, 1))}.`,
+    ],
+    [
+      "(?:que|qual) dia(?: da semana)?(?: que)?(?: (?:foi|era|e))? ontem",
+      ({ dia }) => `Ontem foi ${oDia(somarDias(dia, -1))}.`,
+    ],
+    [
+      `(?:em )?(?:que|qual(?: e| eh)?(?: o)?) (?:mes|ano)(?: que)?(?: (?:e|eh|estamos|esta|ta))?${JA}`,
+      ({ dia }) => `Hoje é ${oDia(dia)}.`,
+    ],
+  ] satisfies [string, (agora: Momento) => string][]
+).map(([padrao, responder]) => [regra(`^${ME_DIZ}(?:${padrao})$`), responder] as const);
+
+/** "terça, 22 de dezembro de 2026". */
+const oDia = (dia: string) => `${diaPorExtenso(dia).toLowerCase()} de ${dia.slice(0, 4)}`;
+
+/** "São 22:37." À uma e à meia-noite o verbo é outro. */
+function dizerHora(hora: string): string {
+  if (hora === "00:00") return "É meia-noite em ponto.";
+  if (hora === "12:00") return "É meio-dia em ponto.";
+  const [horas, minutos] = hora.split(":") as [string, string];
+  return `${Number(horas) < 2 ? "É" : "São"} ${Number(horas)}:${minutos}.`;
+}
+
 /** Só com "em", "na", "para a": sem isto, "estudar a agenda" perderia o fim. */
 const PREPOSICAO = "(?:n[ao]s?|em|pr[ao]s?|para(?: [ao]s?)?|dentro d[ao]s?)(?: minh[ao]s?| meus?)?(?: propri[ao])? ";
 const LUGARES: [padrao: string, destino: Destino][] = [
@@ -136,13 +184,20 @@ export function entender(
     return achado !== null;
   };
   texto = texto.replace(/[ .,!?;:]+$/, "");
-  while (tirar(CHAMADO) || tirar(CORTESIA));
+  let chamaram = false;
+  for (;;) {
+    if (tirar(CHAMADO)) chamaram = true;
+    else if (!tirar(CORTESIA)) break;
+  }
   while (tirar(FAVOR_NO_FIM));
 
   const pedido = simplificar(texto).replace(/[,!?]/g, "");
   const comando = COMANDOS.find(([padrao]) => padrao.test(pedido));
   if (comando) return { comando: comando[1] };
+  const pergunta = PERGUNTAS.find(([padrao]) => padrao.test(pedido));
+  if (pergunta) return { resposta: pergunta[1](agora) };
 
+  const dito = texto;
   let jeito: (typeof VERBOS)[number][1] | null = null;
   for (const [padrao, qual] of VERBOS) {
     if (!tirar(padrao)) continue;
@@ -154,7 +209,12 @@ export function entender(
   // "adicione na lista de tarefas para programar um site"
   while (tirar(/^(?:(?:que|para|pra|o seguinte|a seguinte|assim|ai|um item|o item|uma tarefa|a tarefa)(?![\p{L}\p{N}])|[ ,.:;-])[ ,.:;-]*/u));
   texto = texto.replace(/[ ,.:;-]+$/, "");
-  if (!texto || (!jeito && !onde)) return { falta: "nada" };
+  if (!jeito && !onde) {
+    // Sem o nome dele, pode ser só alguém conversando por perto: a frase não vai a lugar nenhum.
+    if (!chamaram || !/\p{L}{2}/u.test(dito)) return { falta: "nada" };
+    return { conversa: maiuscula(dito) + (/\?\W*$/.test(frase) ? "?" : ".") };
+  }
+  if (!texto) return { falta: "nada" };
 
   const quando = lerCompromisso(numerosDaHora(texto), agora);
   const temQuando = quando.dia !== null || quando.hora !== null;

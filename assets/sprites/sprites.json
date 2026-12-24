@@ -234,5 +234,306 @@
       "x": 76,
       "y": 199.31
     }
+  },
+  "falar-dir": {
+    "largura": 126,
+    "altura": 171,
+    "colunas": 9,
+    "quadros": 48,
+    "fps": 30,
+    "repete": true,
+    "giro": 0.42,
+    "ancora": {
+      "x": 55,
+      "y": 167.31
+    }
+  },
+  "falar-esq": {
+    "largura": 121,
+    "altura": 170,
+    "colunas": 9,
+    "quadros": 48,
+    "fps": 30,
+    "repete": true,
+    "giro": -0.42,
+    "ancora": {
+      "x": 68,
+      "y": 166.31
+    }
+  },
+  "falar-sentado-dir": {
+    "largura": 118,
+    "altura": 170,
+    "colunas": 9,
+    "quadros": 48,
+    "fps": 30,
+    "repete": true,
+    "giro": 0.42,
+    "ancora": {
+      "x": 49,
+      "y": 143.31
+    }
+  },
+  "falar-sentado-esq": {
+    "largura": 118,
+    "altura": 170,
+    "colunas": 9,
+    "quadros": 48,
+    "fps": 30,
+    "repete": true,
+    "giro": -0.42,
+    "ancora": {
+      "x": 69,
+      "y": 143.31
+    }
+  },
+  "soco-topo": {
+    "largura": 175,
+    "altura": 243,
+    "colunas": 6,
+    "quadros": 24,
+    "fps": 30,
+    "repete": false,
+    "giro": 0.1,
+    "ancora": {
+      "x": 86,
+      "y": 239.31
+    }
+  },
+  "soco-rosto-dir": {
+    "largura": 207,
+    "altura": 180,
+    "colunas": 5,
+    "quadros": 24,
+    "fps": 30,
+    "repete": false,
+    "giro": 0,
+    "ancora": {
+      "x": 86,
+      "y": 177.31
+    }
+  },
+  "soco-rosto-esq": {
+    "largura": 205,
+    "altura": 180,
+    "colunas": 5,
+    "quadros": 24,
+    "fps": 30,
+    "repete": false,
+    "giro": 0,
+    "ancora": {
+      "x": 121,
+      "y": 177.31
+    }
+  },
+  "soco-barriga": {
+    "largura": 161,
+    "altura": 169,
+    "colunas": 6,
+    "quadros": 28,
+    "fps": 30,
+    "repete": false,
+    "giro": 0.3,
+    "ancora": {
+      "x": 62,
+      "y": 165.31
+    }
+  },
+  "soco-pe": {
+    "largura": 164,
+    "altura": 210,
+    "colunas": 8,
+    "quadros": 40,
+    "fps": 30,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 80,
+      "y": 181.31
+    }
+  },
+  "puf": {
+    "largura": 172,
+    "altura": 213,
+    "colunas": 6,
+    "quadros": 24,
+    "fps": 30,
+    "repete": false,
+    "giro": 0.2,
+    "ancora": {
+      "x": 76,
+      "y": 194.31
+    }
+  },
+  "magica": {
+    "largura": 194,
+    "altura": 194,
+    "colunas": 8,
+    "quadros": 60,
+    "fps": 24,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 109,
+      "y": 190.31
+    }
+  },
+  "varrer-dir": {
+    "largura": 152,
+    "altura": 171,
+    "colunas": 7,
+    "quadros": 40,
+    "fps": 30,
+    "repete": true,
+    "giro": 0.85,
+    "ancora": {
+      "x": 49,
+      "y": 158.31
+    },
+    "avancoPorCiclo": 46.88
+  },
+  "varrer-esq": {
+    "largura": 141,
+    "altura": 171,
+    "colunas": 7,
+    "quadros": 40,
+    "fps": 30,
+    "repete": true,
+    "giro": -0.85,
+    "ancora": {
+      "x": 92,
+      "y": 158.31
+    },
+    "avancoPorCiclo": -46.88
+  },
+  "hacker-dir": {
+    "largura": 159,
+    "altura": 166,
+    "colunas": 8,
+    "quadros": 60,
+    "fps": 30,
+    "repete": true,
+    "giro": 0.85,
+    "ancora": {
+      "x": 47,
+      "y": 154.31
+    }
+  },
+  "hacker-esq": {
+    "largura": 159,
+    "altura": 166,
+    "colunas": 8,
+    "quadros": 60,
+    "fps": 30,
+    "repete": true,
+    "giro": -0.85,
+    "ancora": {
+      "x": 112,
+      "y": 154.31
+    }
+  },
+  "hacker-olha": {
+    "largura": 155,
+    "altura": 166,
+    "colunas": 8,
+    "quadros": 48,
+    "fps": 24,
+    "repete": false,
+    "giro": 0.3,
+    "ancora": {
+      "x": 46,
+      "y": 153.31
+    }
+  },
+  "bug": {
+    "largura": 203,
+    "altura": 236,
+    "colunas": 9,
+    "quadros": 60,
+    "fps": 30,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 85,
+      "y": 232.31
+    }
+  },
+  "cafe-maquina": {
+    "largura": 170,
+    "altura": 171,
+    "colunas": 8,
+    "quadros": 60,
+    "fps": 24,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 56,
+      "y": 167.31
+    }
+  },
+  "cafe-beber": {
+    "largura": 124,
+    "altura": 203,
+    "colunas": 10,
+    "quadros": 60,
+    "fps": 24,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 64,
+      "y": 199.31
+    }
+  },
+  "ideia": {
+    "largura": 127,
+    "altura": 251,
+    "colunas": 9,
+    "quadros": 40,
+    "fps": 30,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 56,
+      "y": 247.31
+    }
+  },
+  "compilou": {
+    "largura": 197,
+    "altura": 229,
+    "colunas": 8,
+    "quadros": 48,
+    "fps": 30,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 95,
+      "y": 225.31
+    }
+  },
+  "cochilo": {
+    "largura": 133,
+    "altura": 179,
+    "colunas": 9,
+    "quadros": 60,
+    "fps": 20,
+    "repete": true,
+    "giro": 0.35,
+    "ancora": {
+      "x": 39,
+      "y": 166.31
+    }
+  },
+  "pato": {
+    "largura": 143,
+    "altura": 170,
+    "colunas": 9,
+    "quadros": 60,
+    "fps": 24,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 78,
+      "y": 166.31
+    }
   }
 }

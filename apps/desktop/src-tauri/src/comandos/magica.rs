@@ -1,4 +1,6 @@
-//! "Ei Pingo, abracadabra": um truque por vez, e no fim tudo volta para o lugar.
+//! "Ei Pingo, abracadabra": um espetáculo com abertura, três truques e final.
+//!
+//! Os truques mudam a cada vez, e no fim tudo volta para o lugar.
 
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -12,9 +14,12 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, 
 use windows::Win32::UI::Shell::{IShellDispatch, Shell};
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, SetCursorPos};
 
-use crate::mascote::{self, Controle};
+use super::calado;
+use crate::ausencia;
+use crate::mascote::{self, Anim, Controle};
+use crate::voz;
 
-/// O que ele diz no fim.
+/// O que ele diz depois de um truque.
 pub type Fala = [&'static str; 2];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,44 +32,137 @@ enum Truque {
     Varinha,
     /// O Pingo some e cai do alto, em outro lugar.
     Sumico,
+    /// Aparece e some pela tela, em nuvens de fumaça.
+    Fumaca,
 }
 
-const TODOS: [Truque; 4] = [Truque::Janelas, Truque::Tamanho, Truque::Varinha, Truque::Sumico];
+const TODOS: [Truque; 5] =
+    [Truque::Janelas, Truque::Tamanho, Truque::Varinha, Truque::Sumico, Truque::Fumaca];
+/// Truques em cada espetáculo, entre a abertura e o final.
+const POR_ESPETACULO: usize = 3;
+/// Segundos de confete no final.
+const CONFETE: f64 = 7.0;
 
 /// Os que ainda não saíram nesta rodada.
 static SACO: Mutex<Vec<Truque>> = Mutex::new(Vec::new());
 
-/// Faz um truque e só volta quando tudo estiver no lugar.
-pub fn fazer(pingo: Controle) -> Fala {
-    let janelas = !mascote::janelas_abertas().is_empty() && mascote::telas_cheias().is_empty();
-    let serve = |truque: Truque| match truque {
-        Truque::Janelas => janelas,
-        Truque::Varinha => mascote::telas_cheias().is_empty(),
-        Truque::Tamanho | Truque::Sumico => mascote::a_vista(),
-    };
-    let sorte = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() / 100) as usize;
-    let mut saco = SACO.lock().unwrap_or_else(PoisonError::into_inner);
-    let truque = tirar(&mut saco, serve, sorte);
-    drop(saco);
+/// Faz o espetáculo inteiro e só volta com tudo no lugar.
+pub fn apresentar(pingo: Controle) -> Fala {
+    anunciar(pingo, "Abracadabra!", ["Sim salabim, peixe frito", "e gelatina!"]);
+    voz::falar(voz::Fala::Abracadabra);
+    pingo.atuar(Anim::Magica, 0.0);
+    esperar(2600);
+    let mut feitos = Vec::new();
+    for ato in 0..POR_ESPETACULO {
+        let sala = Sala::ver();
+        let mut saco = SACO.lock().unwrap_or_else(PoisonError::into_inner);
+        let truque = tirar(&mut saco, |t| sala.serve(t) && !feitos.contains(&t), sorte());
+        drop(saco);
+        let Some(truque) = truque else { break };
+        feitos.push(truque);
+        let (titulo, linhas) = anuncio(truque);
+        anunciar(pingo, titulo, linhas);
+        esperar(1900);
+        let fala = fazer(truque, pingo);
+        anunciar(pingo, ["E essa, hein?", "Que tal?", "Aplausos!"][ato % 3], fala);
+        esperar(2600);
+    }
+    if feitos.is_empty() {
+        return ["Hoje a mágica é invisível.", "Você não viu? Então funcionou."];
+    }
+    anunciar(pingo, "O grande final!", ["Não pisque. Pode piscar.", "Agora não!"]);
+    pingo.atuar(Anim::Magica, 0.0);
+    esperar(1700);
+    ausencia::festa(CONFETE);
+    pingo.dizer(None);
+    pingo.comemorar();
+    esperar(2200);
+    ["Obrigado, obrigado! O mago", "aceita gorjeta em peixe."]
+}
+
+fn anunciar(pingo: Controle, titulo: &'static str, linhas: Fala) {
+    pingo.dizer(Some(calado(titulo, linhas, 20)));
+}
+
+fn anuncio(truque: Truque) -> (&'static str, Fala) {
     match truque {
-        Some(Truque::Janelas) => guardar_janelas(),
-        Some(Truque::Tamanho) => {
+        Truque::Janelas => ("Olhe para as janelas", ["Vou fazer sumir todo o seu", "trabalho. De mentira!"]),
+        Truque::Tamanho => ("O pinguim elástico", ["Este truque é do tamanho", "do meu talento."]),
+        Truque::Varinha => {
+            ("Preciso de uma varinha", ["Empresta o mouse? Já peguei.", "Solte um pouquinho."])
+        }
+        Truque::Sumico => ("O grande sumiço", ["Agora você me vê.", "Agora…"]),
+        Truque::Fumaca => ("Teletransporte!", ["Tente me acompanhar.", "Valendo!"]),
+    }
+}
+
+/// O que dá para fazer com a tela como está.
+struct Sala {
+    a_vista: bool,
+    livre: bool,
+    janelas: bool,
+}
+
+impl Sala {
+    fn ver() -> Sala {
+        Sala {
+            a_vista: mascote::a_vista(),
+            livre: mascote::telas_cheias().is_empty(),
+            janelas: !mascote::janelas_abertas().is_empty(),
+        }
+    }
+
+    fn serve(&self, truque: Truque) -> bool {
+        match truque {
+            Truque::Janelas => self.janelas && self.livre,
+            Truque::Varinha => self.livre,
+            Truque::Tamanho | Truque::Sumico | Truque::Fumaca => self.a_vista,
+        }
+    }
+}
+
+fn fazer(truque: Truque, pingo: Controle) -> Fala {
+    match truque {
+        Truque::Janelas => {
+            pingo.atuar(Anim::Magica, 0.0);
+            esperar(1200);
+            guardar_janelas()
+        }
+        Truque::Tamanho => {
             pingo.crescer(true);
-            std::thread::sleep(Duration::from_secs(4));
+            esperar(3600);
             pingo.crescer(false);
             ["Era só truque de espelho.", "E muito peixe."]
         }
-        Some(Truque::Varinha) => rodopiar(),
-        Some(Truque::Sumico) => {
+        Truque::Varinha => rodopiar(),
+        Truque::Sumico => {
+            pingo.dizer(None);
             pingo.sumir(true);
-            std::thread::sleep(Duration::from_millis(1800));
+            esperar(1800);
             pingo.sumir(false);
             // Até ele cair e se levantar.
-            std::thread::sleep(Duration::from_millis(3500));
+            esperar(3500);
             ["Sumir é fácil. Pousar é que", "são elas."]
         }
-        None => ["Hoje a mágica é invisível.", "Você não viu? Então funcionou."],
+        Truque::Fumaca => {
+            pingo.dizer(None);
+            // Em frações da tela. No alto, ele cai de onde apareceu.
+            let paradas = [(0.12, 1.0, 1900), (0.80, 0.55, 2500), (0.35, 0.60, 2500), (0.62, 1.0, 1900)];
+            for (x, y, ms) in paradas {
+                pingo.fumaca(Some((x, y)));
+                esperar(ms);
+            }
+            ["Estive em quatro lugares.", "E cheguei atrasado em todos."]
+        }
     }
+}
+
+fn esperar(ms: u64) {
+    std::thread::sleep(Duration::from_millis(ms));
+}
+
+fn sorte() -> usize {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() / 100) as usize
 }
 
 /// Um truque que sirva agora, sem repetir até todos terem saído.

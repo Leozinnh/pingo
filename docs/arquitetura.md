@@ -11,6 +11,7 @@
 | Versões direita e esquerda | Espelhar inverteria a estampa `</>` |
 | Dados salvos primeiro no próprio PC | Funciona sem internet e sem servidor; o servidor, depois, só compartilha entre os PCs |
 | Chave da Claude só no servidor | O aparelho nunca a recebe |
+| Chave da DeepSeek no PC, criptografada, por enquanto | Escolha do usuário até existir servidor; depois ela vai para lá |
 | A IA pede, o Rust do aparelho decide | Texto malicioso em site ou arquivo não consegue confirmar uma ação |
 
 ## Fases
@@ -42,8 +43,8 @@ servidor, do login (fase 5) e da ligação entre os dois PCs (fases 6 e 8). Plan
 
 ### Painel (fase 3)
 
-Clicar no Pingo faz ele comemorar e abre o painel nas tarefas, com o cursor pronto para digitar. Ctrl+Alt+P faz o mesmo
-de qualquer programa. São seis abas, uma para cada coisa, com Ctrl+1 a 6:
+Ctrl+Alt+P, de qualquer programa, ou **Minhas listas** no menu abrem o painel nas tarefas, com o cursor pronto para
+digitar. O clique no Pingo não abre nada: é um soco. São sete abas, uma para cada coisa, com Ctrl+1 a 7:
 
 - **Tarefas:** Hoje (com as atrasadas) e Todas, em grupos por dia; prioridade; concluídas recolhidas. O campo entende a
   data no texto ("pagar luz amanhã", "sexta", "25/12") e `!` ou `!!`, mostra o que entendeu e deixa recusar. O que é criado
@@ -55,6 +56,7 @@ de qualquer programa. São seis abas, uma para cada coisa, com Ctrl+1 a 6:
 - **Desejos:** preço, link e o quanto se quer, com o total; os realizados ficam em uma gaveta
 - **Notas:** a primeira linha é o título; busca sem ligar para acentos, fixar no topo, salvamento automático
 - **Pomodoro**
+- **Conversa:** liga a DeepSeek e guarda a chave
 
 A linha de luz sob as abas mostra o quanto do dia, ou da lista de compras, já foi feito. Tudo funciona só com o teclado; F1
 mostra os atalhos e liga ou desliga o Ctrl+Alt+P. O que se apaga ou conclui volta com Ctrl+Z.
@@ -88,7 +90,7 @@ mostra os atalhos e liga ou desliga o Ctrl+Alt+P. O que se apaga ou conclui volt
   - A linha de execução dorme até o próximo aviso, no máximo 1 minuto por vez, por causa da suspensão e de mudanças no
     relógio. Sem nada marcado, dorme até algo ser salvo. O banco só é aberto quando algo muda ou para anotar o que já foi
     avisado (`avisado_ate`), que é o que impede um aviso de se repetir quando o Pingo é reaberto.
-  - O balão fica 30 segundos ou até o clique, que abre a agenda. Ele não recebe o teclado. Com o Pingo escondido, algo em
+  - O balão fica 30 segundos ou até o clique no Pingo, que dá o aviso por lido. Ele não recebe o teclado. Com o Pingo escondido, algo em
     tela cheia ou o PC bloqueado, o aviso espera. Também espera o balão do Pomodoro e a tela de descanso: é um de cada vez.
   - Aviso perdido com o PC desligado sai na próxima abertura, até 1 dia depois do compromisso ("Era hoje às 14h: ...").
     Vários juntos viram um balão só.
@@ -116,10 +118,12 @@ Os comandos já existem, em `src-tauri/src/comandos/`, e vêm desligados em qual
   nunca segue atalhos de pasta. Se `%TEMP%` não apontar para uma pasta temporária, não faz nada.
 - **DNS:** roda `ipconfig /flushdns`. Há versões do Windows que só aceitam de um administrador; nelas a permissão é pedida
   pelo próprio Windows.
-- **Abracadabra (`magica.rs`):** quatro truques, sem repetir até saírem todos, e cada um devolve tudo no fim. As janelas
+- **Abracadabra (`magica.rs`):** abertura com a cartola, três de cinco truques, sem repetir até saírem todos, e um final com
+  confete (`ausencia::festa`). Cada truque devolve tudo no fim. As janelas
   são guardadas e devolvidas pelo próprio Windows. Mexer no mouse interrompe o truque da varinha. Na versão de
-  desenvolvimento, `PINGO_TRUQUE` de 0 a 3 escolhe o truque.
-- **Hackear (`hacker.rs`, `hacker/cenas.rs`):** seis `cmd` no terminal clássico (`conhost`). Em cada um roda o próprio
+  desenvolvimento, `PINGO_TRUQUE` de 0 a 4 escolhe o truque.
+- **Hackear (`hacker.rs`, `hacker/cenas.rs`):** doze `cmd` no terminal clássico (`conhost`). O Pingo fica calado, de capuz, no canto
+  e com o balão verde (`Tema::Hacker`). Em cada um roda o próprio
   Pingo, com `--terminal N`, que só escreve textos inventados; os endereços são da faixa reservada para exemplos
   (192.0.2.x). Um evento do Windows avisa todos quando uma tecla é apertada em qualquer um.
 - **Piada e dança** só mexem com o Pingo, por isso valem mesmo com os comandos desligados.
@@ -143,6 +147,9 @@ Código em `apps/desktop/src-tauri/src`:
 | `mascote/janela.rs` | A janela transparente e o mouse |
 | `mascote/brincadeiras.rs` | Escolhe quando e como ele brinca, sem nada de Windows |
 | `mascote/estado/brincando.rs` | Os movimentos do corpo nas brincadeiras |
+| `mascote/estado/atos.rs` | O que ele encena: socos, fumaça, mágica e os papéis de hacker e programador |
+| `mascote/programador.rs` | Percebe um editor de código aberto, só pelo nome do programa |
+| `ausencia.rs`, `ausencia/` | A bagunça na tela depois de 12 minutos sem uso, e o confete da mágica |
 | `mascote/estado/poleiro.rs` | Subir, sentar, acompanhar e cair da janela ativa |
 | `mascote/janelas.rs` | Diz ao mascote onde está a borda da janela ativa e se ela está à vista |
 | `mascote/maos.rs` | Mexe no ponteiro e nas janelas, a pedido de `brincadeiras` |
@@ -173,6 +180,13 @@ Código em `apps/desktop/src-tauri/src`:
   3 segundos a 3 minutos sem uso do mouse e do teclado e sem nada em tela cheia. Ele foge com o ponteiro por até 600 pixels
   e empurra a janela por até 120, inclusive maximizada, e a devolve ao lugar. Clique, digitação, menu ou arraste encerram
   na hora. Janelas encaixadas, do sistema ou abertas como administrador ficam de fora.
+- **Soco:** o ponto do clique, medido na altura dele, escolhe entre cabeça, rosto (de cada lado), barriga e pé. Golpes seguidos
+  recomeçam a animação e, somando muitos, ele cai tonto.
+- **Papéis:** `Papel::Programador` entra com um editor à vista (conferido a cada 5 segundos) e sorteia os atos;
+  `Papel::Hacker` só existe durante o show. As folhas grandes só são abertas quando vão ser usadas.
+- **Bagunça por ausência:** uma janela transparente por cima de tudo, que não recebe cliques nem o teclado e não lê a tela.
+  Some no primeiro sinal de uso. Não começa com tela cheia, tela bloqueada, chamada, vídeo ou descanso do Pomodoro. Na versão
+  de desenvolvimento, `PINGO_AUSENCIA=giz:10` mostra a cena `giz` por 10 segundos, e `espera:20` troca os 12 minutos por 20 segundos.
 - **Aviso do computador:** mede a cada 5 segundos e avisa se a média de 20 segundos passar de 90%, ou se sobrarem menos de
   2 GB em um disco. Só repete se melhorar e piorar de novo, ou como lembrete a cada 3 horas. Nos primeiros 3 minutos
   depois de ligar só vale o aviso de espaço. "Disco" é o quanto ele está ocupado trabalhando, como no Gerenciador.
@@ -234,7 +248,7 @@ Desligado por padrão. Tudo acontece no computador, e nenhum som vai para o disc
 
 | Passo | Onde | Como |
 |---|---|---|
-| Receber o som | `microfone.rs` | `waveIn`, 16 kHz mono |
+| Receber o som | `microfone.rs` | WASAPI em modo compartilhado, 16 kHz mono; sai da frente se outro programa pedir o microfone só para ele |
 | Perceber "ei Pingo" | `chamado.rs` | reconhecedor do Windows (SAPI) com uma gramática só dessas frases |
 | Saber quando a pessoa terminou | `fala.rs` | volume contra o ruído da sala; guarda os últimos segundos na memória |
 | Transformar em texto | `transcricao.rs` | `whisper-cli` em um processo que só vive durante a frase |
@@ -252,7 +266,16 @@ voz ele fala até o fim antes de voltar a escutar, para não ouvir a si mesmo. A
 `docs/voz/rodada3.html`, criada com o Qwen3-TTS a partir de uma descrição, sem imitar a voz de ninguém. As falas novas
 são geradas como continuação do áudio aprovado, para a voz não mudar.
 
-Conversa livre por voz fica para a fase 5.
+### Conversar (`src/ia.rs`)
+
+Hora e data são respondidas no próprio painel escondido, sem internet. O que não é pedido nenhum, dito depois do nome dele, vai
+para a DeepSeek (`deepseek-flash`, sem o modo de raciocínio) se a pessoa tiver ligado a aba **Conversa**.
+
+- Vai só a frase. A resposta volta como texto para o balão e nunca passa pelo entendedor de comandos.
+- A chave é criptografada com a DPAPI, presa ao usuário do Windows. A tela só fica sabendo se há uma chave, nunca qual é.
+- Na versão de desenvolvimento vale também a `DEEPSEEK_API_KEY` do `.env`, que o Git ignora. A versão final não o procura.
+
+A conversa com a Claude, pelo servidor, fica para a fase 5.
 
 ## Formato dos sprites
 

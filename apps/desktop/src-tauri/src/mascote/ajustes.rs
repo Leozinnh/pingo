@@ -42,6 +42,10 @@ pub struct Ajustes {
     pub vigiar: bool,
     /// Aceitar os comandos úteis, como limpar o cache.
     pub comandos: bool,
+    /// Programar junto quando há um editor de código aberto.
+    pub programador: bool,
+    /// Fazer bagunça na tela quando a pessoa sai.
+    pub ausencia: bool,
 }
 
 impl Default for Ajustes {
@@ -53,6 +57,8 @@ impl Default for Ajustes {
             falar: true,
             vigiar: true,
             comandos: false,
+            programador: true,
+            ausencia: true,
         }
     }
 }

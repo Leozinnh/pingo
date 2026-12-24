@@ -36,20 +36,23 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{BOOL, w};
 
 use super::ajustes::Ajustes;
-use super::estado::{Mundo, Pausa, Pingo};
+use super::estado::{Acaso, Mundo, Papel, Pausa, Pingo};
 use super::fichas::{Anim, Lado};
 use super::janelas;
 use super::maos::{self, Maos};
 use super::menu::{self, Escolha, Vista};
+use super::piadas;
+use super::programador::Editores;
 use super::ritmo::Ritmo;
 use super::sprites::{self, Acervo};
 use super::tela::{Imagem, Tela};
 use super::tela_cheia;
 use crate::agenda;
+use crate::ausencia;
 use crate::comandos::{self, Comando};
 use crate::inicio;
 use crate::painel::Aba;
-use crate::pomodoro::balao::{self, AoTocar, Aviso, Lugar, Toque};
+use crate::pomodoro::balao::{self, AoTocar, Aviso, Lugar, Tema, Toque};
 use crate::pomodoro::{self, Acao, Jeito};
 use crate::saude;
 use crate::voz::{self, Fala};
@@ -71,6 +74,14 @@ const LIMIAR_ARRASTE: f64 = 5.0;
 const LEVADO: Duration = Duration::from_millis(500);
 /// Segundos entre as conferências da tela e da posição acima das outras janelas.
 const CONFERENCIA: f64 = 0.5;
+/// De quanto em quanto tempo ver se há um editor de código aberto.
+const VER_EDITORES: Duration = Duration::from_secs(5);
+/// O menor tempo entre um comentário de programador e o seguinte.
+const ENTRE_COMENTARIOS: Duration = Duration::from_secs(150);
+/// Chance de ele reclamar de um soco.
+const CHANCE_DE_RECLAMAR: f64 = 0.45;
+/// O tamanho do balão no modo hacker, comparado ao comum.
+const BALAO_DE_HACKER: f64 = 0.85;
 /// Segundos em que a imagem de uma ação se dissolve na da seguinte.
 const DISSOLVER: f64 = 0.12;
 /// O mesmo ao começar e terminar um giro, e na batida da queda. Mais que isto encobriria
@@ -132,6 +143,15 @@ enum Recado {
     /// Os truques de mágica: valem até o recado contrário.
     Crescer(bool),
     Sumir(bool),
+    /// Uma resposta de conversa, no balão de fala.
+    Responder(String),
+    /// Sai da tela enquanto a bagunça da ausência usa um desenho dele.
+    DarLugar(bool),
+    Hacker(bool),
+    /// Encena isto, por estes segundos ou uma vez.
+    Atuar(Anim, f64),
+    /// Some em fumaça e volta neste ponto da tela dele, em frações, ou no mesmo lugar.
+    Fumaca(Option<(f64, f64)>),
 }
 
 /// Ele está na tela: nem escondido, nem dando lugar a algo em tela cheia.
@@ -176,6 +196,33 @@ impl Controle {
 
     pub fn descansar(self, descansar: bool) {
         self.mandar(Recado::Descansar(descansar));
+    }
+
+    /// Diz um texto de qualquer tamanho no balão de fala, mexendo a boca.
+    pub fn responder(self, texto: String) {
+        self.mandar(Recado::Responder(texto));
+    }
+
+    /// Some sem fumaça e volta para o mesmo lugar.
+    pub fn dar_lugar(self, dar: bool) {
+        self.mandar(Recado::DarLugar(dar));
+    }
+
+    /// Veste a roupa de hacker e vai para o canto, sem falar nada em voz alta. Os balões ficam
+    /// verdes.
+    pub fn hacker(self, ligar: bool) {
+        self.mandar(Recado::Hacker(ligar));
+    }
+
+    /// Toca a animação uma vez, ou a repete por este tempo.
+    pub fn atuar(self, anim: Anim, segundos: f64) {
+        self.mandar(Recado::Atuar(anim, segundos));
+    }
+
+    /// Some em uma nuvem de fumaça e reaparece neste ponto da tela em que está, com (0, 0) no
+    /// alto à esquerda e (1, 1) no chão à direita. No alto, ele cai.
+    pub fn fumaca(self, para: Option<(f64, f64)>) {
+        self.mandar(Recado::Fumaca(para));
     }
 
     fn mandar(self, recado: Recado) {
@@ -449,6 +496,16 @@ struct Janela {
     /// Os truques de mágica.
     crescido: bool,
     sumido: bool,
+    /// Outra janela está desenhando o Pingo no lugar desta.
+    deu_lugar: bool,
+    /// No meio do espetáculo dos terminais.
+    hacker: bool,
+    editores: Editores,
+    /// Há um editor de código aberto.
+    programando: bool,
+    viu_editores: Instant,
+    comentou: Instant,
+    acaso: Acaso,
 }
 
 impl Janela {
@@ -469,6 +526,7 @@ impl Janela {
         voz::ligar(ajustes.falar);
         saude::ligar(ajustes.vigiar);
         comandos::ligar(ajustes.comandos);
+        ausencia::ligar(ajustes.ausencia);
         let mundo = telas[0];
         let semente = SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
         let agora = Instant::now();
@@ -485,7 +543,7 @@ impl Janela {
             levado: None,
             situacao,
             pedir,
-            acervo: Acervo::novo(mundo.escala, Anim::TODAS[0]),
+            acervo: Acervo::novo(mundo.escala, Anim::COMUNS[0]),
             tela: tela_para(mundo.escala)?,
             atual: Imagem::default(),
             anim: None,
@@ -504,6 +562,13 @@ impl Janela {
             deve_piada: false,
             crescido: false,
             sumido: false,
+            deu_lugar: false,
+            hacker: false,
+            editores: Editores::default(),
+            programando: false,
+            viu_editores: agora,
+            comentou: agora,
+            acaso: Acaso(semente.rotate_left(17) | 1),
         })
     }
 
@@ -593,11 +658,17 @@ impl Janela {
             self.seguir_janela(dt);
         }
 
+        if voz::falando() || self.maos.falando() {
+            self.pingo.falar(0.3);
+        }
+
         // Se a próxima animação ainda está abrindo, espera na pose atual.
         if self.acervo.folha(self.pingo.cena().anim).is_some() {
             self.pingo.tique(dt);
         }
-        if !menu::aberto() {
+        self.comentar(pausa);
+        // No modo hacker ele fica calado, e os avisos esperam o espetáculo acabar.
+        if !menu::aberto() && !self.hacker {
             self.dar_aviso();
             if self.deve_piada && pausa == Pausa::Nenhuma && !self.maos.avisando() && self.pingo.sossegado() {
                 self.deve_piada = false;
@@ -616,6 +687,41 @@ impl Janela {
             self.conferir_tela();
         }
         self.mostrar();
+    }
+
+    /// Às vezes diz alguma coisa sobre o que começou a encenar com um editor de código aberto.
+    fn comentar(&mut self, pausa: Pausa) {
+        let Some(ato) = self.pingo.novo_ato() else { return };
+        let calado = menu::aberto() || pausa != Pausa::Nenhuma || self.maos.ocupadas();
+        if calado || self.pingo.qual_papel() != Papel::Programador {
+            return;
+        }
+        let falas = piadas::de_programador(ato);
+        if !falas.is_empty() && self.comentou.elapsed() >= ENTRE_COMENTARIOS {
+            self.comentou = Instant::now();
+            self.maos.comentar(falas[piadas::sortear(falas, &mut self.acaso)]);
+        }
+    }
+
+    /// O que ele faz da vida agora.
+    fn vestir(&mut self) {
+        self.pingo.papel(if self.hacker {
+            Papel::Hacker
+        } else if self.programando && self.ajustes.programador {
+            Papel::Programador
+        } else {
+            Papel::Nenhum
+        });
+    }
+
+    fn vestir_hacker(&mut self, ligar: bool) {
+        self.hacker = ligar;
+        voz::ligar(self.ajustes.falar && !ligar);
+        if ligar {
+            self.adiar_aviso();
+            self.maos.parar(&mut self.pingo);
+        }
+        self.vestir();
     }
 
     /// O que estava no balão não precisa ser dito de novo.
@@ -685,6 +791,11 @@ impl Janela {
             self.procurar_janela();
             self.ficar_no_topo();
         }
+        if self.ajustes.programador && self.viu_editores.elapsed() >= VER_EDITORES {
+            self.viu_editores = Instant::now();
+            self.programando = self.editores.algum_aberto();
+            self.vestir();
+        }
     }
 
     /// Vê em que janela ele pode sentar, ou se a dele continua à vista.
@@ -746,7 +857,9 @@ impl Janela {
         let canto = ponto(cena.x - ancora.x * escala, cena.y - ancora.y * escala);
         (self.atual.x, self.atual.y) = (canto.x, canto.y);
         (self.atual.largura, self.atual.altura) = (folha.largura as i32, folha.altura as i32);
-        let cores = sprites::cores_rgb(self.inicio.elapsed().as_secs_f64());
+        let segundos = self.inicio.elapsed().as_secs_f64();
+        let cores =
+            if self.hacker { sprites::cores_de_hacker(segundos) } else { sprites::cores_rgb(segundos) };
         folha.compor(cena.quadro, cores, &mut self.atual.pixels);
 
         self.anterior = self.anterior.take().filter(|a| a.fracao() < 1.0);
@@ -797,14 +910,36 @@ impl Janela {
                 Recado::Dizer(Some(aviso)) => {
                     self.adiar_aviso();
                     let escala = self.pingo.mundo().escala / self.fator();
-                    balao::mostrar(aviso, self.ao_tocar(), escala);
+                    let (escala, tema) = match self.hacker {
+                        true => (escala * BALAO_DE_HACKER, Tema::Hacker),
+                        false => (escala, Tema::Pingo),
+                    };
+                    let letras: usize = aviso.linhas.iter().map(|l| l.chars().count()).sum();
+                    self.pingo.falar(super::balao::tempo_de_fala(letras));
+                    balao::mostrar(aviso, self.ao_tocar(), escala, tema);
                     self.levar_balao();
                 }
-                Recado::Dizer(None) => balao::fechar(),
+                Recado::Dizer(None) => {
+                    self.pingo.calar();
+                    balao::fechar();
+                }
                 Recado::Comemorar if self.escondido || self.tela_cheia => {}
                 Recado::Comemorar => {
                     self.maos.parar(&mut self.pingo);
-                    self.pingo.clicou();
+                    self.pingo.festejar();
+                }
+                Recado::Hacker(ligar) => self.vestir_hacker(ligar),
+                Recado::Atuar(..) | Recado::Fumaca(_) if self.escondido || self.tela_cheia => {}
+                Recado::Atuar(anim, segundos) => {
+                    self.maos.parar(&mut self.pingo);
+                    self.pingo.atuar(anim, segundos);
+                }
+                Recado::Fumaca(para) => {
+                    self.maos.parar(&mut self.pingo);
+                    let m = *self.pingo.mundo();
+                    self.pingo.sumir_em_fumaca(para.map(|(x, y)| {
+                        (m.esquerda + (m.direita - m.esquerda) * x, m.topo + (m.chao - m.topo) * y)
+                    }));
                 }
                 Recado::ContarPiada => self.deve_piada = true,
                 Recado::Crescer(crescer) => {
@@ -812,6 +947,15 @@ impl Janela {
                     self.conferir_tela();
                 }
                 Recado::Sumir(sumir) => self.sumir(sumir),
+                Recado::Responder(texto) => {
+                    balao::fechar();
+                    self.adiar_aviso();
+                    self.maos.dizer(&texto, &mut self.pingo);
+                }
+                Recado::DarLugar(dar) => {
+                    self.deu_lugar = dar;
+                    self.aparecer_ou_sumir();
+                }
                 Recado::AceitarComandos => self.escolheu(Escolha::Comandos(true)),
                 Recado::Descansar(descansar) => {
                     self.descansando = descansar;
@@ -862,6 +1006,8 @@ impl Janela {
             unsafe {
                 let _ = TrackMouseEvent(&mut pedido);
             }
+            // Com o mouse em cima, um soco pode vir a qualquer momento.
+            self.acervo.preparar(&Anim::SOCOS);
             if !menu::aberto() {
                 self.pingo.mouse_entrou();
             }
@@ -878,24 +1024,30 @@ impl Janela {
     }
 
     fn soltou(&mut self) {
-        if self.aperto.is_some() && !self.pingo.arrastado() {
-            self.pingo.clicou();
-            let avisava = self.maos.avisando();
-            if avisava {
-                self.maos.tirar_aviso();
-            }
-            if avisava && self.da_saude {
-                saude::resolver();
-            } else {
-                (self.pedir)(Pedido::Abrir(if avisava { Aba::Agenda } else { Aba::Listas }));
-            }
-            if avisava {
-                self.viram_aviso();
-            }
+        if let Some(onde) = self.aperto
+            && !self.pingo.arrastado()
+        {
+            self.levou_soco(onde);
         }
         self.perdeu_o_mouse();
         unsafe {
             let _ = ReleaseCapture();
+        }
+    }
+
+    /// Um clique nele: mostra que doeu e, se havia um aviso no balão, dá o recado por lido.
+    fn levou_soco(&mut self, onde: POINT) {
+        let pegou = self.pingo.levou_soco(onde.x as f64, onde.y as f64);
+        if self.maos.avisando() {
+            self.maos.tirar_aviso();
+            if self.da_saude {
+                saude::resolver();
+            }
+            return self.viram_aviso();
+        }
+        let falas = pegou.map_or(&[][..], piadas::de_soco);
+        if !falas.is_empty() && !self.hacker && !balao::aberto() && self.acaso.fracao() < CHANCE_DE_RECLAMAR {
+            self.maos.comentar(falas[piadas::sortear(falas, &mut self.acaso)]);
         }
     }
 
@@ -939,7 +1091,7 @@ impl Janela {
             }
             Escolha::Falar(falar) => {
                 self.ajustes.falar = falar;
-                voz::ligar(falar);
+                voz::ligar(falar && !self.hacker);
                 // Para a pessoa ouvir o que acabou de ligar.
                 voz::falar(Fala::Oi);
             }
@@ -950,6 +1102,15 @@ impl Janela {
             Escolha::Comandos(aceitar) => {
                 self.ajustes.comandos = aceitar;
                 comandos::ligar(aceitar);
+            }
+            Escolha::Programador(ligar) => {
+                self.ajustes.programador = ligar;
+                self.programando = ligar && self.editores.algum_aberto();
+                self.vestir();
+            }
+            Escolha::Ausencia(ligar) => {
+                self.ajustes.ausencia = ligar;
+                ausencia::ligar(ligar);
             }
             Escolha::Inicio(ligar) => {
                 if let Err(erro) = inicio::ligar(ligar) {
@@ -999,7 +1160,7 @@ impl Janela {
 
     fn aparecer_ou_sumir(&mut self) {
         A_VISTA.store(!self.escondido && !self.tela_cheia, Ordering::Relaxed);
-        let sumir = self.escondido || self.tela_cheia || self.sumido;
+        let sumir = self.escondido || self.tela_cheia || self.sumido || self.deu_lugar;
         if balao::aberto() {
             self.levar_balao();
         }
@@ -1019,10 +1180,8 @@ impl Janela {
 
 /// Serve a todas as animações, com folga para duas delas se dissolvendo.
 fn tela_para(escala: f64) -> windows::core::Result<Tela> {
-    let (largura, altura) = Anim::TODAS
-        .iter()
-        .map(|a| sprites::tamanho(*a, escala))
-        .fold((0, 0), |m, t| (m.0.max(t.0), m.1.max(t.1)));
+    let (largura, altura) =
+        Anim::todas().map(|a| sprites::tamanho(a, escala)).fold((0, 0), |m, t| (m.0.max(t.0), m.1.max(t.1)));
     Tela::nova(largura * 3 / 2, altura * 3 / 2)
 }
 

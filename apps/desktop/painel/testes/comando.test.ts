@@ -92,7 +92,7 @@ test("desejos e notas", () => {
 
 test("sem um pedido claro, nada é anotado", () => {
   for (const frase of [
-    "", "Ei Pingo.", "Ei Pingo, tudo bem?", "Ei Pingo, que horas são?", "E aí ele falou que não vinha.",
+    "", "Ei Pingo.", "Ei, Pingo! Por favor.", "E aí ele falou que não vinha.", "Você viu o jogo de ontem?",
     "Ei Pingo, adicione na lista de tarefas.", "Ei Pingo, adicione", "...",
   ]) assert.deepEqual(ouvir(frase), { falta: "nada" }, frase);
 });
@@ -144,8 +144,51 @@ test("o que parece comando mas é para anotar, ou para nada", () => {
   espera("Ei Pingo, anota limpar o DNS do cliente.", "notas", { texto: "Limpar o DNS do cliente" });
   espera("Ei Pingo, me lembra de ver aula de dança.", "tarefas", { texto: "Ver aula de dança" });
   for (const frase of [
-    "Ei Pingo, limpa o cache do cliente.", "Ei Pingo, apaga tudo.", "Ei Pingo, limpa a pasta documentos.",
-    "Ei Pingo, não limpa o cache.", "Limpa meu cache e apaga os documentos.", "Ei Pingo, apaga a lista de compras.",
-    "Ei Pingo, aqui.", "Ei Pingo, abra a porta.", "Ei Pingo, hackeia o vizinho.", "Ei Pingo, raiz.",
-  ]) assert.deepEqual(ouvir(frase), { falta: "nada" }, frase);
+    "Limpa o cache do cliente.", "Apaga tudo.", "Limpa a pasta documentos.", "Não limpa o cache.",
+    "Limpa meu cache e apaga os documentos.", "Apaga a lista de compras.", "Abra a porta.", "Hackeia o vizinho.",
+  ]) {
+    assert.deepEqual(ouvir(frase), { falta: "nada" }, frase);
+    // Chamando por ele, no máximo vira conversa.
+    assert.deepEqual(ouvir(`Ei Pingo, ${frase}`), { conversa: frase }, frase);
+  }
+});
+
+test("a hora e o dia ele mesmo responde", () => {
+  const respostas = {
+    "São 10:00.": [
+      "Ei Pingo, que horas são?", "Ei Pingo, que horas agora?", "Ei Pingo, que horas são agora?", "Ei, Pingo! Quê horas são?",
+      "Ei Pingo, me diz que horas são, por favor.", "Ei Pingo, você sabe que horas são?", "Ei Pingo, qual é a hora?",
+      "Ei Pingo, que hora é?", "Ei Pingo, me fala as horas.", "Ei Pingo, quantas horas são?", "Que horas são?",
+      "Ei Pingo, que horas que são aí?", "Ei Pingo, você pode me dizer as horas?",
+    ],
+    "Hoje é terça, 22 de dezembro de 2026.": [
+      "Ei Pingo, que dia é hoje?", "Ei Pingo, hoje é que dia?", "Ei Pingo, que dia da semana é hoje?",
+      "Ei Pingo, qual é a data de hoje?", "Ei Pingo, qual a data?", "Ei Pingo, me diz que dia é hoje.",
+      "Ei Pingo, em que dia estamos?", "Ei Pingo, que ano é?", "Ei Pingo, em que mês estamos?", "Ei Pingo, que dia que é hoje?",
+    ],
+    "Amanhã é quarta, 23 de dezembro de 2026.": ["Ei Pingo, que dia é amanhã?"],
+    "Ontem foi segunda, 21 de dezembro de 2026.": ["Ei Pingo, que dia foi ontem?"],
+  };
+  for (const [resposta, frases] of Object.entries(respostas)) {
+    for (const frase of frases) assert.deepEqual(ouvir(frase), { resposta }, frase);
+  }
+  const em = (dia: string, hora: string, frase: string) => entender(frase, { dia, hora }, [], () => "x", 1);
+  for (const [hora, resposta] of [
+    ["00:00", "É meia-noite em ponto."], ["00:05", "É 0:05."], ["01:30", "É 1:30."], ["12:00", "É meio-dia em ponto."],
+    ["22:37", "São 22:37."],
+  ] as const) assert.deepEqual(em("2026-12-22", hora, "Ei Pingo, que horas são?"), { resposta });
+  assert.deepEqual(em("2028-01-01", "10:00", "Ei Pingo, que dia é hoje?"), { resposta: "Hoje é sábado, 1 de janeiro de 2028." });
+  // Não são perguntas para o relógio.
+  for (const frase of ["Que horas começa o jogo?", "Que dia é o Natal?", "Que dia horrível.", "Quantas horas tem um ano?"]) {
+    assert.deepEqual(ouvir(`Ei Pingo, ${frase}`), { conversa: frase }, frase);
+  }
+  espera("Ei Pingo, anota que horas são duas coisas.", "notas", {});
+});
+
+test("o que ele não conhece vira conversa, sem o nome dele e só se ele foi chamado", () => {
+  assert.deepEqual(ouvir("Ei Pingo, tudo bem?"), { conversa: "Tudo bem?" });
+  assert.deepEqual(ouvir("Ô Pingo, por favor, me explica o que é um pinguim."), { conversa: "Me explica o que é um pinguim." });
+  assert.deepEqual(ouvir("Tudo bem com você?"), { falta: "nada" });
+  // Um pedido de anotar que ficou pela metade não é conversa.
+  assert.deepEqual(ouvir("Ei Pingo, coloca na agenda reunião com o João."), { falta: "dia" });
 });

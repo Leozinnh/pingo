@@ -147,6 +147,36 @@
           "markdownDescription": "Enables the comemorar command without any pre-configured scope."
         },
         {
+          "description": "Enables the conversa command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-conversa",
+          "markdownDescription": "Enables the conversa command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the conversa_apagar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-conversa-apagar",
+          "markdownDescription": "Enables the conversa_apagar command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the conversa_guardar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-conversa-guardar",
+          "markdownDescription": "Enables the conversa_guardar command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the conversa_ligar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-conversa-ligar",
+          "markdownDescription": "Enables the conversa_ligar command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the conversa_testar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-conversa-testar",
+          "markdownDescription": "Enables the conversa_testar command without any pre-configured scope."
+        },
+        {
           "description": "Enables the ler_listas command without any pre-configured scope.",
           "type": "string",
           "const": "allow-ler-listas",
@@ -217,6 +247,36 @@
           "type": "string",
           "const": "deny-comemorar",
           "markdownDescription": "Denies the comemorar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the conversa command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-conversa",
+          "markdownDescription": "Denies the conversa command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the conversa_apagar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-conversa-apagar",
+          "markdownDescription": "Denies the conversa_apagar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the conversa_guardar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-conversa-guardar",
+          "markdownDescription": "Denies the conversa_guardar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the conversa_ligar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-conversa-ligar",
+          "markdownDescription": "Denies the conversa_ligar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the conversa_testar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-conversa-testar",
+          "markdownDescription": "Denies the conversa_testar command without any pre-configured scope."
         },
         {
           "description": "Denies the ler_listas command without any pre-configured scope.",

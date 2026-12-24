@@ -16,6 +16,11 @@
     "allow-atalho",
     "allow-ligar-atalho",
     "allow-pomodoro",
-    "allow-pomodoro-pedir"
+    "allow-pomodoro-pedir",
+    "allow-conversa",
+    "allow-conversa-ligar",
+    "allow-conversa-guardar",
+    "allow-conversa-apagar",
+    "allow-conversa-testar"
   ]
 }

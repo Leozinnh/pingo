@@ -109,7 +109,7 @@ function gerar(nome: string, a: Animacao, giro: number) {
     quadros.forEach((q, i) => {
       folha.g.drawImage(q[camada], x0, y0, l, h, (i % colunas) * l, Math.floor(i / colunas) * h, l, h);
     });
-    arquivos[`${nome}${camada === 'led' ? '.led' : ''}.webp`] = folha.c.toDataURL('image/webp', QUALIDADE).split(',')[1];
+    arquivos[`${nome}${camada === 'led' ? '.led' : ''}.webp`] = folha.c.toDataURL('image/webp', a.qualidade ?? QUALIDADE).split(',')[1];
   }
 
   // ponto do chão entre os pés: é por ele que o app posiciona todas as animações

@@ -2,13 +2,15 @@
 // começam e terminam na mesma pose, para o ciclo não dar tranco.
 import * as THREE from 'three';
 import type { V3 } from './formas';
+import { ANIMACOES_DO_CORPO, esconderCorpo } from './corpo';
 import { alcancar, type Pingo } from './modelo';
+import { MODOS, esconderModos } from './modos';
 
 const PI = Math.PI, DUAS = PI * 2;
 const { lerp, smoothstep, clamp } = THREE.MathUtils;
-const onda = (u: number, voltas = 1, fase = 0) => Math.sin((u * voltas + fase) * DUAS);
-const suave = (t: number) => smoothstep(t, 0, 1);
-const LADOS = [-1, 1] as const;
+export const onda = (u: number, voltas = 1, fase = 0) => Math.sin((u * voltas + fase) * DUAS);
+export const suave = (t: number) => smoothstep(t, 0, 1);
+export const LADOS = [-1, 1] as const;
 
 const TORNOZELO = 10;   // altura do tornozelo com o tênis no chão
 const PASSO = 15;       // meio passo, em unidades do modelo
@@ -16,10 +18,10 @@ const GIRO_MAXIMO = 0.95; // andando, de perfil
 const GIRO_PARADO = 0.42; // parado, de três quartos
 const PEITO: V3 = [0, 85, 0];   // centro do balanço quando está pendurado
 
-interface Pose { maos: [V3, V3]; pes: [V3, V3]; giroPes: [V3, V3]; quadris: [V3, V3]; dobraJoelho: V3 }
+export interface Pose { maos: [V3, V3]; pes: [V3, V3]; giroPes: [V3, V3]; quadris: [V3, V3]; dobraJoelho: V3 }
 
 /** Volta tudo para a pose neutra, em pé. */
-function neutra(p: Pingo): Pose {
+export function neutra(p: Pingo): Pose {
   p.raiz.position.set(0, 0, 0); p.raiz.rotation.set(0, 0, 0);
   p.corpo.position.set(0, 0, 0); p.corpo.rotation.set(0, 0, 0); p.corpo.scale.set(1, 1, 1);
   p.cabeca.rotation.set(0, 0, 0); p.topete.scale.set(1, 1, 1); p.topete.rotation.set(0, 0, 0);
@@ -28,6 +30,8 @@ function neutra(p: Pingo): Pose {
   p.sobrancelhas.forEach((s, i) => { s.position.y = 16.5; s.rotation.z = LADOS[i] * -0.1; });
   p.notebook.visible = p.alerta.visible = false;
   p.luzTela.intensity = 0;
+  esconderModos(p);
+  esconderCorpo(p);
   p.teclas.forEach(t => { t.position.y = 2.2; });
   [...p.confete, ...p.estrelas, ...p.poeira, ...p.passaros.map(b => b.g)].forEach(o => { o.visible = false; });
   return {
@@ -39,7 +43,7 @@ function neutra(p: Pingo): Pose {
   };
 }
 
-function aplicar(p: Pingo, pose: Pose) {
+export function aplicar(p: Pingo, pose: Pose) {
   LADOS.forEach((k, i) => {
     p.pernas[i].raiz.position.set(...pose.quadris[i]);
     alcancar(p.bracos[i], pose.maos[i], [k * 1, -0.1, -0.7]);
@@ -48,20 +52,20 @@ function aplicar(p: Pingo, pose: Pose) {
 }
 
 /** 1 = olho aberto; fecha rápido em torno de u = centro. */
-function piscar(p: Pingo, u: number, centro: number, largura: number) {
+export function piscar(p: Pingo, u: number, centro: number, largura: number) {
   const f = clamp(Math.abs(u - centro) / largura, 0, 1);
   p.olhos.forEach(o => { o.aberto.scale.y = lerp(0.1, 1, f * f); });
 }
 
-function felizes(p: Pingo) {
+export function felizes(p: Pingo) {
   p.olhos.forEach(o => { o.aberto.visible = false; o.feliz.visible = true; });
 }
 
-function espremidos(p: Pingo) {
+export function espremidos(p: Pingo) {
   p.olhos.forEach(o => { o.aberto.visible = false; o.dor.visible = true; });
 }
 
-function andar(p: Pingo, u: number) {
+export function andar(p: Pingo, u: number) {
   const pose = neutra(p);
   LADOS.forEach((k, i) => {
     const f = (u + i * 0.5) % 1;
@@ -120,7 +124,7 @@ function parado(p: Pingo, u: number) {
 }
 
 /** Pose sentada; k = 0 em pé, k = 1 sentado. `pernasEsticadas` é para usar o notebook. */
-function sentar(p: Pingo, k: number, pernasEsticadas = false) {
+export function sentar(p: Pingo, k: number, pernasEsticadas = false) {
   const pose = neutra(p);
   const desce = suave(k);
   p.corpo.position.y = lerp(0, -22, desce) - Math.sin(k * PI) * 2;
@@ -274,7 +278,7 @@ function cair(p: Pingo, u: number) {
  * Em 1/3 de volta cada passarinho precisa chegar igual ao seguinte: por isso a frequência das
  * asas (19) e do sobe e desce (4) deixa resto 1 na divisão por 3.
  */
-function rodear(p: Pingo, volta: number, tamanho: number, sobe = 0) {
+export function rodear(p: Pingo, volta: number, tamanho: number, sobe = 0) {
   const lugar = (o: THREE.Object3D, fracao: number, altura: number) => {
     const a = fracao * DUAS;
     o.visible = tamanho > 0.02;
@@ -295,7 +299,7 @@ function rodear(p: Pingo, volta: number, tamanho: number, sobe = 0) {
   });
 }
 
-function olhosTontos(p: Pingo, voltas: number) {
+export function olhosTontos(p: Pingo, voltas: number) {
   p.olhos.forEach((o, i) => { o.aberto.visible = false; o.tonto.visible = true; o.tonto.rotation.z = LADOS[i] * voltas * DUAS; });
 }
 
@@ -386,6 +390,8 @@ export interface Animacao {
   doisLados: boolean;
   /** Unidades percorridas por ciclo, para a janela andar no ritmo dos pés. */
   avanco?: number;
+  /** Compressão das folhas, de 0 a 1 (sem isso, a do gerador). Movimento rápido aguenta menos. */
+  qualidade?: number;
 }
 
 export const ANIMACOES: Record<string, Animacao> = {
@@ -402,6 +408,8 @@ export const ANIMACOES: Record<string, Animacao> = {
   tombo: { pose: tombo, quadros: 30, fps: 30, repete: false, giro: 0.2, doisLados: false },
   tonto: { pose: tonto, quadros: 48, fps: 30, repete: true, giro: 0.2, doisLados: false },
   recuperar: { pose: recuperar, quadros: 45, fps: 30, repete: false, giro: 0.2, doisLados: false },
+  ...MODOS,
+  ...ANIMACOES_DO_CORPO,
 };
 
 /** u de cada quadro: no ciclo, o último não repete o primeiro. */

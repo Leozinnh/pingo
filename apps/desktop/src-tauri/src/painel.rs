@@ -1,4 +1,4 @@
-//! A janela do painel, onde ficam as listas e o Pomodoro. A tela é feita em TypeScript, em `painel/`.
+//! A janela do painel, onde ficam as listas, o Pomodoro e a conversa. A tela é feita em TypeScript, em `painel/`.
 //!
 //! Ela só existe enquanto está aberta: cada janela destas carrega um navegador, que pesa
 //! mais que o Pingo inteiro.
@@ -34,6 +34,7 @@ pub enum Aba {
     Desejos,
     Notas,
     Pomodoro,
+    Conversa,
 }
 
 impl Aba {
@@ -46,6 +47,7 @@ impl Aba {
             Aba::Desejos => "desejos",
             Aba::Notas => "notas",
             Aba::Pomodoro => "pomodoro",
+            Aba::Conversa => "conversa",
         }
     }
 }

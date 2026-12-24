@@ -11,7 +11,6 @@ mod magica;
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 use serde::Deserialize;
 use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED};
@@ -178,21 +177,15 @@ fn fazer(comando: Comando, pingo: mascote::Controle) {
             contar(pingo, "O computador agora", [&uso, &livres]);
         }
         Comando::Abracadabra => no_palco(|| {
-            pingo.dizer(Some(calado("Abracadabra…", ["Sim salabim, peixe frito", "e gelatina!"], 4)));
-            voz::falar(Fala::Abracadabra);
-            std::thread::sleep(Duration::from_millis(1800));
-            pingo.dizer(None);
-            contar(pingo, "Tcharam!", magica::fazer(pingo));
+            let fala = magica::apresentar(pingo);
+            contar(pingo, "Tcharam!", fala);
         }),
         Comando::Hackear => no_palco(|| {
-            pingo.dizer(Some(calado(
-                "Modo hacker!",
-                ["É só teatro. Qualquer tecla", "acaba com o show."],
-                30,
-            )));
-            voz::falar(Fala::Hackeando);
+            // Neste modo ele fica calado: só os balões, em verde.
+            pingo.hacker(true);
+            pingo.dizer(Some(calado("Modo hacker", ["É só teatro. Qualquer tecla", "acaba com o show."], 8)));
             match hacker::apresentar() {
-                None => return falhou(pingo, ["O computador não me deixou", "abrir os terminais."]),
+                None => contar(pingo, "Não consegui", ["O computador não me deixou", "abrir os terminais."]),
                 Some(Fim::Inteiro) => {
                     contar(pingo, "Era brincadeira!", ["Não mexi em nada. Só fiz", "pose de hacker."]);
                 }
@@ -200,8 +193,7 @@ fn fazer(comando: Comando, pingo: mascote::Controle) {
                     contar(pingo, "Fui descoberto!", ["Era brincadeira, não mexi", "em nada."]);
                 }
             }
-            pingo.comemorar();
-            voz::falar(Fala::Zoeira);
+            pingo.hacker(false);
         }),
         Comando::Piada | Comando::Danca if !mascote::a_vista() => {
             contar(pingo, "Estou escondido!", ["Escolha “Mostrar” no menu, que", "eu me apresento."]);

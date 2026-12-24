@@ -40,6 +40,7 @@ export const ICONES = {
   relogio: "\u{E916}",
   sino: "\u{EA8F}",
   repetir: "\u{E8EE}",
+  conversa: "\u{E8BD}",
 } as const;
 
 export type NomeDoIcone = keyof typeof ICONES;

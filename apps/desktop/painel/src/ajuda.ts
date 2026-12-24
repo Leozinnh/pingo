@@ -11,7 +11,7 @@ const TECLAS: [parte: string, linhas: [teclas: string, efeito: string][]][] = [
   [
     "No painel",
     [
-      ["Ctrl+1 a 6", "Muda de aba"],
+      ["Ctrl+1 a 7", "Muda de aba"],
       ["Ctrl+N", "Vai para o campo de criar"],
       ["Ctrl+T", "Troca entre Hoje e Todas, de lista de compras, ou vai para o calendário da agenda"],
       ["Ctrl+F", "Busca nas notas"],
@@ -91,11 +91,11 @@ function mostrar(situacao: Situacao) {
   ligado.checked = situacao !== "desligado";
   explicacao.hidden = situacao !== "ocupado";
   explicacao.textContent =
-    "Outro programa já usa esta combinação, então ela não chega ao Pingo. Feche o outro programa e ligue de novo aqui, ou abra pelo clique no Pingo.";
+    "Outro programa já usa esta combinação, então ela não chega ao Pingo. Feche o outro programa e ligue de novo aqui, ou abra pelo menu do Pingo, com o botão direito.";
   const tecla = el("kbd", { textContent: ATALHO });
   if (situacao === "ligado") dicaPadrao(tecla, new Text(" abre o Pingo de qualquer lugar"));
   else if (situacao === "ocupado") dicaPadrao(el("span", { className: "ocupado" }, tecla, " está em uso por outro programa"));
-  else dicaPadrao(new Text("Clique no Pingo para abrir o painel"));
+  else dicaPadrao(new Text("Clique no Pingo com o botão direito para abrir por lá"));
 }
 
 ligado.onchange = async () => {

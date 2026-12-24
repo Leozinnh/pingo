@@ -35,13 +35,13 @@ use cenas::{Acaso, QUANTOS};
 const ARGUMENTO: &str = "--terminal";
 /// O caminho do Pingo vai por aqui, para nenhum caractere dele ser lido como parte do comando.
 const PROGRAMA: &str = "PINGO_PROGRAMA";
-const SHOW: Duration = Duration::from_secs(13);
+const SHOW: Duration = Duration::from_secs(16);
 const DESPEDIDA: Duration = Duration::from_millis(4500);
 /// Quem estava digitando quando os terminais abriram não queria fechá-los.
 const CARENCIA: Duration = Duration::from_millis(1500);
 /// Um espetáculo mais curto que isto, sem ninguém apertar nada, não chegou a aparecer.
 const CURTO: Duration = Duration::from_secs(5);
-const ENTRE_UM_E_OUTRO: Duration = Duration::from_millis(220);
+const ENTRE_UM_E_OUTRO: Duration = Duration::from_millis(130);
 
 #[derive(Debug)]
 pub enum Fim {
@@ -203,7 +203,7 @@ fn cabo(arquivo: &File) -> HANDLE {
     HANDLE(arquivo.as_raw_handle())
 }
 
-/// Espalha os terminais pela tela, três em cima e três embaixo.
+/// Espalha os terminais pela tela, uns por cima dos outros.
 fn arrumar(terminal: usize) {
     unsafe {
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
@@ -227,14 +227,24 @@ fn arrumar(terminal: usize) {
 }
 
 fn lugar(terminal: usize, area: RECT) -> RECT {
-    let (largura, altura) = ((area.right - area.left) / 3, (area.bottom - area.top) / 2);
-    let (coluna, linha) = ((terminal % 3) as i32, (terminal / 3) as i32);
-    let folga = largura / 40;
+    let (l, a) = (area.right - area.left, area.bottom - area.top);
+    let (largura, altura) = (l * 36 / 100, a * 43 / 100);
+    let (sobra_x, sobra_y) = (l - largura, a - altura);
+    let (x, y) = if terminal == QUANTOS - 1 {
+        // O principal, no meio de tudo.
+        (sobra_x / 2, sobra_y / 2)
+    } else {
+        // Quatro por linha. As de baixo começam um pouco para o lado, para não virar uma tabela.
+        let (coluna, linha) = ((terminal % 4) as i32, (terminal / 4) as i32);
+        let desvio = [0, sobra_x / 16, 0][linha as usize];
+        let degrau = sobra_y * coluna / 24;
+        ((sobra_x * coluna / 3 + desvio).min(sobra_x), (sobra_y * linha / 2 + degrau).min(sobra_y))
+    };
     RECT {
-        left: area.left + coluna * largura + folga,
-        top: area.top + linha * altura + folga,
-        right: area.left + (coluna + 1) * largura - folga,
-        bottom: area.top + (linha + 1) * altura - folga,
+        left: area.left + x,
+        top: area.top + y,
+        right: area.left + x + largura,
+        bottom: area.top + y + altura,
     }
 }
 
@@ -268,16 +278,15 @@ mod testes {
     use super::*;
 
     #[test]
-    fn os_terminais_cabem_na_tela_sem_se_cobrir() {
+    fn os_terminais_cabem_na_tela_e_todos_aparecem() {
         let area = RECT { left: 0, top: 0, right: 1366, bottom: 728 };
         let lugares: Vec<RECT> = (0..QUANTOS).map(|t| lugar(t, area)).collect();
         for (i, a) in lugares.iter().enumerate() {
             assert!(a.left >= 0 && a.top >= 0 && a.right <= area.right && a.bottom <= area.bottom);
             assert!(a.right - a.left > 350 && a.bottom - a.top > 280);
             for b in &lugares[i + 1..] {
-                let separados =
-                    a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
-                assert!(separados);
+                // Mesmo com outros por cima, sobra um bom pedaço de cada um.
+                assert!((a.left - b.left).abs() >= 40 || (a.top - b.top).abs() >= 40);
             }
         }
     }

@@ -12,6 +12,11 @@ const COMANDOS: &[&str] = &[
     "pomodoro_pedir",
     "ouvido_frase",
     "ouvido_feito",
+    "conversa",
+    "conversa_ligar",
+    "conversa_guardar",
+    "conversa_apagar",
+    "conversa_testar",
 ];
 
 fn main() {

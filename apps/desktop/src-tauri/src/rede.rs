@@ -1,17 +1,21 @@
 //! A internet, pelo próprio Windows: sem biblioteca a mais e com o proxy que o PC já usa.
 //!
-//! Só endereços `https`. Nada da pessoa vai junto: nem nome, nem listas, nem identificador.
+//! Só endereços `https`. O Pingo não conta nada da pessoa: nem nome, nem listas, nem identificador. A
+//! exceção é `enviar`, que leva só o que `ia` puser no pedido.
 
 use std::ffi::c_void;
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use tauri::Url;
 use windows::Win32::Networking::WinHttp::{
-    WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_QUERY_FLAG_NUMBER,
+    WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_OPEN_REQUEST_FLAGS,
+    WINHTTP_OPTION_REDIRECT_POLICY, WINHTTP_OPTION_REDIRECT_POLICY_NEVER, WINHTTP_QUERY_FLAG_NUMBER,
     WINHTTP_QUERY_STATUS_CODE, WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest,
-    WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetTimeouts,
+    WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest, WinHttpSetOption,
+    WinHttpSetTimeouts,
 };
 use windows::Win32::Security::Cryptography::{
     BCRYPT_HASH_HANDLE, BCRYPT_SHA256_ALG_HANDLE, BCryptCreateHash, BCryptDestroyHash, BCryptFinishHash,
@@ -20,6 +24,8 @@ use windows::Win32::Security::Cryptography::{
 use windows::core::{Error, HSTRING, w};
 
 const SEM_INTERNET: &str = "A internet não respondeu.";
+const ESTRANHO: &str = "Endereço estranho.";
+const GRANDE_DEMAIS: &str = "A resposta veio grande demais.";
 
 /// Um arquivo que só vale se for exatamente o esperado.
 #[derive(Clone, Debug, PartialEq)]
@@ -35,7 +41,7 @@ pub fn ler(endereco: &str, limite: usize) -> Result<Vec<u8>, String> {
     let mut tudo = Vec::new();
     receber(endereco, |parte| {
         tudo.extend_from_slice(parte);
-        if tudo.len() > limite { Err("A resposta veio grande demais.".into()) } else { Ok(()) }
+        if tudo.len() > limite { Err(GRANDE_DEMAIS.into()) } else { Ok(()) }
     })?;
     Ok(tudo)
 }
@@ -79,30 +85,102 @@ fn baixar_em(parcial: &Path, arquivo: &Arquivo, andamento: impl Fn(u64) -> bool)
 
 /// Pede o endereço e entrega a resposta em partes.
 fn receber(endereco: &str, mut usar: impl FnMut(&[u8]) -> Result<(), String>) -> Result<(), String> {
-    let url = Url::parse(endereco).ok().filter(|u| u.scheme() == "https").ok_or("Endereço estranho.")?;
-    let servidor = HSTRING::from(url.host_str().ok_or("Endereço estranho.")?);
+    let url = Url::parse(endereco).ok().filter(|u| u.scheme() == "https").ok_or(ESTRANHO)?;
+    let recusa = |situacao| Err(format!("O site respondeu {situacao}."));
+    let situacao = conversar(
+        &url,
+        None,
+        |situacao, parte| if situacao == 200 { usar(parte) } else { recusa(situacao) },
+    )?;
+    if situacao == 200 { Ok(()) } else { recusa(situacao) }
+}
+
+/// Envia um JSON com a chave de acesso e devolve o número da resposta e o texto dela, seja qual for.
+///
+/// Não segue redirecionamento nenhum: a chave só vai para o endereço pedido.
+pub fn enviar(
+    endereco: &str,
+    chave: &str,
+    corpo: &[u8],
+    limite: usize,
+    prazo: Duration,
+) -> Result<(u32, Vec<u8>), String> {
+    let url = Url::parse(endereco).ok().filter(|u| u.scheme() == "https" || de_teste(u)).ok_or(ESTRANHO)?;
+    // Uma quebra de linha na chave viraria outro cabeçalho.
+    if !chave.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err("Chave estranha.".into());
+    }
+    let cabecalhos = format!("Authorization: Bearer {chave}\r\nContent-Type: application/json\r\n");
+    let envio = Envio { cabecalhos: cabecalhos.encode_utf16().collect(), corpo, prazo };
+    let (inicio, mut tudo) = (Instant::now(), Vec::new());
+    let situacao = conversar(&url, Some(&envio), |_, parte| {
+        tudo.extend_from_slice(parte);
+        if tudo.len() > limite {
+            Err(GRANDE_DEMAIS.into())
+        } else if inicio.elapsed() > prazo {
+            // Um servidor cheio pode mandar linhas vazias sem parar enquanto a vez não chega.
+            Err(SEM_INTERNET.into())
+        } else {
+            Ok(())
+        }
+    })?;
+    Ok((situacao, tudo))
+}
+
+/// O servidor falso dos testes, neste mesmo computador. Na versão final não vale.
+fn de_teste(url: &Url) -> bool {
+    cfg!(debug_assertions) && url.scheme() == "http" && url.host_str() == Some("127.0.0.1")
+}
+
+/// O que vai junto do pedido. Sem isto, é só uma leitura.
+struct Envio<'a> {
+    cabecalhos: Vec<u16>,
+    corpo: &'a [u8],
+    prazo: Duration,
+}
+
+/// Faz o pedido, entrega a resposta em partes, com o número dela, e devolve esse número.
+fn conversar(
+    url: &Url,
+    envio: Option<&Envio>,
+    mut usar: impl FnMut(u32, &[u8]) -> Result<(), String>,
+) -> Result<u32, String> {
+    let servidor = HSTRING::from(url.host_str().ok_or(ESTRANHO)?);
     let porta = url.port_or_known_default().unwrap_or(443);
     let caminho = match url.query() {
         Some(busca) => HSTRING::from(format!("{}?{busca}", url.path())),
         None => HSTRING::from(url.path()),
     };
+    let seguro =
+        if url.scheme() == "https" { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS::default() };
     unsafe {
         let falha = |_: Error| SEM_INTERNET.to_string();
         let sessao =
             Ligacao::nova(WinHttpOpen(w!("Pingo"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, None, None, 0))?;
-        WinHttpSetTimeouts(sessao.0, 10_000, 10_000, 15_000, 30_000).map_err(falha)?;
+        let espera = envio.map_or(30_000, |e| e.prazo.as_millis() as i32);
+        WinHttpSetTimeouts(sessao.0, 10_000, 10_000, 15_000, espera).map_err(falha)?;
         let conexao = Ligacao::nova(WinHttpConnect(sessao.0, &servidor, porta, 0))?;
         // Os redirecionamentos são seguidos, menos os que saem do `https`.
         let pedido = Ligacao::nova(WinHttpOpenRequest(
             conexao.0,
-            w!("GET"),
+            if envio.is_some() { w!("POST") } else { w!("GET") },
             &caminho,
             None,
             None,
             std::ptr::null(),
-            WINHTTP_FLAG_SECURE,
+            seguro,
         ))?;
-        WinHttpSendRequest(pedido.0, None, None, 0, 0, 0).map_err(falha)?;
+        match envio {
+            None => WinHttpSendRequest(pedido.0, None, None, 0, 0, 0),
+            Some(Envio { cabecalhos, corpo, .. }) => {
+                let nunca = WINHTTP_OPTION_REDIRECT_POLICY_NEVER.to_ne_bytes();
+                WinHttpSetOption(Some(pedido.0), WINHTTP_OPTION_REDIRECT_POLICY, Some(&nunca))
+                    .map_err(falha)?;
+                let bytes = corpo.len() as u32;
+                WinHttpSendRequest(pedido.0, Some(cabecalhos), Some(corpo.as_ptr().cast()), bytes, bytes, 0)
+            }
+        }
+        .map_err(falha)?;
         WinHttpReceiveResponse(pedido.0, std::ptr::null_mut()).map_err(falha)?;
         let mut situacao = 0u32;
         let mut bytes = size_of_val(&situacao) as u32;
@@ -115,18 +193,15 @@ fn receber(endereco: &str, mut usar: impl FnMut(&[u8]) -> Result<(), String>) ->
             std::ptr::null_mut(),
         )
         .map_err(falha)?;
-        if situacao != 200 {
-            return Err(format!("O site respondeu {situacao}."));
-        }
         let mut parte = vec![0u8; 64 * 1024];
         loop {
             let mut lidos = 0;
             WinHttpReadData(pedido.0, parte.as_mut_ptr().cast(), parte.len() as u32, &mut lidos)
                 .map_err(falha)?;
             if lidos == 0 {
-                return Ok(());
+                return Ok(situacao);
             }
-            usar(&parte[..lidos as usize])?;
+            usar(situacao, &parte[..lidos as usize])?;
         }
     }
 }
@@ -193,6 +268,17 @@ mod testes {
     fn so_aceita_https() {
         for ruim in ["http://exemplo.com/a", "file:///C:/a", "ftp://exemplo.com", "nada", ""] {
             assert_eq!(ler(ruim, 10), Err("Endereço estranho.".into()), "{ruim}");
+        }
+    }
+
+    #[test]
+    fn a_chave_so_sai_por_https_e_sem_cabecalho_a_mais() {
+        let enviar = |endereco, chave| enviar(endereco, chave, b"{}", 10, Duration::from_secs(1));
+        for ruim in ["http://exemplo.com/a", "http://127.0.0.1.exemplo.com/", "http://localhost/", "nada"] {
+            assert_eq!(enviar(ruim, "abc"), Err(ESTRANHO.into()), "{ruim}");
+        }
+        for ruim in ["a\r\nHost: b", "a b", "ação"] {
+            assert_eq!(enviar("https://exemplo.com/", ruim), Err("Chave estranha.".into()), "{ruim}");
         }
     }
 

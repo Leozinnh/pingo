@@ -72,6 +72,27 @@ impl Maos {
         self.brincadeiras.contar_piada(pingo, &mut self.windows);
     }
 
+    /// Diz este texto uma vez e fica parado até acabar.
+    pub fn dizer(&mut self, texto: &str, pingo: &mut Pingo) {
+        self.parar(pingo);
+        pingo.ficar_quieto(self.windows.balao.dizer(texto));
+    }
+
+    /// Diz este texto sem parar o que está fazendo.
+    pub fn comentar(&mut self, texto: &str) {
+        self.windows.balao.dizer(texto);
+    }
+
+    /// Ainda está dizendo o que há no balão.
+    pub fn falando(&self) -> bool {
+        self.windows.balao.falando()
+    }
+
+    /// Há alguma coisa no balão.
+    pub fn ocupadas(&self) -> bool {
+        self.windows.balao.aberto()
+    }
+
     /// Há um aviso no balão.
     pub fn avisando(&self) -> bool {
         self.windows.balao.avisando()
@@ -291,7 +312,7 @@ pub fn ausente() -> bool {
 }
 
 /// Segundos desde a última vez que o mouse ou o teclado foram usados.
-fn sem_uso() -> f64 {
+pub fn sem_uso() -> f64 {
     unsafe { GetTickCount() }.wrapping_sub(ultimo_uso()) as f64 / 1000.0
 }
 

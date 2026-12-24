@@ -23,8 +23,8 @@ use windows::core::{Result, w};
 
 use super::ciclo::Acao;
 use crate::mascote::{
-    Area, CONTORNO, FUNDO_ALTO, FUNDO_BAIXO, Pedido, Pincel, ROXO, TEXTO, TEXTO_FRACO, Tela, cor_da_luz,
-    cores_rgb, fonte,
+    Area, CONTORNO, Cor, FUNDO_ALTO, FUNDO_BAIXO, Pedido, Pincel, ROXO, TEXTO, TEXTO_FRACO, Tela, cor_da_luz,
+    cores_de_hacker, cores_rgb, fonte,
 };
 
 /// O que um botão faz.
@@ -46,6 +46,47 @@ pub struct Aviso {
     pub botoes: Vec<(&'static str, Toque)>,
     /// Depois disto o balão vai embora sozinho.
     pub segundos: u32,
+}
+
+/// As cores do balão.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tema {
+    Pingo,
+    /// Verde sobre preto, como os terminais.
+    Hacker,
+}
+
+struct Cores {
+    contorno: Cor,
+    /// O fim do contorno e o botão recomendado.
+    destaque: Cor,
+    alto: Cor,
+    baixo: Cor,
+    titulo: Cor,
+    texto: Cor,
+}
+
+impl Tema {
+    fn cores(self) -> Cores {
+        match self {
+            Tema::Pingo => Cores {
+                contorno: CONTORNO,
+                destaque: ROXO,
+                alto: FUNDO_ALTO,
+                baixo: FUNDO_BAIXO,
+                titulo: TEXTO,
+                texto: TEXTO_FRACO,
+            },
+            Tema::Hacker => Cores {
+                contorno: [54, 224, 112],
+                destaque: [10, 122, 52],
+                alto: [6, 34, 17],
+                baixo: [2, 13, 7],
+                titulo: [120, 255, 160],
+                texto: [92, 206, 124],
+            },
+        }
+    }
 }
 
 /// Onde o balão deve ficar.
@@ -85,6 +126,7 @@ struct Balao {
     aviso: Aviso,
     ao_tocar: AoTocar,
     escala: f64,
+    tema: Tema,
     tela: Tela,
     fontes: [HFONT; 3],
     onde: Option<(POINT, Lado)>,
@@ -110,9 +152,9 @@ pub fn aberto() -> bool {
 }
 
 /// Prepara o balão, no lugar do anterior. Ele aparece no próximo `acompanhar`.
-pub fn mostrar(aviso: Aviso, ao_tocar: AoTocar, escala: f64) {
+pub fn mostrar(aviso: Aviso, ao_tocar: AoTocar, escala: f64, tema: Tema) {
     fechar();
-    if let Ok(balao) = unsafe { criar(aviso, ao_tocar, escala) } {
+    if let Ok(balao) = unsafe { criar(aviso, ao_tocar, escala, tema) } {
         let hwnd = balao.hwnd;
         BALAO.set(Some(balao));
         unsafe { SetTimer(Some(hwnd), 1, RELOGIO_MS, None) };
@@ -133,7 +175,7 @@ pub fn acompanhar(lugar: Lugar, util: RECT) {
     com_balao(|b| b.acompanhar(lugar, util));
 }
 
-unsafe fn criar(aviso: Aviso, ao_tocar: AoTocar, escala: f64) -> Result<Balao> {
+unsafe fn criar(aviso: Aviso, ao_tocar: AoTocar, escala: f64, tema: Tema) -> Result<Balao> {
     unsafe {
         let instancia = GetModuleHandleW(None)?.into();
         let classe = WNDCLASSW {
@@ -175,6 +217,7 @@ unsafe fn criar(aviso: Aviso, ao_tocar: AoTocar, escala: f64) -> Result<Balao> {
             aviso,
             ao_tocar,
             escala,
+            tema,
             tela,
             fontes,
             onde: None,
@@ -297,7 +340,7 @@ impl Balao {
     }
 
     fn pintar(&mut self, lado: Lado) {
-        let a = altura(&self.aviso);
+        let (a, cores) = (altura(&self.aviso), self.tema.cores());
         let painel = Area { x: MARGEM, y: MARGEM, l: LARGURA, a };
         let mut p = Pincel { tela: &mut self.tela, escala: self.escala };
         p.tela.pixels().fill(0);
@@ -314,40 +357,43 @@ impl Balao {
         };
         for ((x, y), raio) in bolas.into_iter().flatten().zip([6.0, 3.5]) {
             let bola = Area { x: MARGEM + x - raio, y: MARGEM + y - raio, l: raio * 2.0, a: raio * 2.0 };
-            p.caixa(bola, raio, CONTORNO, ROXO, 1.0);
-            p.caixa(bola.encolher(1.0, 1.0), raio - 1.0, FUNDO_ALTO, FUNDO_BAIXO, 1.0);
+            p.caixa(bola, raio, cores.contorno, cores.destaque, 1.0);
+            p.caixa(bola.encolher(1.0, 1.0), raio - 1.0, cores.alto, cores.baixo, 1.0);
         }
-        p.caixa(painel, RAIO, CONTORNO, ROXO, 1.0);
-        p.caixa(painel.encolher(1.0, 1.0), RAIO - 1.0, FUNDO_ALTO, FUNDO_BAIXO, 1.0);
+        p.caixa(painel, RAIO, cores.contorno, cores.destaque, 1.0);
+        p.caixa(painel.encolher(1.0, 1.0), RAIO - 1.0, cores.alto, cores.baixo, 1.0);
 
         let linha = |y: f64, a: f64| Area { x: MARGEM + 16.0, y: MARGEM + y, l: LARGURA - 32.0, a };
-        p.texto(self.aviso.titulo, linha(12.0, 26.0), self.fontes[0], TEXTO, DT_LEFT);
+        p.texto(self.aviso.titulo, linha(12.0, 26.0), self.fontes[0], cores.titulo, DT_LEFT);
         for (i, texto) in self.aviso.linhas.iter().enumerate() {
             let area = linha(39.0 + i as f64 * 20.0, 20.0);
-            p.texto(texto, area, self.fontes[1], TEXTO_FRACO, DT_LEFT);
+            p.texto(texto, area, self.fontes[1], cores.texto, DT_LEFT);
         }
         let quantos = self.aviso.botoes.len();
         for (i, (texto, _)) in self.aviso.botoes.iter().enumerate() {
             let area = botao(i, quantos);
             // O primeiro é o que o Pingo recomenda.
-            let (cor, forca) = if i == 0 { (ROXO, 1.0) } else { ([255; 3], 0.10) };
+            let (cor, forca) = if i == 0 { (cores.destaque, 1.0) } else { ([255; 3], 0.10) };
             p.caixa(area, 10.0, cor, cor, forca);
             if self.foco == Some(i) {
                 p.caixa(area, 10.0, [255; 3], [255; 3], 0.14);
             }
-            p.texto(texto, area, self.fontes[2], TEXTO, DT_CENTER);
+            p.texto(texto, area, self.fontes[2], cores.titulo, DT_CENTER);
         }
 
         // A linha de luz é o tempo do balão: apaga das pontas para o meio.
         let resta = (1.0 - self.visto / self.aviso.segundos.max(1) as f64).clamp(0.0, 1.0);
-        let cores = cores_rgb(self.visto * 2.0);
+        let luz = match self.tema {
+            Tema::Pingo => cores_rgb(self.visto * 2.0),
+            Tema::Hacker => cores_de_hacker(self.visto),
+        };
         let px = |v: f64| (v * self.escala).round() as usize;
         let (meio, metade) = (MARGEM + LARGURA / 2.0, (LARGURA / 2.0 - RAIO) * resta);
         let largura = self.tela.largura;
         let (inicio, fim) = (px(meio - metade), px(meio + metade));
         for y in px(MARGEM)..px(MARGEM + 2.0) {
             for x in inicio..fim {
-                let [r, g, b] = cor_da_luz(cores, x as f64 / largura as f64);
+                let [r, g, b] = cor_da_luz(luz, x as f64 / largura as f64);
                 self.tela.pixels()[(y * largura + x) * 4..][..4].copy_from_slice(&[b, g, r, 255]);
             }
         }
@@ -472,7 +518,7 @@ mod testes {
     fn desenha_um_aviso_de_uma_linha_so() {
         let linhas = ["Tirei da lista.".into(), String::new()];
         let aviso = Aviso { titulo: "Desfeito", linhas, botoes: vec![], segundos: 4 };
-        let mut b = unsafe { criar(aviso, Rc::new(|_| {}), 1.0) }.unwrap();
+        let mut b = unsafe { criar(aviso, Rc::new(|_| {}), 1.0, Tema::Pingo) }.unwrap();
         b.pintar(Lado::Canto);
         unsafe { DestroyWindow(b.hwnd) }.unwrap();
     }
@@ -495,7 +541,7 @@ mod testes {
             ("emergencia", Fato::DeVolta(Volta::Emergencia), Lado::Direita, 2.0),
         ] {
             let aviso = falar(fato, &r).unwrap();
-            let mut b = unsafe { criar(aviso, Rc::new(|_| {}), 1.5) }.unwrap();
+            let mut b = unsafe { criar(aviso, Rc::new(|_| {}), 1.5, Tema::Pingo) }.unwrap();
             b.visto = visto;
             b.pintar(lado);
             b.tela.salvar(&pasta.join(format!("balao-{nome}.bmp")));

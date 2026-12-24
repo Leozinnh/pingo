@@ -1,6 +1,7 @@
 //! O que o Pingo fala quando está brincando.
 
 use super::estado::Acaso;
+use super::fichas::Anim;
 
 pub const OI: &str = "Oba! De vez em quando eu apronto alguma. Para me soltar, é só mexer o mouse com força.";
 
@@ -282,6 +283,116 @@ impl Piadas {
         let piada = self.restam.swap_remove(i);
         self.ultima = Some(piada);
         PIADAS[piada]
+    }
+}
+
+const SOCO_NO_TOPO: [&str; 6] = [
+    "Ai! Meu gorro de penas!",
+    "Vi estrelas. Eram três.",
+    "Bateu na memória RAM!",
+    "Reiniciando… brincadeira, tô bem.",
+    "Essa entrou por um lado e saiu pelo outro.",
+    "Encolhi dois centímetros!",
+];
+const SOCO_NO_ROSTO: [&str; 6] = [
+    "Ei! No bico, não!",
+    "Hoje eu ia tirar foto…",
+    "Cuidado com os óculos!",
+    "Minha mãe pinguim vai saber disso.",
+    "Isso é jeito de dar bom dia?",
+    "O outro lado também quer? Não quer, não!",
+];
+const SOCO_NA_BARRIGA: [&str; 6] = [
+    "Uff! O peixe quase voltou.",
+    "Ainda bem que é tudo barriga.",
+    "Ei, isso aí é meu airbag!",
+    "Treinei esse abdômen a vida toda!",
+    "Perdi o ar… e o almoço.",
+    "Cócegas também valem, sabia?",
+];
+const SOCO_NO_PE: [&str; 5] = [
+    "Ai, meu dedinho!",
+    "Pisa no pé de alguém do seu tamanho!",
+    "Agora só danço com um pé.",
+    "Esse era meu pé de apoio!",
+    "Pinguim já anda torto, colabora.",
+];
+const NOCAUTE: [&str; 4] =
+    ["Nocaute! Você venceu.", "Tá, tá, eu me rendo!", "Quem apagou a luz?", "Juiz! Isso vale?!"];
+
+/// O que ele pode reclamar depois de um soco.
+pub fn de_soco(anim: Anim) -> &'static [&'static str] {
+    match anim {
+        Anim::SocoTopo => &SOCO_NO_TOPO,
+        Anim::SocoRosto(_) => &SOCO_NO_ROSTO,
+        Anim::SocoBarriga => &SOCO_NA_BARRIGA,
+        Anim::SocoPe => &SOCO_NO_PE,
+        Anim::Tombo => &NOCAUTE,
+        _ => &[],
+    }
+}
+
+const DEU_BUG: [&str; 9] = [
+    "Funcionava na minha máquina!",
+    "Faltava um ponto e vírgula. UM.",
+    "Eu não mexi em nada e parou!",
+    "Não é bug, é comportamento inesperado.",
+    "Undefined de novo?! Defina-se!",
+    "O erro está na linha 42. O arquivo tem 30.",
+    "Quem escreveu isto? …Ah, fui eu.",
+    "Apaguei um erro e nasceram dois.",
+    "O console está mais vermelho que eu.",
+];
+const HORA_DO_CAFE: [&str; 7] = [
+    "Café: o combustível do código.",
+    "Compilando… quer dizer, coando.",
+    "Sem café, sem commit.",
+    "Um café e já volto a errar.",
+    "Expresso é o que meu código não é.",
+    "Primeiro o café, depois o CSS.",
+    "Reunião rápida com a cafeteira.",
+];
+const TEVE_IDEIA: [&str; 6] = [
+    "E se eu desligar e ligar de novo?",
+    "Já sei! Vou reescrever tudo do zero.",
+    "Isso dá para resolver com um if.",
+    "Achei a solução no banho. Não tomei banho.",
+    "Uma ideia! Rápido, antes que passe!",
+    "E se o problema for… um recurso?",
+];
+const COMPILOU: [&str; 6] = [
+    "Compilou de primeira. Suspeito.",
+    "Passou em todos os testes! Os dois!",
+    "Ninguém encosta em mais nada!",
+    "Funcionou, e eu não sei por quê.",
+    "Sobe para produção! Hoje não é sexta, né?",
+    "Zero erros! E 214 avisos.",
+];
+const COCHILOU: [&str; 5] = [
+    "Zzz… while (sono) dormir()…",
+    "Só estou… rodando em segundo plano…",
+    "Zzz… mais cinco minutinhos de build…",
+    "Modo de economia de energia…",
+    "Zzz… ovelha 1, ovelha 2, ovelha null…",
+];
+const PATINHO: [&str; 5] = [
+    "Então, patinho, a função faz assim…",
+    "O pato disse que o erro é seu.",
+    "Expliquei para o pato e ele achou o bug.",
+    "O pato aprovou o meu código.",
+    "Meu revisor é de borracha e muito exigente.",
+];
+
+/// O que ele pode dizer ao começar uma cena de programador.
+pub fn de_programador(anim: Anim) -> &'static [&'static str] {
+    match anim {
+        Anim::Bug => &DEU_BUG,
+        Anim::CafeMaquina => &HORA_DO_CAFE,
+        Anim::Ideia => &TEVE_IDEIA,
+        Anim::Compilou => &COMPILOU,
+        Anim::Cochilo => &COCHILOU,
+        Anim::Pato => &PATINHO,
+        _ => &[],
     }
 }
 

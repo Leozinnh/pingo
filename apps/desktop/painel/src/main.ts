@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import * as agenda from "./abas/agenda";
 import * as compras from "./abas/compras";
+import * as conversa from "./abas/conversa";
 import * as desejos from "./abas/desejos";
 import * as notas from "./abas/notas";
 import * as pomodoro from "./abas/pomodoro";
@@ -25,6 +26,7 @@ const abas: { nome: string; aba: Aba; desenho: NomeDoIcone }[] = [
   { nome: "desejos", aba: desejos, desenho: "coracaoCheio" },
   { nome: "notas", aba: notas, desenho: "notas" },
   { nome: "pomodoro", aba: pomodoro, desenho: "relogio" },
+  { nome: "conversa", aba: conversa, desenho: "conversa" },
 ];
 
 const barra = document.querySelector<HTMLElement>("#abas")!;

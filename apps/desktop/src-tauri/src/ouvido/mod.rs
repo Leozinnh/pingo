@@ -3,7 +3,8 @@
 //! Tudo acontece neste computador. `microfone` recebe o som, `chamado` espera o nome dele com o
 //! reconhecedor do Windows, `fala` percebe quando a pessoa terminou e `transcricao` transforma
 //! aquele trecho em texto. Quem entende o texto é `painel/src/listas/comando.ts`, em uma janela
-//! escondida que só vive por um instante. Nenhum som é gravado em arquivo nem sai daqui.
+//! escondida que só vive por um instante. Nenhum som é gravado em arquivo nem sai daqui. O texto também
+//! não, a não ser que a pessoa ligue a conversa: aí, o que ele não souber fazer vai para `ia`.
 //!
 //! Começa desligado: até a pessoa ligar no menu, o microfone nunca é aberto.
 
@@ -26,6 +27,7 @@ use windows::Win32::System::Threading::{CreateEventW, SetEvent, WaitForMultipleO
 
 use crate::banco::Tipo;
 use crate::comandos::{self, Comando};
+use crate::ia::{self, Falha};
 use crate::listas::Listas;
 use crate::mascote::{self, Pedido};
 use crate::painel::{self, Aba};
@@ -69,6 +71,14 @@ pub enum Feito {
     /// Não é para anotar: é um dos comandos úteis.
     Comando {
         comando: Comando,
+    },
+    /// Ele mesmo sabe: a hora e o dia.
+    Resposta {
+        texto: String,
+    },
+    /// Falaram com ele, mas não é nada que ele saiba fazer.
+    Conversa {
+        texto: String,
     },
     SemDia,
     NaoEntendi,
@@ -426,8 +436,20 @@ impl Controle {
             mudaram(programa, &[]);
             pingo.comemorar();
         }
-        if let Feito::Comando { comando } = feito {
-            return comandos::pedir(comando, pingo);
+        match feito {
+            Feito::Comando { comando } => return comandos::pedir(comando, pingo),
+            Feito::Resposta { texto } => return pingo.responder(texto),
+            Feito::Conversa { texto } if programa.state::<ia::Controle>().ligada() => {
+                pingo.dizer(Some(calado("Hmm...", ["Deixa eu pensar um pouquinho.", ""], 60)));
+                return match programa.state::<ia::Controle>().perguntar(&texto) {
+                    Ok(resposta) => pingo.responder(resposta),
+                    Err(falha) => {
+                        pingo.dizer(Some(sem_resposta(falha)));
+                        voz::falar_ate_o_fim(Fala::Falhou);
+                    }
+                };
+            }
+            _ => {}
         }
         let fala = fala(&feito);
         pingo.dizer(Some(contar(feito, &frase)));
@@ -481,6 +503,16 @@ fn entendi(titulo: &'static str, linhas: [&str; 2]) -> Aviso {
     Aviso { botoes: vec![("Entendi", Toque::Fechar)], ..calado(titulo, linhas, 20) }
 }
 
+/// A conversa está ligada, mas a resposta não veio.
+fn sem_resposta(falha: Falha) -> Aviso {
+    let aviso = entendi("Não consegui responder", falha.linhas);
+    if !falha.tem_ajuste {
+        return aviso;
+    }
+    let botoes = vec![("Ajustar", Toque::Pedir(Pedido::Abrir(Aba::Conversa))), ("Agora não", Toque::Fechar)];
+    Aviso { botoes, ..aviso }
+}
+
 fn de_ouvido() -> Aviso {
     Aviso {
         segundos: 30,
@@ -495,7 +527,7 @@ fn fala(feito: &Feito) -> Fala {
         Feito::Anotado { tipo: Tipo::Notas, .. } => Fala::Anotado,
         Feito::Anotado { .. } => Fala::Pronto,
         Feito::SemDia => Fala::FaltouODia,
-        Feito::NaoEntendi => Fala::NaoEntendi,
+        Feito::NaoEntendi | Feito::Conversa { .. } | Feito::Resposta { .. } => Fala::NaoEntendi,
         Feito::Comando { .. } => Fala::Posso,
         Feito::Erro { .. } => Fala::Falhou,
     }
@@ -515,7 +547,7 @@ fn contar(feito: Feito, frase: &str) -> Aviso {
         Feito::NaoEntendi if frase.is_empty() => {
             return entendi("Não entendi", ["Pode chamar e falar de novo,", "mais perto do microfone?"]);
         }
-        Feito::NaoEntendi => {
+        Feito::NaoEntendi | Feito::Conversa { .. } | Feito::Resposta { .. } => {
             let ouvi = format!("Ouvi “{}”", encurtar(frase, 26));
             return entendi("Não entendi", [&ouvi, "Diga “adicione nas tarefas…”"]);
         }
@@ -585,6 +617,14 @@ mod testes {
             }
         );
         assert_eq!(ler(r#"{"fim":"comando","comando":"dns"}"#), Feito::Comando { comando: Comando::Dns });
+        assert_eq!(
+            ler(r#"{"fim":"resposta","texto":"São 10:00."}"#),
+            Feito::Resposta { texto: "São 10:00.".into() }
+        );
+        assert_eq!(
+            ler(r#"{"fim":"conversa","texto":"Tudo bem?"}"#),
+            Feito::Conversa { texto: "Tudo bem?".into() }
+        );
         assert_eq!(ler(r#"{"fim":"sem_dia"}"#), Feito::SemDia);
         assert_eq!(ler(r#"{"fim":"nao_entendi"}"#), Feito::NaoEntendi);
         assert_eq!(ler(r#"{"fim":"erro","motivo":"x"}"#), Feito::Erro { motivo: "x".into() });
@@ -596,6 +636,8 @@ mod testes {
         for aviso in [
             contar(Feito::NaoEntendi, &comprida),
             contar(Feito::NaoEntendi, ""),
+            // Com a conversa desligada.
+            contar(Feito::Conversa { texto: comprida.clone() }, &comprida),
             contar(Feito::SemDia, ""),
             contar(Feito::Erro { motivo: "x".into() }, ""),
             de_ouvido(),

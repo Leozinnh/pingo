@@ -34,6 +34,34 @@ pub enum Anim {
     /// Sentado, com passarinhos em volta da cabeça.
     Tonto,
     Recuperar,
+    /// Como `Parado` e `Sentado`, mexendo o bico.
+    Falar(Lado),
+    FalarSentado(Lado),
+    SocoTopo,
+    /// O lado da tela em que ele levou o soco.
+    SocoRosto(Lado),
+    SocoBarriga,
+    SocoPe,
+    /// Some em uma nuvem de fumaça: o último quadro é vazio. De trás para a frente, aparece.
+    Puf,
+    /// Tira algo da cartola.
+    Magica,
+    Varrer(Lado),
+    /// Sentado, com o computador no colo.
+    Digitar(Lado),
+    /// O mesmo, com a roupa de hacker.
+    Hacker(Lado),
+    HackerOlha,
+    /// Descobre um erro no programa e fica uma fera.
+    Bug,
+    CafeMaquina,
+    CafeBeber,
+    Ideia,
+    Compilou,
+    /// Dorme em cima do computador.
+    Cochilo,
+    /// Explica o problema para um pato de borracha.
+    Pato,
 }
 
 #[derive(Deserialize, Debug)]
@@ -62,8 +90,8 @@ pub struct Ficha {
 }
 
 impl Anim {
-    /// Na ordem em que são abertas: primeiro o que aparece ao iniciar.
-    pub const TODAS: [Anim; 16] = [
+    /// As do passeio, na ordem em que são abertas: primeiro o que aparece ao iniciar.
+    pub const COMUNS: [Anim; 16] = [
         Anim::Cair,
         Anim::Tombo,
         Anim::Tonto,
@@ -81,6 +109,48 @@ impl Anim {
         Anim::Sentar(Lado::Esq),
         Anim::Sentado(Lado::Esq),
     ];
+
+    /// Só são abertas quando aparecem, e não ficam na memória depois.
+    pub const RARAS: [Anim; 25] = [
+        Anim::Falar(Lado::Esq),
+        Anim::Falar(Lado::Dir),
+        Anim::FalarSentado(Lado::Esq),
+        Anim::FalarSentado(Lado::Dir),
+        Anim::SocoTopo,
+        Anim::SocoRosto(Lado::Esq),
+        Anim::SocoRosto(Lado::Dir),
+        Anim::SocoBarriga,
+        Anim::SocoPe,
+        Anim::Puf,
+        Anim::Magica,
+        Anim::Varrer(Lado::Esq),
+        Anim::Varrer(Lado::Dir),
+        Anim::Digitar(Lado::Esq),
+        Anim::Digitar(Lado::Dir),
+        Anim::Hacker(Lado::Esq),
+        Anim::Hacker(Lado::Dir),
+        Anim::HackerOlha,
+        Anim::Bug,
+        Anim::CafeMaquina,
+        Anim::CafeBeber,
+        Anim::Ideia,
+        Anim::Compilou,
+        Anim::Cochilo,
+        Anim::Pato,
+    ];
+
+    /// Os que respondem a um clique, e por isso não podem demorar.
+    pub const SOCOS: [Anim; 5] = [
+        Anim::SocoTopo,
+        Anim::SocoRosto(Lado::Esq),
+        Anim::SocoRosto(Lado::Dir),
+        Anim::SocoBarriga,
+        Anim::SocoPe,
+    ];
+
+    pub fn todas() -> impl Iterator<Item = Anim> {
+        Anim::COMUNS.into_iter().chain(Anim::RARAS)
+    }
 
     pub fn nome(self) -> &'static str {
         match self {
@@ -100,6 +170,31 @@ impl Anim {
             Anim::Tombo => "tombo",
             Anim::Tonto => "tonto",
             Anim::Recuperar => "recuperar",
+            Anim::Falar(Lado::Esq) => "falar-esq",
+            Anim::Falar(Lado::Dir) => "falar-dir",
+            Anim::FalarSentado(Lado::Esq) => "falar-sentado-esq",
+            Anim::FalarSentado(Lado::Dir) => "falar-sentado-dir",
+            Anim::SocoTopo => "soco-topo",
+            Anim::SocoRosto(Lado::Esq) => "soco-rosto-esq",
+            Anim::SocoRosto(Lado::Dir) => "soco-rosto-dir",
+            Anim::SocoBarriga => "soco-barriga",
+            Anim::SocoPe => "soco-pe",
+            Anim::Puf => "puf",
+            Anim::Magica => "magica",
+            Anim::Varrer(Lado::Esq) => "varrer-esq",
+            Anim::Varrer(Lado::Dir) => "varrer-dir",
+            Anim::Digitar(Lado::Esq) => "digitar-esq",
+            Anim::Digitar(Lado::Dir) => "digitar-dir",
+            Anim::Hacker(Lado::Esq) => "hacker-esq",
+            Anim::Hacker(Lado::Dir) => "hacker-dir",
+            Anim::HackerOlha => "hacker-olha",
+            Anim::Bug => "bug",
+            Anim::CafeMaquina => "cafe-maquina",
+            Anim::CafeBeber => "cafe-beber",
+            Anim::Ideia => "ideia",
+            Anim::Compilou => "compilou",
+            Anim::Cochilo => "cochilo",
+            Anim::Pato => "pato",
         }
     }
 
@@ -109,12 +204,9 @@ impl Anim {
             let mut todas: std::collections::HashMap<String, Ficha> =
                 serde_json::from_str(include_str!("../../../../../assets/sprites/sprites.json"))
                     .expect("sprites.json inválido");
-            Anim::TODAS
-                .iter()
-                .map(|a| todas.remove(a.nome()).expect("animação ausente no sprites.json"))
-                .collect()
+            Anim::todas().map(|a| todas.remove(a.nome()).expect("animação ausente no sprites.json")).collect()
         });
-        let i = Anim::TODAS.iter().position(|a| *a == self).unwrap();
+        let i = Anim::todas().position(|a| a == self).unwrap();
         &fichas[i]
     }
 }

@@ -3,9 +3,11 @@
 
 mod agenda;
 mod atalho;
+mod ausencia;
 mod banco;
 mod bandeja;
 mod comandos;
+mod ia;
 mod inicio;
 mod listas;
 mod mascote;
@@ -59,6 +61,11 @@ fn main() {
             pomodoro::pomodoro_pedir,
             ouvido::ouvido_frase,
             ouvido::ouvido_feito,
+            ia::conversa,
+            ia::conversa_ligar,
+            ia::conversa_guardar,
+            ia::conversa_apagar,
+            ia::conversa_testar,
         ])
         .setup(|app| {
             let em_teste = std::env::var_os(PASTA_DE_TESTE).is_some();
@@ -68,6 +75,7 @@ fn main() {
             app.manage(Listas::novas(dados.join("pingo.db")));
             app.manage(Painel::novo(&dados, em_teste));
             app.manage(Atalho::default());
+            app.manage(ia::Controle::novo(&dados));
             let programa = app.handle().clone();
             let pomodoro = pomodoro::Controle::novo(dados.join("pomodoro.json"));
             app.manage(pomodoro.clone());
@@ -111,6 +119,8 @@ fn main() {
             }
             agenda::iniciar(dados.join("pingo.db"), pingo)?;
             saude::iniciar(pingo)?;
+            let pomodoro = pomodoro.clone();
+            ausencia::iniciar(pingo, move || ["chamando", "descanso"].contains(&pomodoro.retrato().fase))?;
             bandeja::criar(app, pingo)?;
             atalho::iniciar(app.handle());
             Ok(())

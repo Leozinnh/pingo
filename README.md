@@ -28,8 +28,13 @@
   </tr>
   <tr>
     <td align="center"><img src="docs/imagens/susto.webp" width="200" alt="Pingo pulando de susto"><br><b>Susto</b><br>quando o mouse chega nele</td>
-    <td align="center"><img src="docs/imagens/festa.webp" width="200" alt="Pingo girando entre confetes"><br><b>Festa</b><br>quando você clica nele ou conclui uma tarefa</td>
-    <td align="center"><img src="docs/imagens/digitar.webp" width="200" alt="Pingo digitando no notebook"><br><b>Digitar</b><br>animação pronta, ainda sem uso no app</td>
+    <td align="center"><img src="docs/imagens/festa.webp" width="200" alt="Pingo girando entre confetes"><br><b>Festa</b><br>quando você conclui uma tarefa</td>
+    <td align="center"><img src="docs/imagens/digitar.webp" width="200" alt="Pingo digitando no notebook"><br><b>Digitar</b><br>quando você está com um editor de código aberto</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/imagens/soco.webp" width="200" alt="Pingo levando um soco de luva de boxe"><br><b>Soco</b><br>quando você clica nele</td>
+    <td align="center"><img src="docs/imagens/cafe.webp" width="200" alt="Pingo passando café na cafeteira"><br><b>Café</b><br>no modo programador</td>
+    <td align="center"><img src="docs/imagens/hacker.webp" width="200" alt="Pingo de capuz verde, digitando"><br><b>Hacker</b><br>só de mentira</td>
   </tr>
 </table>
 
@@ -40,8 +45,13 @@
 - **Senta na barra de tarefas** quando há espaço para as pernas.
 - **Sobe na janela que você está usando:** de vez em quando pula para a borda de cima dela, longe dos botões, e vai
   junto se você a mover. Se você a sacudir, ele despenca e reclama. Minimizada, fechada ou coberta, ele também cai.
-- **Reage ao mouse:** leva susto quando o cursor passa por cima e comemora quando você clica.
-- **Guarda suas listas:** um clique nele abre tarefas, compras, desejos e notas. [Veja como usar](#listas-do-dia-a-dia).
+- **Leva soco:** clique nele e uma luva de boxe acerta onde você clicou: cabeça, rosto (dos dois lados), barriga ou
+  pé. Cada lugar dói de um jeito, e apanhar demais derruba. Ele também leva susto quando o cursor passa por cima.
+- **Mexe o bico** quando está falando.
+- **Programa junto:** com o VS Code, o Visual Studio ou outro editor aberto, ele pega o notebook. [Veja](#modo-programador).
+- **Bagunça a tela quando você sai:** com 12 minutos sem uso, ele apronta. [Veja o que acontece](#quando-você-sai).
+- **Conversa:** diz a hora e o dia e, se você ligar, responde perguntas com a DeepSeek. [Veja como ligar](#conversa).
+- **Guarda suas listas:** tarefas, compras, desejos e notas, com **Ctrl+Alt+P** ou pelo menu. [Veja como usar](#listas-do-dia-a-dia).
 - **Atende por voz:** diga "ei Pingo, adicione nas tarefas…" e ele anota. Vem desligado. [Veja como falar](#ei-pingo).
 - **Avisa dos compromissos:** ele mesmo fala, em um balão, na hora ou até um dia antes. [Veja a agenda](#agenda).
 - **Pode ser arrastado.** Solto, ele cai sentado e se levanta. Se for de muito alto, fica tonto, com passarinhos em
@@ -60,13 +70,15 @@
   - ligar e desligar o Pomodoro
   - cinco tamanhos, do mini ao muito grande
   - **Comandos:** limpar o cache, o DNS, a lixeira, fazer mágica e outros
-  - **Ajustes:** brincadeiras, "ei Pingo", voz, avisos do computador, comandos e abrir junto com o Windows
+  - **Ajustes:** brincadeiras, "ei Pingo", voz, avisos do computador, comandos, modo programador, bagunça, conversa e
+    abrir junto com o Windows
   - esconder, mostrar ou fechar
 - **Lembra dos seus ajustes** na próxima vez que abrir.
 
 ### Listas do dia a dia
 
-Clique no Pingo, ou aperte **Ctrl+Alt+P** em qualquer programa, e comece a digitar. Ele entende o que você escreve:
+Aperte **Ctrl+Alt+P** em qualquer programa, ou clique no Pingo com o botão direito e escolha **Minhas listas**. Comece a
+digitar, que ele entende:
 
 | Você escreve | Ele entende |
 |---|---|
@@ -101,7 +113,38 @@ desligue **Falar em voz alta** nos ajustes do menu.
 - Enquanto escuta, o Windows mostra o ícone de microfone em uso. Ele descansa com a tela bloqueada ou depois de 10
   minutos sem ninguém usar o computador, e volta quando você voltar.
 - Precisa da fala em português do Windows (Configurações > Hora e idioma > Fala) e de um processador de 2013 em diante.
+- Outros programas continuam usando o microfone normalmente, inclusive em chamadas.
 - Com fone Bluetooth, o som da música pode piorar enquanto ele escuta: usar o microfone muda o modo do fone.
+
+### Conversa
+
+"Ei Pingo, que horas são?" e "ei Pingo, que dia é hoje?" ele responde sozinho, sem internet. Para perguntar qualquer outra
+coisa, abra **Conversar com a IA…** no menu do botão direito, em **Ajustes**, cole uma chave da DeepSeek e ligue. Depois é só
+dizer "ei Pingo, por que o céu é azul?". A resposta aparece no balão. Vem desligado.
+
+- **Só o texto do que você disse vai para a DeepSeek** (modelo `deepseek-flash`). Som, listas, agenda e arquivos não vão.
+- **A resposta é só texto:** não abre, não apaga e não roda nada.
+- **A chave fica neste computador**, trancada pelo Windows, e pode ser apagada na mesma tela.
+- A DeepSeek guarda os dados na China e pode usá-los para treinar. Não fale senhas nem dados de clientes, e deixe desligado
+  no computador da empresa.
+- Cada pergunta gasta um pouco do crédito da sua conta na DeepSeek.
+
+### Modo programador
+
+Com um editor de código à vista (VS Code, Visual Studio, Cursor, os da JetBrains e outros), o Pingo senta com o notebook e
+programa junto. De vez em quando ele acha um bug e fica uma fera, tem uma ideia, passa um café na cafeteira, cochila em cima
+do teclado, explica o problema para um pato de borracha ou comemora porque compilou. Desligue em **Programar comigo**, nos
+ajustes do menu. Ele só olha o nome do programa aberto, nunca o seu código.
+
+### Quando você sai
+
+Com 12 minutos sem ninguém usar o computador, o Pingo se diverte com a tela, uma brincadeira diferente a cada vez: varre tudo
+até apagar, finge que queimou pixels e trincou o monitor, tropeça no fio e deixa a tela preta, desenha com giz, enche a tela de
+água e peixes, faz nevar ou pendura enfeites e bandeirinhas.
+
+- **É só um desenho por cima.** Suas janelas continuam lá, e ele some na hora em que você mexe no mouse ou no teclado.
+- Não aparece com vídeo, jogo ou apresentação em tela cheia, em chamadas, no descanso do Pomodoro ou com a tela bloqueada.
+- Desligue em **Bagunça quando eu saio**, nos ajustes do menu.
 
 ### Comandos
 
@@ -126,15 +169,15 @@ Para pedir por voz, ligue antes o [Ei Pingo](#ei-pingo).
 
 | Você fala | Ele faz |
 |---|---|
-| "Ei Pingo, abracadabra" | um truque de mágica, um diferente a cada vez |
-| "Ei Pingo, hackeie" | abre seis terminais de letra verde (`color 0a`) e finge invadir tudo, da geladeira do vizinho à NASA |
+| "Ei Pingo, abracadabra" | um espetáculo: cartola, três truques e um final com confete, diferente a cada vez |
+| "Ei Pingo, hackeie" | veste o capuz, vai para o canto e abre doze terminais de letra verde (`color 0a`), fingindo invadir tudo, da geladeira do vizinho à NASA |
 | "Ei Pingo, conta uma piada" | conta uma das quase 200 |
 | "Ei Pingo, dança" | faz uma festinha; só por voz |
 
 - **Os truques:** some com todas as janelas e as traz de volta, fica gigante ou minúsculo, transforma o ponteiro do mouse
-  em varinha ou desaparece e cai do alto. No fim, tudo volta para o lugar.
+  em varinha, desaparece e cai do alto ou se teletransporta em nuvens de fumaça. No fim, tudo volta para o lugar.
 - **O hacker é só teatro.** Os textos são inventados: ele não lê, não envia e não muda nada no computador. O show acaba
-  sozinho em 18 segundos, ou na hora, se você apertar qualquer tecla em um dos terminais.
+  sozinho em pouco mais de 20 segundos, ou na hora, se você apertar qualquer tecla em um dos terminais.
 - **No PC da empresa, pense duas vezes** antes do hacker: vários terminais abrindo juntos podem assustar o antivírus, o
   pessoal da TI ou quem estiver passando.
 - A piada e a dança funcionam mesmo com os comandos desligados.
@@ -156,7 +199,7 @@ Na aba **Agenda**, escreva o compromisso de uma vez só:
 - **Repetição:** toda semana, todo mês ou todo ano.
 - **Calendário do mês:** os dias com compromisso têm uma marca. Clique em um dia para ver só ele.
 
-O aviso aparece no balão do Pingo, mesmo com a agenda fechada, e clicar nele abre a agenda. Com vídeo em tela cheia, tela
+O aviso aparece no balão do Pingo, mesmo com a agenda fechada. Um clique no Pingo dá o aviso por lido. Com vídeo em tela cheia, tela
 bloqueada ou o Pingo escondido, o aviso espera. Se o computador estava desligado, ele avisa ao abrir, até um dia depois.
 
 > [!IMPORTANT]
@@ -228,6 +271,7 @@ sem conta e sem servidor. O que você apaga some da tela, mas ainda fica guardad
 | Tarefas, compras, desejos, notas e agenda | `%APPDATA%\br.pingo.desktop\pingo.db` (banco SQLite) | ✅ Pronto |
 | Pomodoro: tempos e contagem do dia | `%APPDATA%\br.pingo.desktop\pomodoro.json` | ✅ Pronto |
 | "Ei Pingo": ligado ou desligado | `%APPDATA%\br.pingo.desktop\ouvido.json` | ✅ Pronto |
+| Conversa: ligada ou não, e a chave da DeepSeek criptografada | `ia.json` e `ia.chave`, em `%APPDATA%\br.pingo.desktop` | ✅ Pronto |
 | O que ele baixou para entender a fala (190 MB) | `%LOCALAPPDATA%\br.pingo.desktop\ouvido` | ✅ Pronto |
 | Tamanho e lugar da janela das listas | `%APPDATA%\br.pingo.desktop\painel.json` | ✅ Pronto |
 
@@ -241,10 +285,11 @@ volta, os dois se atualizam. Até lá, cada computador tem os seus próprios dad
 ## Segurança
 
 **Hoje:** o Pingo não pede conta e só grava os arquivos da tabela acima. O link de um desejo só abre no navegador quando
-você clica nele. Ele só usa a internet para duas coisas, e nenhuma leva dados seus:
+você clica nele. Ele só usa a internet para três coisas, e as duas primeiras não levam dados seus:
 
 - perguntar ao GitHub, uma vez por dia, se há versão nova (só o Pingo instalado) e baixá-la se você aceitar
 - baixar o que precisa para entender a fala, se você ligar o "ei Pingo"
+- mandar suas perguntas para a DeepSeek, se você ligar a [Conversa](#conversa)
 
 Os [comandos](#comandos) vêm desligados, são uma lista fechada, e os que apagam ou mudam algo esperam o seu clique. O
 "hackeie" só mostra textos inventados.
@@ -361,6 +406,8 @@ Abra o endereço que aparecer (normalmente http://localhost:5180). A parte 3D da
 |---|---|
 | Formas, cores, óculos, roupa | `modelo.ts` |
 | Movimentos, duração, quadros por segundo | `animacoes.ts` |
+| Falar, socos, fumaça, mágica e vassoura | `corpo.ts` |
+| Modos hacker e programador | `modos.ts` |
 | Luz, câmera, tamanho | `cena.ts` |
 
 Para levar a mudança ao programa, refaça as imagens (usa o Edge ou o Chrome já instalado) e gere o Pingo de novo:

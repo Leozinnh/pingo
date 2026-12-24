@@ -11,8 +11,10 @@ use super::fichas::{Anim, Lado};
 const ORIGEM: f64 = 2.0;
 /// LED mais fraco que isto é sobra da compressão, não luz.
 const LED_MINIMO: u8 = 6;
-/// Memória para as animações abertas. A 100% cabem todas.
+/// Memória para as animações abertas. A 100% cabem todas as do passeio.
 const LIMITE: usize = 48 * 1024 * 1024;
+/// Quanto disso pode ficar com as que só aparecem de vez em quando.
+const LIMITE_RARAS: usize = 8 * 1024 * 1024;
 
 macro_rules! par {
     ($nome:literal) => {
@@ -41,6 +43,31 @@ fn arquivos(anim: Anim) -> (&'static [u8], &'static [u8]) {
         Anim::Tombo => par!("tombo"),
         Anim::Tonto => par!("tonto"),
         Anim::Recuperar => par!("recuperar"),
+        Anim::Falar(Lado::Esq) => par!("falar-esq"),
+        Anim::Falar(Lado::Dir) => par!("falar-dir"),
+        Anim::FalarSentado(Lado::Esq) => par!("falar-sentado-esq"),
+        Anim::FalarSentado(Lado::Dir) => par!("falar-sentado-dir"),
+        Anim::SocoTopo => par!("soco-topo"),
+        Anim::SocoRosto(Lado::Esq) => par!("soco-rosto-esq"),
+        Anim::SocoRosto(Lado::Dir) => par!("soco-rosto-dir"),
+        Anim::SocoBarriga => par!("soco-barriga"),
+        Anim::SocoPe => par!("soco-pe"),
+        Anim::Puf => par!("puf"),
+        Anim::Magica => par!("magica"),
+        Anim::Varrer(Lado::Esq) => par!("varrer-esq"),
+        Anim::Varrer(Lado::Dir) => par!("varrer-dir"),
+        Anim::Digitar(Lado::Esq) => par!("digitar-esq"),
+        Anim::Digitar(Lado::Dir) => par!("digitar-dir"),
+        Anim::Hacker(Lado::Esq) => par!("hacker-esq"),
+        Anim::Hacker(Lado::Dir) => par!("hacker-dir"),
+        Anim::HackerOlha => par!("hacker-olha"),
+        Anim::Bug => par!("bug"),
+        Anim::CafeMaquina => par!("cafe-maquina"),
+        Anim::CafeBeber => par!("cafe-beber"),
+        Anim::Ideia => par!("ideia"),
+        Anim::Compilou => par!("compilou"),
+        Anim::Cochilo => par!("cochilo"),
+        Anim::Pato => par!("pato"),
     }
 }
 
@@ -227,7 +254,7 @@ impl Acervo {
         });
         let mut acervo = Acervo { escala, prontas: Vec::new(), pedidas: Vec::new(), pedir, receber };
         acervo.pedir(primeira);
-        for anim in Anim::TODAS {
+        for anim in Anim::COMUNS {
             acervo.pedir(anim);
         }
         acervo
@@ -251,6 +278,15 @@ impl Acervo {
         self.prontas.last().map(|(_, folha)| folha)
     }
 
+    /// Já vai abrindo estas, que podem ser usadas daqui a pouco.
+    pub fn preparar(&mut self, anims: &[Anim]) {
+        for anim in anims {
+            if !self.prontas.iter().any(|(a, _)| a == anim) {
+                self.pedir(*anim);
+            }
+        }
+    }
+
     fn pedir(&mut self, anim: Anim) {
         if !self.pedidas.contains(&anim) && self.pedir.send(anim).is_ok() {
             self.pedidas.push(anim);
@@ -260,14 +296,34 @@ impl Acervo {
     fn guardar(&mut self, nova: (Anim, Folha)) {
         self.pedidas.retain(|a| *a != nova.0);
         self.prontas.push(nova);
-        while self.bytes() > LIMITE && self.prontas.len() > 1 {
+        // A última é a que vai para a tela agora, e fica de qualquer jeito.
+        while self.bytes(rara) > self.limite_raras() {
+            let antigas = &self.prontas[..self.prontas.len() - 1];
+            let Some(i) = antigas.iter().position(|(a, _)| rara(*a)) else { break };
+            self.prontas.remove(i);
+        }
+        while self.bytes(|_| true) > LIMITE && self.prontas.len() > 1 {
             self.prontas.remove(0);
         }
     }
 
-    fn bytes(&self) -> usize {
-        self.prontas.iter().map(|(_, f)| f.bytes()).sum()
+    /// Os quadros crescem com o tamanho dele, e os socos precisam caber todos juntos.
+    fn limite_raras(&self) -> usize {
+        ((LIMITE_RARAS as f64 * self.escala.powi(2).max(1.0)) as usize).min(LIMITE / 2)
     }
+
+    fn bytes(&self, conta: impl Fn(Anim) -> bool) -> usize {
+        self.prontas.iter().filter(|(a, _)| conta(*a)).map(|(_, f)| f.bytes()).sum()
+    }
+}
+
+fn rara(anim: Anim) -> bool {
+    !Anim::COMUNS.contains(&anim)
+}
+
+/// Cores dos LEDs no modo hacker: só verde, pulsando.
+pub fn cores_de_hacker(segundos: f64) -> [[u8; 3]; 3] {
+    [0.0, 1.0, 2.0].map(|grupo| hsl(0.36, 1.0, 0.45 + 0.17 * (segundos * 5.0 - grupo * 1.6).sin()))
 }
 
 /// Cores dos três grupos de LEDs em um instante, girando pelo arco-íris.
@@ -290,7 +346,7 @@ mod testes {
 
     #[test]
     fn todas_as_folhas_batem_com_a_ficha() {
-        for anim in Anim::TODAS {
+        for anim in Anim::todas() {
             let f = anim.ficha();
             let (base, led) = arquivos(anim);
             for arquivo in [base, led] {
@@ -346,24 +402,39 @@ mod testes {
     }
 
     #[test]
-    fn a_100_por_cento_cabem_todas() {
-        let mut acervo = Acervo::novo(1.0, Anim::TODAS[0]);
-        for anim in Anim::TODAS {
+    fn a_100_por_cento_cabem_todas_as_do_passeio_e_as_raras_vao_embora() {
+        let mut acervo = Acervo::novo(1.0, Anim::COMUNS[0]);
+        for anim in Anim::todas() {
             esperar(&mut acervo, anim);
         }
-        println!("todas abertas: {:.1} MB", acervo.bytes() as f64 / 1048576.0);
-        assert_eq!(acervo.prontas.len(), Anim::TODAS.len());
+        println!("abertas: {:.1} MB", acervo.bytes(|_| true) as f64 / 1048576.0);
+        println!("raras: {:.1} MB", acervo.bytes(rara) as f64 / 1048576.0);
+        assert!(acervo.bytes(rara) <= LIMITE_RARAS);
+        assert!(Anim::COMUNS.iter().all(|c| acervo.prontas.iter().any(|(a, _)| a == c)));
+    }
+
+    #[test]
+    fn os_socos_cabem_juntos_na_memoria() {
+        for escala in [0.5, 1.0, 1.4, 1.8] {
+            let mut acervo = Acervo::novo(escala, Anim::COMUNS[0]);
+            acervo.preparar(&Anim::SOCOS);
+            for anim in Anim::SOCOS {
+                esperar(&mut acervo, anim);
+            }
+            println!("socos em {escala}: {:.1} MB", acervo.bytes(rara) as f64 / 1048576.0);
+            assert!(Anim::SOCOS.iter().all(|s| acervo.prontas.iter().any(|(a, _)| a == s)), "{escala}");
+        }
     }
 
     #[test]
     fn acima_do_limite_sai_a_mais_antiga_e_volta_quando_pedida() {
-        let mut acervo = Acervo::novo(2.0, Anim::TODAS[0]);
-        for anim in Anim::TODAS {
+        let mut acervo = Acervo::novo(2.0, Anim::COMUNS[0]);
+        for anim in Anim::todas() {
             esperar(&mut acervo, anim);
-            assert!(acervo.bytes() <= LIMITE);
+            assert!(acervo.bytes(|_| true) <= LIMITE);
         }
-        assert!(acervo.prontas.len() < Anim::TODAS.len());
-        esperar(&mut acervo, Anim::TODAS[0]);
+        assert!(acervo.prontas.len() < Anim::todas().count());
+        esperar(&mut acervo, Anim::COMUNS[0]);
     }
 
     #[test]

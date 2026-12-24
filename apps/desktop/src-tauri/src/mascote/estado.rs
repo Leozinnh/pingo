@@ -1,15 +1,17 @@
 //! O comportamento do Pingo: o que ele está fazendo, onde está e o que faz em seguida.
 //!
-//! Aqui não há nada de Windows. A janela avisa o que aconteceu (`tique`, `clicou`...)
+//! Aqui não há nada de Windows. A janela avisa o que aconteceu (`tique`, `levou_soco`...)
 //! e pergunta o que desenhar (`cena`), por isso tudo pode ser testado sem tela.
 
 use serde::{Deserialize, Serialize};
 
 use super::fichas::{Anim, Lado};
 
+mod atos;
 mod brincando;
 mod poleiro;
 
+pub use atos::Papel;
 use brincando::Passo;
 pub use brincando::mao_ate_os_pes;
 pub use poleiro::Borda;
@@ -97,6 +99,16 @@ enum Estado {
     Recuperando,
     /// Quem manda é `brincadeiras`.
     Brincando(Passo),
+    /// Uma cena de `atos`. Toca até o fim e, se ainda resta tempo, recomeça.
+    Ato {
+        anim: Anim,
+        resta: f64,
+    },
+    /// Sumindo em uma nuvem de fumaça ou, na volta, aparecendo.
+    Puf {
+        volta: bool,
+        para: Option<(f64, f64)>,
+    },
 }
 
 /// Um arco de um ponto a outro da tela.
@@ -193,6 +205,17 @@ pub struct Pingo {
     casa: Option<f64>,
     /// Segundos que faltam para ele poder se assustar de novo.
     calma: f64,
+    papel: Papel,
+    /// O ato que começa assim que ele acabar de sentar ou de levantar.
+    depois: Option<(Anim, f64)>,
+    novo_ato: Option<Anim>,
+    ultimo_gesto: Option<Anim>,
+    /// Segundos que faltam do passeio entre um trabalho e outro.
+    esticar: f64,
+    /// Segundos que faltam para fechar o bico.
+    falando: f64,
+    /// Socos que ele levou há pouco e ainda não perdoou.
+    golpes: f64,
     acaso: Acaso,
 }
 
@@ -228,6 +251,13 @@ impl Pingo {
             ofendido: false,
             casa: None,
             calma: 0.0,
+            papel: Papel::Nenhum,
+            depois: None,
+            novo_ato: None,
+            ultimo_gesto: None,
+            esticar: 0.0,
+            falando: 0.0,
+            golpes: 0.0,
             acaso,
         }
     }
@@ -242,7 +272,8 @@ impl Pingo {
         let anim = self.anim();
         let ultimo = anim.ficha().quadros - 1;
         let quadro = (self.quadro as usize).min(ultimo);
-        let quadro = if self.estado == Estado::Levantando { ultimo - quadro } else { quadro };
+        let ao_contrario = matches!(self.estado, Estado::Levantando | Estado::Puf { volta: true, .. });
+        let quadro = if ao_contrario { ultimo - quadro } else { quadro };
         Cena { anim, quadro, x: self.x, y: self.y }
     }
 
@@ -271,6 +302,9 @@ impl Pingo {
     /// Avança `dt` segundos.
     pub fn tique(&mut self, dt: f64) {
         self.calma = (self.calma - dt).max(0.0);
+        self.golpes = (self.golpes - atos::PERDOA * dt).max(0.0);
+        self.esticar = (self.esticar - dt).max(0.0);
+        self.falando = (self.falando - dt).max(0.0);
         if let Some(giro) = &mut self.giro {
             giro.passou += dt;
             let t = (giro.passou / giro.duracao).min(1.0);
@@ -291,6 +325,9 @@ impl Pingo {
         }
         let ficha = self.anim().ficha();
         let terminou = self.avancar_quadro(ficha.fps * dt, ficha.quadros);
+        if terminou && let Some(ato) = self.depois.take() {
+            return self.comecar_ato(ato);
+        }
 
         match self.estado {
             Estado::Parado { resta } if resta <= dt => self.decidir(),
@@ -325,7 +362,11 @@ impl Pingo {
                 self.calma = INTERVALO_ENTRE_SUSTOS;
                 self.ficar_parado();
             }
+            Estado::Ato { resta, .. } if terminou && resta <= 0.0 => self.acabou_o_ato(),
+            Estado::Ato { anim, resta } => self.estado = Estado::Ato { anim, resta: resta - dt },
+            Estado::Puf { volta, para } if terminou => self.acabou_a_fumaca(volta, para),
             Estado::Andando { .. }
+            | Estado::Puf { .. }
             | Estado::Sentando
             | Estado::Levantando
             | Estado::Susto
@@ -341,17 +382,18 @@ impl Pingo {
     pub fn mouse_entrou(&mut self) {
         let ocupado = self.caiu()
             || self.brincando()
+            || self.atuando()
             || matches!(self.estado, Estado::Susto | Estado::Festa { .. } | Estado::Arrastado);
         if !ocupado && self.calma == 0.0 {
             self.mudar(Estado::Susto);
         }
     }
 
-    pub fn clicou(&mut self) {
+    pub fn festejar(&mut self) {
         match self.estado {
             Estado::Arrastado => {}
-            _ if self.caiu() => {}
-            // Clicar de novo prolonga a festa, sem recomeçar o pulo no meio.
+            _ if self.caiu() || self.pendurado() => {}
+            // Festejar de novo prolonga a festa, sem recomeçar o pulo no meio.
             Estado::Festa { .. } => self.estado = Estado::Festa { ciclos: CICLOS_FESTA },
             _ => self.mudar(Estado::Festa { ciclos: CICLOS_FESTA }),
         }
@@ -363,6 +405,7 @@ impl Pingo {
             // Obedece logo, em vez de terminar o que estava fazendo.
             Estado::Parado { .. } | Estado::Andando { .. } => self.mudar(Estado::Parado { resta: 0.2 }),
             Estado::Sentado { .. } if modo != Modo::Parado => self.mudar(Estado::Levantando),
+            Estado::Ato { .. } if modo == Modo::Cantinho => self.acabou_o_ato(),
             _ => {}
         }
     }
@@ -373,6 +416,7 @@ impl Pingo {
             return;
         }
         match (pausa, self.estado) {
+            (Pausa::Conversa, _) if self.programando() => self.largar_o_computador(),
             (Pausa::Conversa, _) => self.esperou(),
             (Pausa::Descanso, Estado::Parado { .. } | Estado::Andando { .. }) => {
                 self.mudar(Estado::Parado { resta: 0.2 });
@@ -393,16 +437,7 @@ impl Pingo {
         self.esperou();
         // Sentado, a cabeça está mais baixa. Pendurado ele estica o corpo, e sem este
         // desconto o ponto clicado sairia de baixo do mouse.
-        let abaixado = match self.estado {
-            Estado::Sentado { .. } | Estado::Tombo { .. } | Estado::Tonto { .. } => 1.0,
-            Estado::Sentando | Estado::Levantando => {
-                let quadros = self.anim().ficha().quadros as f64;
-                let fracao = (self.quadro / quadros).min(1.0);
-                if self.estado == Estado::Sentando { fracao } else { 1.0 - fracao }
-            }
-            _ => 0.0,
-        };
-        self.pega = (self.x - x, self.y - y + abaixado * ALTURA_SENTADO * self.mundo.escala);
+        self.pega = (self.x - x, self.y - y + self.abaixado() * ALTURA_SENTADO * self.mundo.escala);
     }
 
     /// O mouse levou o Pingo para este ponto da tela, segurando-o por onde clicou.
@@ -494,6 +529,8 @@ impl Pingo {
 
     fn anim(&self) -> Anim {
         match self.estado {
+            Estado::Parado { .. } if self.falando > 0.0 => Anim::Falar(self.lado),
+            Estado::Sentado { .. } if self.falando > 0.0 => Anim::FalarSentado(self.lado),
             Estado::Parado { .. } => Anim::Parado(self.lado),
             Estado::Andando { .. } => Anim::Andar(self.lado),
             Estado::Sentando | Estado::Levantando => Anim::Sentar(self.lado),
@@ -506,12 +543,18 @@ impl Pingo {
             Estado::Tonto { .. } => Anim::Tonto,
             Estado::Recuperando => Anim::Recuperar,
             Estado::Brincando(passo) => passo.anim(self.lado),
+            Estado::Ato { anim, .. } => anim,
+            Estado::Puf { .. } => Anim::Puf,
         }
     }
 
     fn mudar(&mut self, estado: Estado) {
+        // Um ato começa e termina na hora, com uma imagem se dissolvendo na outra.
+        let encena = |e: &Estado| matches!(e, Estado::Ato { .. } | Estado::Puf { .. });
+        let sem_giro = encena(&self.estado) || encena(&estado);
         self.estado = estado;
         self.quadro = 0.0;
+        self.depois = None;
         if !matches!(estado, Estado::Andando { .. }) {
             (self.viagem, self.subida) = (None, None);
         }
@@ -526,7 +569,7 @@ impl Pingo {
         }
         let para = self.anim().ficha().giro;
         let falta = (para - self.angulo).abs();
-        if falta < GIRO_MINIMO {
+        if falta < GIRO_MINIMO || sem_giro {
             self.angulo = para;
             self.giro = None;
         } else {
@@ -559,16 +602,28 @@ impl Pingo {
         } else if self.x - min < perto && parede(Lado::Esq) {
             self.lado = Lado::Dir;
         }
-        let resta = self.acaso.entre(4.0, 10.0);
+        let logo = self.papel != Papel::Nenhum && self.esticar == 0.0;
+        let resta = if logo { self.acaso.entre(0.8, 2.0) } else { self.acaso.entre(4.0, 10.0) };
         self.mudar(Estado::Parado { resta });
     }
 
     fn decidir(&mut self) {
+        if self.papel == Papel::Programador && self.falando > 0.0 {
+            // Termina de falar antes de voltar ao computador.
+            self.estado = Estado::Parado { resta: self.falando };
+            return;
+        }
         if self.pausa == Pausa::Descanso && (self.mundo.pode_sentar || self.apoio.is_some()) {
             return self.mudar(Estado::Sentando);
         }
+        if self.papel == Papel::Hacker && self.seguir_o_papel(None) {
+            return;
+        }
         if self.pausa != Pausa::Nenhuma {
             return self.ficar_parado();
+        }
+        if self.seguir_o_papel(None) {
+            return;
         }
         if self.apoio.is_some() {
             return self.decidir_na_janela();
@@ -945,7 +1000,7 @@ mod testes {
                 assustou_de_lado |= p.estado == Estado::Susto && p.giro.is_some();
             }
             if i % 4999 == 0 {
-                p.clicou();
+                p.festejar();
             }
             p.tique(DT);
             let c = p.cena();
@@ -1006,12 +1061,12 @@ mod testes {
         p.arrastou(500.0, 100.0);
         for pausa in [Pausa::Descanso, Pausa::Conversa] {
             p.pausar(pausa);
-            p.clicou();
+            p.festejar();
             assert!(p.arrastado());
         }
         p.soltou(500.0, 100.0);
         p.pausar(Pausa::Descanso);
-        p.clicou();
+        p.festejar();
         assert!(matches!(p.estado, Estado::Caindo { .. }));
         ate(&mut p, |p| matches!(p.estado, Estado::Sentado { .. }));
     }
@@ -1052,7 +1107,7 @@ mod testes {
     fn clique_interrompe_o_susto_e_a_festa_acaba() {
         let mut p = no_chao(MUNDO, 1);
         p.mouse_entrou();
-        p.clicou();
+        p.festejar();
         assert_eq!(p.cena().anim, Anim::Festa);
         p.mouse_entrou();
         assert_eq!(p.cena().anim, Anim::Festa);
@@ -1077,7 +1132,7 @@ mod testes {
         assert_eq!((p.cena().x, p.cena().y), (2500.0, 380.0));
         ate(&mut p, |p| p.giro.is_none());
         assert_eq!(p.cena().anim, Anim::Arrastado);
-        p.clicou();
+        p.festejar();
         assert_eq!(p.cena().anim, Anim::Arrastado);
         p.soltou(2507.0, 300.0);
         ate(&mut p, |p| matches!(p.estado, Estado::Parado { .. }));
@@ -1104,7 +1159,7 @@ mod testes {
                 };
                 assert_eq!(p.estado, Estado::Tombo { voltas });
                 p.mouse_entrou();
-                p.clicou();
+                p.festejar();
                 assert_eq!(p.estado, Estado::Tombo { voltas }, "caído, ele não reage ao mouse");
                 let mut segundos = 0.0;
                 while !matches!(p.estado, Estado::Parado { .. }) {
@@ -1243,7 +1298,7 @@ mod testes {
             ate(&mut p, |p| matches!(p.estado, Estado::Pulando(_)) && p.giro.is_none());
             let mut topo = p.y;
             p.mouse_entrou();
-            p.clicou();
+            p.festejar();
             while matches!(p.estado, Estado::Pulando(_)) {
                 p.tique(DT);
                 topo = topo.min(p.y);

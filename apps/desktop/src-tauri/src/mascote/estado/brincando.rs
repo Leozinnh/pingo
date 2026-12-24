@@ -85,7 +85,10 @@ impl Pingo {
     /// No chão ou em cima da janela, sem estar no meio de nada: dá para falar com calma.
     pub fn sossegado(&self) -> bool {
         self.giro.is_none()
-            && matches!(self.estado, Estado::Parado { .. } | Estado::Andando { .. } | Estado::Sentado { .. })
+            && (matches!(
+                self.estado,
+                Estado::Parado { .. } | Estado::Andando { .. } | Estado::Sentado { .. }
+            ) || self.programando())
     }
 
     pub fn sentado(&self) -> bool {
@@ -118,8 +121,12 @@ impl Pingo {
 
     /// Fica quieto por um tempo, para falar.
     pub fn ficar_quieto(&mut self, segundos: f64) {
+        let (programando, atuando) = (self.programando(), self.atuando());
         match &mut self.estado {
             Estado::Sentado { resta } | Estado::Parado { resta } => *resta = resta.max(segundos),
+            _ if programando => self.largar_o_computador(),
+            // Fala enquanto encena, sem parar no meio.
+            _ if atuando => {}
             _ => self.mudar(Estado::Parado { resta: segundos }),
         }
     }

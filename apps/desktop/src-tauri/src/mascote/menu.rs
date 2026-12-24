@@ -65,6 +65,10 @@ pub enum Escolha {
     Vigiar(bool),
     /// Atender os comandos úteis.
     Comandos(bool),
+    /// Programar junto quando há um editor de código aberto.
+    Programador(bool),
+    /// Bagunçar a tela quando ninguém está usando.
+    Ausencia(bool),
     /// Abrir junto com o Windows.
     Inicio(bool),
     Atualizar,
@@ -83,6 +87,8 @@ impl Escolha {
                 | Escolha::Falar(_)
                 | Escolha::Vigiar(_)
                 | Escolha::Comandos(_)
+                | Escolha::Programador(_)
+                | Escolha::Ausencia(_)
                 | Escolha::Inicio(_)
                 | Escolha::Pomodoro(_)
         )
@@ -184,7 +190,7 @@ fn montar(vista: &Vista, pagina: Pagina) -> Desenho {
             ],
         ),
         Pagina::Ajustes => {
-            let Ajustes { brincar, falar, vigiar, comandos, .. } = vista.ajustes;
+            let Ajustes { brincar, falar, vigiar, comandos, programador, ausencia, .. } = vista.ajustes;
             let (escutando, inicio) = (vista.escutando, vista.inicio);
             lista(
                 "AJUSTES",
@@ -194,6 +200,9 @@ fn montar(vista: &Vista, pagina: Pagina) -> Desenho {
                     ("Falar em voz alta", "\u{E767}", falar, Escolha::Falar(!falar)),
                     ("Avisar do computador", "\u{E9D9}", vigiar, Escolha::Vigiar(!vigiar)),
                     ("Aceitar comandos", "\u{E756}", comandos, Escolha::Comandos(!comandos)),
+                    ("Programar comigo", "\u{E943}", programador, Escolha::Programador(!programador)),
+                    ("Bagunça quando eu saio", "\u{E771}", ausencia, Escolha::Ausencia(!ausencia)),
+                    ("Conversar com a IA…", "\u{E8BD}", false, Escolha::Abrir(Aba::Conversa)),
                     ("Abrir com o Windows", "\u{E7B5}", inicio, Escolha::Inicio(!inicio)),
                 ],
             )
@@ -740,6 +749,8 @@ impl Menu {
                     | Escolha::Falar(_)
                     | Escolha::Vigiar(_)
                     | Escolha::Comandos(_)
+                    | Escolha::Programador(_)
+                    | Escolha::Ausencia(_)
                     | Escolha::Inicio(_)
             );
             if item.marcado && !chave {
@@ -976,6 +987,8 @@ mod testes {
             falar: false,
             vigiar: false,
             comandos: false,
+            programador: false,
+            ausencia: false,
         };
         let vista = Vista { ajustes, escondido: true, ..vista() };
         let ligadas = montar(&vista, Pagina::Ajustes).itens.into_iter().filter(|i| i.marcado);

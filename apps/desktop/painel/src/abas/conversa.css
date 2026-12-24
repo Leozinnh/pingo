@@ -1,0 +1,86 @@
+.conversa {
+  max-width: 480px;
+  margin: 0 auto;
+  display: grid;
+  gap: 18px;
+  padding-bottom: 8px;
+
+  h2 { font: 600 16px/1.3 "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+
+  /* Ele sentado na mesma linha em que fica nas listas vazias, e o balão ao lado. */
+  .cena { display: flex; align-items: center; gap: 16px; border-bottom: 2px solid var(--contorno); }
+  .cena img { flex: none; height: 116px; align-self: flex-end; }
+  .balao {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 66px;
+    display: flex;
+    align-items: center;
+    margin: 6px 0 16px;
+    padding: 11px 15px;
+    border-radius: 16px;
+    color: #241640;
+    background: var(--texto);
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+  .balao::before {
+    content: "";
+    position: absolute;
+    left: -9px;
+    top: 50%;
+    translate: 0 -50%;
+    border: solid transparent;
+    border-width: 8px 10px 8px 0;
+    border-right-color: var(--texto);
+  }
+
+  .chave {
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid rgb(183 170 222 / 28%);
+    border-radius: 12px;
+  }
+  .chave:not(.sem):hover { border-color: var(--contorno); }
+  .chave:has(:checked) { border-color: var(--roxo); background: rgb(124 58 237 / 28%); }
+  .chave.sem { cursor: default; }
+  .chave.sem [role="switch"] { cursor: default; opacity: 0.45; }
+  .chave strong { display: block; font-weight: 600; }
+  .chave small { display: block; color: var(--texto-fraco); font-size: 13px; }
+  .chave:has(:checked) small { color: #d3c9f0; }
+
+  .bloco { display: grid; gap: 8px; }
+  form, .guardada { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  form input {
+    flex: 1 1 200px;
+    min-width: 0;
+    min-height: 38px;
+    padding: 6px 12px;
+    border: 1px solid var(--contorno);
+    border-radius: 10px;
+    background: rgb(0 0 0 / 25%);
+  }
+  form input[aria-invalid="true"] { border-color: var(--alerta); }
+  .estado { flex: 1 1 150px; }
+  .estado::before { content: "\E73E"; margin-right: 8px; color: var(--verde); font: 14px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets"; }
+
+  button { min-height: 38px; padding: 0 16px; border: 0; border-radius: 10px; background: rgb(255 255 255 / 10%); }
+  button:hover { background: rgb(255 255 255 / 18%); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .principal { background: var(--roxo); }
+  .principal:hover { background: #8b4ff5; }
+  .perigo { color: var(--alerta); }
+
+  .problema { color: var(--alerta); }
+  .dica { color: var(--texto-fraco); font-size: 14px; }
+  .endereco { color: var(--texto); user-select: all; overflow-wrap: anywhere; }
+
+  ul { margin: 0; padding: 0 0 0 18px; display: grid; gap: 5px; color: var(--texto-fraco); }
+  li::marker { color: var(--contorno); }
+  li strong { color: var(--texto); font-weight: 600; }
+  .cuidado { display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; background: rgb(255 200 87 / 10%); }
+  .cuidado h2 { color: var(--amarelo); }
+  .cuidado ul { color: var(--texto); }
+  .cuidado li::marker { color: var(--amarelo); }
+}
