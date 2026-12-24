@@ -33,7 +33,7 @@ use crate::pomodoro::balao::{Aviso, Toque};
 use crate::rede::{self, Arquivo};
 use crate::voz::{self, Fala};
 use chamado::Chamado;
-use microfone::Microfone;
+use microfone::{Falta, Microfone};
 
 /// O modelo que transforma som em texto. Pesa demais para vir no instalador.
 const MODELO: &str = "ggml-small-q5_1.bin";
@@ -122,6 +122,8 @@ enum Fim {
     Ouviu(Vec<i16>),
     /// Foi desligado ou a pessoa saiu do computador.
     Pausa,
+    /// Outro programa está com o microfone só para ele.
+    Emprestado,
     SemMicrofone,
 }
 
@@ -323,6 +325,8 @@ impl Controle {
                     avisou = false;
                     self.atender(programa, pingo, &som);
                 }
+                // É dele por enquanto. Sem avisar: a pessoa está em um jogo ou em uma chamada.
+                Fim::Emprestado => self.dormir(Some(TENTAR)),
                 Fim::SemMicrofone => {
                     if !avisou {
                         avisou = true;
@@ -341,7 +345,11 @@ impl Controle {
     }
 
     fn escutar_ate(&self, pingo: mascote::Controle) -> Fim {
-        let Some(mut microfone) = Microfone::abrir() else { return Fim::SemMicrofone };
+        let mut microfone = match Microfone::abrir() {
+            Ok(microfone) => microfone,
+            Err(Falta::Emprestado) => return Fim::Emprestado,
+            Err(Falta::SemMicrofone) => return Fim::SemMicrofone,
+        };
         let chamado = match Chamado::novo() {
             Ok(chamado) => chamado,
             Err(erro) => {
@@ -359,20 +367,25 @@ impl Controle {
             }
             if trecho.is_none() && conferi.elapsed() > VOLTOU {
                 conferi = Instant::now();
-                if mascote::ausente() {
+                if mascote::ausente() || microfone.trocaram() {
                     return Fim::Pausa;
                 }
             }
-            let lidos = microfone.ler(|bloco| {
+            let lido = microfone.ler(|bloco| {
                 memoria.guardar(bloco);
                 if trecho.is_none() {
                     chamado.ouvir(bloco);
                 }
             });
-            if lidos > 0 {
-                som = Instant::now();
-            } else if som.elapsed() > MUDO {
-                return Fim::SemMicrofone;
+            match lido {
+                Ok(true) => som = Instant::now(),
+                Ok(false) if som.elapsed() > MUDO => return Fim::SemMicrofone,
+                Ok(false) => {}
+                // Abrir de novo dirá se ele foi emprestado ou desligado.
+                Err(_) => {
+                    pingo.dizer(None);
+                    return Fim::Emprestado;
+                }
             }
             if trecho.is_none() {
                 trecho = chamado.chamaram();

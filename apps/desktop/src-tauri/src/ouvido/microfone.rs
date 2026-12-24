@@ -1,19 +1,28 @@
 //! O som do microfone padrão do Windows, em blocos curtos.
+//!
+//! O microfone é dos outros programas também. Por isso ele é aberto pelo WASAPI, compartilhado: se
+//! um jogo ou uma chamada pedir o microfone só para si, o Windows tira do Pingo na hora, e ele
+//! espera devolverem. O jeito antigo (`waveIn`) tentava pegar de volta, e travava o outro programa.
+
+use std::ptr::null_mut;
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Media::Audio::{
-    CALLBACK_EVENT, HWAVEIN, WAVE_FORMAT_PCM, WAVE_MAPPER, WAVEFORMATEX, WAVEHDR, WHDR_DONE, waveInAddBuffer,
-    waveInClose, waveInOpen, waveInPrepareHeader, waveInReset, waveInStart, waveInUnprepareHeader,
+    AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_E_DEVICE_IN_USE, AUDCLNT_SHAREMODE_SHARED,
+    AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
+    AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioCaptureClient, IAudioClient, IMMDeviceEnumerator,
+    MMDeviceEnumerator, WAVE_FORMAT_PCM, WAVEFORMATEX, eCapture, eConsole,
 };
+use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree};
 use windows::Win32::System::Threading::CreateEventW;
+use windows::core::{PCWSTR, Result};
 
 /// Amostras por segundo. É o que o reconhecedor do Windows e o Whisper esperam.
 pub const TAXA: usize = 16_000;
 /// Amostras em cada bloco: um décimo de segundo.
 pub const BLOCO: usize = TAXA / 10;
-/// Os blocos à espera de som. O Windows guarda este tanto se o Pingo se atrasar.
-const BLOCOS: usize = 10;
-const CABECALHO: u32 = size_of::<WAVEHDR>() as u32;
+/// O som que o Windows guarda se o Pingo se atrasar: um segundo, em centésimos de microssegundo.
+const FOLGA: i64 = 10_000_000;
 
 /// Um canal de números de 16 bits.
 pub const FORMATO: WAVEFORMATEX = WAVEFORMATEX {
@@ -26,93 +35,117 @@ pub const FORMATO: WAVEFORMATEX = WAVEFORMATEX {
     cbSize: 0,
 };
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Falta {
+    /// Outro programa está com o microfone só para ele.
+    Emprestado,
+    /// Não há microfone, ou o Windows não deixa usar.
+    SemMicrofone,
+}
+
+/// O microfone aberto. Exige o COM iniciado na linha de execução.
 pub struct Microfone {
-    entrada: HWAVEIN,
-    /// O Windows avisa aqui quando enche um bloco.
-    chegou: HANDLE,
-    // O Windows guarda os endereços dos dois, por isso eles não mudam de lugar.
-    cabecalhos: Box<[WAVEHDR]>,
-    _amostras: Box<[[i16; BLOCO]]>,
-    proximo: usize,
+    cliente: IAudioClient,
+    captura: IAudioCaptureClient,
+    /// O Windows avisa aqui quando chega som.
+    chegou: Sinal,
+    /// Qual aparelho é este, para perceber quando a pessoa escolhe outro.
+    nome: String,
+    /// O bloco que ainda está enchendo.
+    bloco: Vec<i16>,
+}
+
+struct Sinal(HANDLE);
+
+impl Drop for Sinal {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
 }
 
 impl Microfone {
-    /// `None` se não houver microfone, se ele estiver em uso exclusivo ou se o Windows não deixar.
-    pub fn abrir() -> Option<Microfone> {
-        // Para testar com um som gravado, sem usar o microfone de quem programa.
-        #[cfg(debug_assertions)]
-        if let Some(outro) = std::env::var("PINGO_MICROFONE").ok().and_then(|numero| numero.parse().ok()) {
-            return Microfone::abrir_este(outro);
-        }
-        Microfone::abrir_este(WAVE_MAPPER)
+    pub fn abrir() -> std::result::Result<Microfone, Falta> {
+        unsafe { Microfone::abrir_padrao() }.map_err(|erro| {
+            if erro.code() == AUDCLNT_E_DEVICE_IN_USE { Falta::Emprestado } else { Falta::SemMicrofone }
+        })
     }
 
-    fn abrir_este(aparelho: u32) -> Option<Microfone> {
+    unsafe fn abrir_padrao() -> Result<Microfone> {
         unsafe {
-            let chegou = CreateEventW(None, false, false, None).ok()?;
-            let mut entrada = HWAVEIN::default();
-            let aviso = Some(chegou.0 as usize);
-            if waveInOpen(Some(&mut entrada), aparelho, &FORMATO, aviso, None, CALLBACK_EVENT) != 0 {
-                let _ = CloseHandle(chegou);
-                return None;
-            }
-            let mut amostras = vec![[0i16; BLOCO]; BLOCOS].into_boxed_slice();
-            let cabecalhos = amostras
-                .iter_mut()
-                .map(|bloco| WAVEHDR {
-                    lpData: windows::core::PSTR(bloco.as_mut_ptr().cast()),
-                    dwBufferLength: size_of_val(bloco) as u32,
-                    ..Default::default()
-                })
-                .collect();
-            let mut microfone = Microfone { entrada, chegou, cabecalhos, _amostras: amostras, proximo: 0 };
-            for cabecalho in &mut microfone.cabecalhos {
-                if waveInPrepareHeader(entrada, cabecalho, CABECALHO) != 0
-                    || waveInAddBuffer(entrada, cabecalho, CABECALHO) != 0
-                {
-                    return None;
-                }
-            }
-            (waveInStart(entrada) == 0).then_some(microfone)
+            let nome = padrao()?;
+            let aparelhos: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let texto: Vec<u16> = nome.encode_utf16().chain([0]).collect();
+            let cliente: IAudioClient =
+                aparelhos.GetDevice(PCWSTR(texto.as_ptr()))?.Activate(CLSCTX_ALL, None)?;
+            // O Windows converte do formato do aparelho para o nosso.
+            let jeito = AUDCLNT_STREAMFLAGS_EVENTCALLBACK
+                | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
+                | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+            cliente.Initialize(AUDCLNT_SHAREMODE_SHARED, jeito, FOLGA, 0, &FORMATO, None)?;
+            let chegou = Sinal(CreateEventW(None, false, false, None)?);
+            cliente.SetEventHandle(chegou.0)?;
+            let captura = cliente.GetService()?;
+            cliente.Start()?;
+            Ok(Microfone { cliente, captura, chegou, nome, bloco: Vec::with_capacity(BLOCO) })
         }
     }
 
     pub fn chegou(&self) -> HANDLE {
-        self.chegou
+        self.chegou.0
     }
 
-    /// Entrega os blocos que já encheram, do mais antigo para o mais novo. Responde quantos foram.
-    pub fn ler(&mut self, mut usar: impl FnMut(&[i16])) -> usize {
-        let mut quantos = 0;
-        // No máximo uma volta: quem se atrasou muito não fica preso aqui.
-        while quantos < BLOCOS {
-            let cabecalho = &raw mut self.cabecalhos[self.proximo];
-            // SAFETY: o Windows muda o cabeçalho por fora, por isso a leitura não pode ser guardada.
-            // Com `WHDR_DONE` ele já largou o bloco, até o `waveInAddBuffer`.
-            unsafe {
-                if (&raw const (*cabecalho).dwFlags).read_volatile() & WHDR_DONE == 0 {
-                    break;
+    /// A pessoa escolheu outro microfone no Windows.
+    pub fn trocaram(&self) -> bool {
+        unsafe { padrao() }.is_ok_and(|nome| nome != self.nome)
+    }
+
+    /// Entrega os blocos que já encheram, do mais antigo para o mais novo. Responde se veio som.
+    /// Dá erro se outro programa ficou com o microfone ou se ele foi desligado.
+    pub fn ler(&mut self, mut usar: impl FnMut(&[i16])) -> Result<bool> {
+        let mut veio = false;
+        // SAFETY: o endereço vale até o `ReleaseBuffer`, com `quantas` amostras de 16 bits.
+        unsafe {
+            while self.captura.GetNextPacketSize()? > 0 {
+                let (mut dados, mut quantas, mut marcas) = (null_mut(), 0, 0);
+                self.captura.GetBuffer(&mut dados, &mut quantas, &mut marcas, None, None)?;
+                let mudo = marcas & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0;
+                for i in 0..quantas as usize {
+                    self.bloco.push(if mudo { 0 } else { dados.cast::<i16>().add(i).read_unaligned() });
+                    if self.bloco.len() == BLOCO {
+                        usar(&self.bloco);
+                        self.bloco.clear();
+                    }
                 }
-                let gravadas = (*cabecalho).dwBytesRecorded as usize / 2;
-                usar(std::slice::from_raw_parts((*cabecalho).lpData.0.cast::<i16>(), gravadas));
-                waveInAddBuffer(self.entrada, cabecalho, CABECALHO);
+                self.captura.ReleaseBuffer(quantas)?;
+                veio |= quantas > 0;
             }
-            self.proximo = (self.proximo + 1) % BLOCOS;
-            quantos += 1;
         }
-        quantos
+        Ok(veio)
     }
 }
 
 impl Drop for Microfone {
     fn drop(&mut self) {
         unsafe {
-            waveInReset(self.entrada);
-            for cabecalho in &mut self.cabecalhos {
-                waveInUnprepareHeader(self.entrada, cabecalho, CABECALHO);
-            }
-            waveInClose(self.entrada);
-            let _ = CloseHandle(self.chegou);
+            let _ = self.cliente.Stop();
         }
+    }
+}
+
+/// O microfone padrão do Windows neste momento.
+unsafe fn padrao() -> Result<String> {
+    // Para testar com um som gravado, sem usar o microfone de quem programa.
+    #[cfg(debug_assertions)]
+    if let Ok(nome) = std::env::var("PINGO_MICROFONE") {
+        return Ok(nome);
+    }
+    unsafe {
+        let aparelhos: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        let nome = aparelhos.GetDefaultAudioEndpoint(eCapture, eConsole)?.GetId()?;
+        let texto = String::from_utf16_lossy(nome.as_wide());
+        CoTaskMemFree(Some(nome.0.cast()));
+        Ok(texto)
     }
 }
