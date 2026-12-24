@@ -28,18 +28,9 @@
 
 ### Acesso remoto (fase 9)
 
-Substitui o AnyDesk, que hoje derruba a sessão do usuário a cada poucos minutos. Fica por último porque depende do
-servidor, do login (fase 5) e da ligação entre os dois PCs (fases 6 e 8). Plano, a validar com um teste pequeno:
-
-- **Imagem:** captura da tela pelo próprio Windows e vídeo comprimido pela placa de vídeo, para não pesar no PC fraco.
-- **Conexão:** direta entre os dois PCs, criptografada (WebRTC). O servidor só apresenta um ao outro e, quando a rede
-  não deixa, repassa os dados. Sem limite de tempo, e se a internet oscilar a sessão volta sozinha.
-- **Controle:** mouse, teclado e área de transferência, com escolha de monitor e um modo "só olhar".
-- **Segurança:** desligado por padrão; só aparelhos com login e autorizados antes; aviso visível durante toda a sessão,
-  com botão de encerrar; registro de quem entrou e quando.
-- **Limite conhecido:** a tela de bloqueio e as janelas de administrador só respondem a um serviço instalado no Windows.
-  Decidir se vale a pena quando chegar a hora.
-- **PC da empresa:** ligar só com a autorização de quem cuida dos computadores de lá.
+Substitui o AnyDesk, que hoje derruba a sessão do usuário a cada poucos minutos. Depende do login e de um servidor pequeno
+(começo da fase 5), não do chat nem da sincronização. O plano completo, com etapas, segurança e limites, está em
+[acesso-remoto.md](acesso-remoto.md). Só o teste inicial (etapa 0) foi feito.
 
 ### Painel (fase 3)
 
