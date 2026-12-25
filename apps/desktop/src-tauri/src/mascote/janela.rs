@@ -45,17 +45,21 @@ use super::menu::{self, Escolha, Vista};
 use super::piadas;
 use super::programador::Editores;
 use super::ritmo::Ritmo;
+use super::roupas::{self, Roupa};
 use super::sprites::{self, Acervo};
 use super::tela::{Imagem, Tela};
 use super::tela_cheia;
 use crate::agenda;
 use crate::ausencia;
+use crate::bomdia;
 use crate::comandos::{self, Comando};
+use crate::epoca;
 use crate::inicio;
 use crate::painel::Aba;
 use crate::pomodoro::balao::{self, AoTocar, Aviso, Lugar, Tema, Toque};
 use crate::pomodoro::{self, Acao, Jeito};
 use crate::saude;
+use crate::sites;
 use crate::voz::{self, Fala};
 
 /// Pedido da bandeja para abrir o menu.
@@ -79,6 +83,10 @@ const CONFERENCIA: f64 = 0.5;
 const VER_EDITORES: Duration = Duration::from_secs(5);
 /// O menor tempo entre um comentário de programador e o seguinte.
 const ENTRE_COMENTARIOS: Duration = Duration::from_secs(150);
+/// Quantos segundos ele acena no bom dia.
+const ACENO: f64 = 3.0;
+/// Quanto dura a festa de quando ele dá os parabéns.
+const FESTA: f64 = 4.0;
 /// Chance de ele reclamar de um soco.
 const CHANCE_DE_RECLAMAR: f64 = 0.45;
 /// O tamanho do balão no modo hacker, comparado ao comum.
@@ -491,10 +499,10 @@ struct Janela {
     mouse_dentro: bool,
     /// Onde o botão do mouse foi apertado, enquanto continuar apertado.
     aperto: Option<POINT>,
-    /// A agenda ou o vigia do computador estão esperando ele falar.
+    /// A agenda, o vigia do computador ou o bom dia estão esperando ele falar.
     tem_aviso: bool,
-    /// O aviso que está no balão é sobre o computador, e não da agenda.
-    da_saude: bool,
+    /// De quem é o aviso que está no balão.
+    de_quem: DeQuem,
     /// O que ele vai encenar foi pedido pela pessoa, e merece um comentário.
     pediram: bool,
     /// Os truques de mágica.
@@ -510,6 +518,15 @@ struct Janela {
     viu_editores: Instant,
     comentou: Instant,
     acaso: Acaso,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum DeQuem {
+    Agenda,
+    Saude,
+    Sites,
+    Epoca,
+    BomDia,
 }
 
 impl Janela {
@@ -531,6 +548,7 @@ impl Janela {
         saude::ligar(ajustes.vigiar);
         comandos::ligar(ajustes.comandos);
         ausencia::ligar(ajustes.ausencia);
+        bomdia::ligar(ajustes.bom_dia);
         let mundo = telas[0];
         let semente = SystemTime::now().duration_since(UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
         let agora = Instant::now();
@@ -547,8 +565,8 @@ impl Janela {
             levado: None,
             situacao,
             pedir,
-            acervo: Acervo::novo(mundo.escala, Anim::COMUNS[0]),
-            tela: tela_para(mundo.escala)?,
+            acervo: Acervo::novo(mundo.escala, roupas::atual(), Anim::COMUNS[0]),
+            tela: tela_para(mundo.escala, roupas::atual())?,
             atual: Imagem::default(),
             anim: None,
             anterior: None,
@@ -562,7 +580,7 @@ impl Janela {
             mouse_dentro: false,
             aperto: None,
             tem_aviso: false,
-            da_saude: false,
+            de_quem: DeQuem::Agenda,
             pediram: false,
             crescido: false,
             sumido: false,
@@ -680,6 +698,9 @@ impl Janela {
             }
             if avisava && !self.maos.avisando() {
                 self.viram_aviso();
+            } else if avisava && self.pingo.sossegado() {
+                // Depois de acenar, também espera parado até a pessoa ler.
+                self.pingo.ficar_quieto(1.0);
             }
         }
         if self.ultima_conferencia.elapsed().as_secs_f64() >= CONFERENCIA {
@@ -728,16 +749,18 @@ impl Janela {
 
     /// O que estava no balão não precisa ser dito de novo.
     fn viram_aviso(&mut self) {
-        if self.da_saude {
-            saude::viram();
-        } else {
-            agenda::viram();
+        match self.de_quem {
+            DeQuem::Agenda => agenda::viram(),
+            DeQuem::Saude => saude::viram(),
+            DeQuem::Sites => sites::viram(),
+            DeQuem::Epoca => epoca::viram(),
+            DeQuem::BomDia => bomdia::viram(),
         }
-        // Se o outro também queria falar, é a vez dele.
+        // Se outro também queria falar, é a vez dele.
         self.tem_aviso = true;
     }
 
-    /// Fala o que a agenda ou o vigia do computador pediram, se estiver em condições.
+    /// Fala o que a agenda, os vigias, a festa ou o bom dia pediram, se estiver em condições.
     fn dar_aviso(&mut self) {
         // Um balão de cada vez: o do Pomodoro tem botões e pode estar esperando a pessoa.
         let ocupado = self.maos.avisando() || balao::aberto() || !self.pingo.sossegado();
@@ -749,12 +772,21 @@ impl Janela {
         if maos::tela_bloqueada() {
             return;
         }
-        let agenda = agenda::recado();
-        self.da_saude = agenda.is_none();
-        if let Some(texto) = agenda.or_else(saude::recado) {
-            self.maos.avisar(&texto, &mut self.pingo);
-            voz::falar(if self.da_saude { Fala::Socorro } else { Fala::Compromisso });
-        }
+        let recado = None
+            .or_else(|| Some((DeQuem::Agenda, agenda::recado()?)))
+            .or_else(|| Some((DeQuem::Saude, (Fala::Socorro, saude::recado()?))))
+            .or_else(|| Some((DeQuem::Sites, sites::recado()?)))
+            .or_else(|| Some((DeQuem::Epoca, epoca::recado()?)))
+            .or_else(|| Some((DeQuem::BomDia, bomdia::recado()?)));
+        let Some((de_quem, (fala, texto))) = recado else { return };
+        self.de_quem = de_quem;
+        self.maos.avisar(&texto, &mut self.pingo);
+        match de_quem {
+            DeQuem::BomDia => self.pingo.atuar(Anim::Acenar, ACENO),
+            DeQuem::Epoca => self.pingo.atuar(Anim::Festa, FESTA),
+            DeQuem::Agenda | DeQuem::Saude | DeQuem::Sites => false,
+        };
+        voz::falar(fala);
     }
 
     /// Tira o aviso da tela, para falar de novo assim que der.
@@ -835,11 +867,12 @@ impl Janela {
     /// Desenha o quadro atual.
     fn mostrar(&mut self) {
         let escala = self.pingo.mundo().escala;
-        if escala != self.acervo.escala() {
+        let roupa = roupas::atual();
+        if (escala, roupa) != (self.acervo.escala(), self.acervo.roupa()) {
             // Sem memória para a tela nova, continua com a antiga e tenta no próximo quadro.
-            let Ok(tela) = tela_para(escala) else { return };
+            let Ok(tela) = tela_para(escala, roupa) else { return };
             self.tela = tela;
-            self.acervo = Acervo::novo(escala, self.pingo.cena().anim);
+            self.acervo = Acervo::novo(escala, roupa, self.pingo.cena().anim);
         }
 
         let cena = self.pingo.cena();
@@ -855,8 +888,7 @@ impl Janela {
             }
             self.anim = Some(cena.anim);
         }
-        let ancora = &cena.anim.ficha().ancora;
-        let canto = ponto(cena.x - ancora.x * escala, cena.y - ancora.y * escala);
+        let canto = ponto(cena.x - folha.ancora.0 * escala, cena.y - folha.ancora.1 * escala);
         (self.atual.x, self.atual.y) = (canto.x, canto.y);
         (self.atual.largura, self.atual.altura) = (folha.largura as i32, folha.altura as i32);
         let segundos = self.inicio.elapsed().as_secs_f64();
@@ -1042,7 +1074,7 @@ impl Janela {
         let pegou = self.pingo.levou_soco(onde.x as f64, onde.y as f64);
         if self.maos.avisando() {
             self.maos.tirar_aviso();
-            if self.da_saude {
+            if self.de_quem == DeQuem::Saude {
                 saude::resolver();
             }
             return self.viram_aviso();
@@ -1114,6 +1146,10 @@ impl Janela {
                 self.ajustes.ausencia = ligar;
                 ausencia::ligar(ligar);
             }
+            Escolha::BomDia(ligar) => {
+                self.ajustes.bom_dia = ligar;
+                bomdia::ligar(ligar);
+            }
             Escolha::Inicio(ligar) => {
                 if let Err(erro) = inicio::ligar(ligar) {
                     eprintln!("não consegui mudar a abertura com o Windows: {erro}");
@@ -1181,9 +1217,10 @@ impl Janela {
 }
 
 /// Serve a todas as animações, com folga para duas delas se dissolvendo.
-fn tela_para(escala: f64) -> windows::core::Result<Tela> {
-    let (largura, altura) =
-        Anim::todas().map(|a| sprites::tamanho(a, escala)).fold((0, 0), |m, t| (m.0.max(t.0), m.1.max(t.1)));
+fn tela_para(escala: f64, roupa: Option<Roupa>) -> windows::core::Result<Tela> {
+    let (largura, altura) = Anim::todas()
+        .map(|a| sprites::tamanho(a, escala, roupa))
+        .fold((0, 0), |m, t| (m.0.max(t.0), m.1.max(t.1)));
     Tela::nova(largura * 3 / 2, altura * 3 / 2)
 }
 

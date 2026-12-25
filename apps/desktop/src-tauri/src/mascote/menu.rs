@@ -71,6 +71,8 @@ pub enum Escolha {
     Programador(bool),
     /// Bagunçar a tela quando ninguém está usando.
     Ausencia(bool),
+    /// Contar como está o dia, uma vez por dia.
+    BomDia(bool),
     /// Abrir junto com o Windows.
     Inicio(bool),
     Atualizar,
@@ -91,6 +93,7 @@ impl Escolha {
                 | Escolha::Comandos(_)
                 | Escolha::Programador(_)
                 | Escolha::Ausencia(_)
+                | Escolha::BomDia(_)
                 | Escolha::Inicio(_)
                 | Escolha::Pomodoro(_)
         )
@@ -221,7 +224,8 @@ fn montar(vista: &Vista, pagina: Pagina) -> Desenho {
             )
         }
         Pagina::Ajustes => {
-            let Ajustes { brincar, falar, vigiar, comandos, programador, ausencia, .. } = vista.ajustes;
+            let Ajustes { brincar, falar, vigiar, comandos, programador, ausencia, bom_dia, .. } =
+                vista.ajustes;
             let (escutando, inicio) = (vista.escutando, vista.inicio);
             lista(
                 "AJUSTES",
@@ -229,11 +233,13 @@ fn montar(vista: &Vista, pagina: Pagina) -> Desenho {
                     ("Brincar comigo", "\u{E7FC}", brincar, Escolha::Brincar(!brincar)),
                     ("Escutar “ei Pingo”", "\u{E720}", escutando, Escolha::Escutar(!escutando)),
                     ("Falar em voz alta", "\u{E767}", falar, Escolha::Falar(!falar)),
+                    ("Bom dia e boa noite", "\u{E706}", bom_dia, Escolha::BomDia(!bom_dia)),
                     ("Avisar do computador", "\u{E9D9}", vigiar, Escolha::Vigiar(!vigiar)),
                     ("Aceitar comandos", "\u{E756}", comandos, Escolha::Comandos(!comandos)),
                     ("Programar comigo", "\u{E943}", programador, Escolha::Programador(!programador)),
                     ("Bagunça quando eu saio", "\u{E771}", ausencia, Escolha::Ausencia(!ausencia)),
                     ("Conversar com a IA…", "\u{E8BD}", false, Escolha::Abrir(Aba::Conversa)),
+                    ("Sites, espaço e roupa…", "\u{E977}", false, Escolha::Abrir(Aba::Pc)),
                     ("Abrir com o Windows", "\u{E7B5}", inicio, Escolha::Inicio(!inicio)),
                 ],
             )
@@ -782,6 +788,7 @@ impl Menu {
                     | Escolha::Comandos(_)
                     | Escolha::Programador(_)
                     | Escolha::Ausencia(_)
+                    | Escolha::BomDia(_)
                     | Escolha::Inicio(_)
             );
             if item.marcado && !chave {
@@ -1022,6 +1029,7 @@ mod testes {
             comandos: false,
             programador: false,
             ausencia: false,
+            bom_dia: false,
         };
         let vista = Vista { ajustes, escondido: true, ..vista() };
         let ligadas = montar(&vista, Pagina::Ajustes).itens.into_iter().filter(|i| i.marcado);

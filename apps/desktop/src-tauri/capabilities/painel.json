@@ -21,6 +21,22 @@
     "allow-conversa-ligar",
     "allow-conversa-guardar",
     "allow-conversa-apagar",
-    "allow-conversa-testar"
+    "allow-conversa-testar",
+    "allow-copiados",
+    "allow-copiados-ligar",
+    "allow-copiados-usar",
+    "allow-copiados-esquecer",
+    "allow-sites",
+    "allow-sites-juntar",
+    "allow-sites-tirar",
+    "allow-sites-conferir",
+    "allow-espaco-discos",
+    "allow-espaco",
+    "allow-espaco-medir",
+    "allow-espaco-parar",
+    "allow-espaco-abrir",
+    "allow-epoca",
+    "allow-epoca-vestir",
+    "allow-epoca-aniversario"
   ]
 }

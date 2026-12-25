@@ -160,6 +160,11 @@ Código em `apps/desktop/src-tauri/src`:
 | `mascote/menu.rs` | O painel do botão direito e do ícone, desenhado por nós, com as páginas Comandos e Ajustes |
 | `mascote/ajustes.rs` | Salva modo, tamanho e as chaves do menu em `ajustes.json` |
 | `saude.rs`, `saude/contas.rs` | Mede memória, processador e discos, e decide quando avisar |
+| `mascote/roupas.rs` | As roupas de época, coladas por cima dos quadros |
+| `epoca.rs` | Decide a roupa pelo calendário e guarda o aniversário |
+| `copiados.rs` | Os últimos textos copiados, só na memória |
+| `sites.rs` | Vigia os sites da pessoa |
+| `espaco.rs` | Soma as pastas de um disco |
 | `bandeja.rs` | Ícone ao lado do relógio; clicar abre o menu |
 | `inicio.rs` | Liga e desliga a abertura junto com o Windows |
 
@@ -261,10 +266,14 @@ Desligado por padrão. Tudo acontece no computador, e nenhum som vai para o disc
 | Saber quando a pessoa terminou | `fala.rs` | volume contra o ruído da sala; guarda os últimos segundos na memória. A transcrição começa já na primeira pausa e, se a pessoa continuar, é refeita |
 | Transformar em texto | `transcricao.rs` | `whisper-cli` em um processo que só vive durante a frase |
 | Entender e gravar | `painel/src/listas/comando.ts` | as mesmas regras de leitura do painel, em uma janela escondida |
+| Responder o que há nas listas | `painel/src/listas/perguntas.ts` | só vale a frase inteira; faz também o texto do bom dia |
+| Riscar o que a pessoa já fez | `painel/src/listas/concluir.ts` | procura nas listas pelas palavras e pelo som (`som.ts`); na dúvida, pergunta em vez de riscar |
 
 - O modelo `ggml-small-q5_1` (190 MB) é baixado quando a pessoa liga a escuta. Ele ocupa cerca de 700 MB de memória por
   uns 3 segundos a cada pedido; escutando, só o reconhecedor do Windows fica carregado.
 - O que a pessoa disse só vira registro nas listas: nenhuma frase executa comando, abre programa ou envia algo.
+- O `whisper-cli` recebe um manifesto (`instalador/utf8.manifest`) para ler os argumentos em UTF-8. Sem ele, os acentos da
+  dica chegariam quebrados e poderiam estragar a transcrição.
 - Na versão de desenvolvimento, `PINGO_GRAVACAO` com um WAV de 16 kHz mono faz as vezes do microfone.
 - Microfone aberto impede o PC de dormir. Por isso ele o fecha com a tela bloqueada ou após 10 minutos sem uso.
 
@@ -274,6 +283,25 @@ Frases curtas gravadas antes, em `src-tauri/sons`, embutidas no programa e tocad
 voz ele fala até o fim antes de voltar a escutar, para não ouvir a si mesmo. A voz é a "Faísca", de
 `docs/voz/rodada3.html`, criada com o Qwen3-TTS a partir de uma descrição, sem imitar a voz de ninguém. As falas novas
 são geradas como continuação do áudio aprovado, para a voz não mudar.
+
+### Bom dia e boa noite (`src/bomdia.rs`)
+
+Confere a cada 15 segundos se a pessoa mexeu no computador e se ela já viu o resumo de hoje; o dia começa às 4h. O texto vem
+da mesma janela escondida que entende a voz, mesmo com o "ei Pingo" desligado. Agenda e avisos do computador falam antes.
+O boa noite usa o mesmo caminho a partir das 18h, pelo menos 3 horas depois do bom dia.
+
+### Aba PC (`painel/src/abas/pc.ts`)
+
+Pergunta o estado a cada 2 segundos, só com a aba à vista.
+
+- **Copiados:** uma janela só de mensagens recebe o aviso do Windows (`AddClipboardFormatListener`), então não há consulta
+  repetida. Os textos ficam na memória; `copiados.json` guarda apenas se está ligado.
+- **Sites:** até 5 pedidos juntos, a cada 5 minutos. Uma falha só vale se repetir 30 segundos depois. Se todos falharem, uma
+  página conhecida diz se a internet caiu.
+- **Espaço:** quatro threads de prioridade baixa somam o disco. Não segue atalhos do sistema de arquivos e não abre o que está
+  só na nuvem. O módulo não tem função que apague ou mova.
+- **Roupas:** `assets/roupas/<roupa>.bin` guarda só as peças de cada quadro, recortadas no estúdio com o corpo escondendo o que
+  fica atrás. O mascote cola a peça ao abrir a animação; depois disso, desenhar custa o mesmo.
 
 ### Conversar (`src/ia.rs`)
 

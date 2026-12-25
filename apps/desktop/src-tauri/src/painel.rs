@@ -35,6 +35,7 @@ pub enum Aba {
     Notas,
     Pomodoro,
     Conversa,
+    Pc,
 }
 
 impl Aba {
@@ -48,6 +49,7 @@ impl Aba {
             Aba::Notas => "notas",
             Aba::Pomodoro => "pomodoro",
             Aba::Conversa => "conversa",
+            Aba::Pc => "pc",
         }
     }
 }

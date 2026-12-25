@@ -5,6 +5,7 @@ import * as compras from "./abas/compras";
 import * as conversa from "./abas/conversa";
 import * as desejos from "./abas/desejos";
 import * as notas from "./abas/notas";
+import * as pc from "./abas/pc";
 import * as pomodoro from "./abas/pomodoro";
 import * as tarefas from "./abas/tarefas";
 import { abrirAjuda, ajudaAberta, lerAtalho } from "./ajuda";
@@ -27,6 +28,7 @@ const abas: { nome: string; aba: Aba; desenho: NomeDoIcone }[] = [
   { nome: "notas", aba: notas, desenho: "notas" },
   { nome: "pomodoro", aba: pomodoro, desenho: "relogio" },
   { nome: "conversa", aba: conversa, desenho: "conversa" },
+  { nome: "pc", aba: pc, desenho: "computador" },
 ];
 
 const barra = document.querySelector<HTMLElement>("#abas")!;
@@ -106,7 +108,7 @@ abrir(location.hash.slice(1));
 void carregar();
 void lerAtalho();
 void listen<string>("abrir-aba", (evento) => abrir(evento.payload));
-void listen<{ apagados: string[] }>("listas-mudaram", (evento) => chegaram(evento.payload));
+void listen<{ velhos: string[] }>("listas-mudaram", (evento) => chegaram(evento.payload));
 void getCurrentWindow().onCloseRequested(async (evento) => {
   // Sair da aba salva a edição que estiver aberta.
   sair();

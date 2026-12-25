@@ -197,11 +197,14 @@ const arrumar = (texto: string) => texto.replace(/\s+/g, " ").trim();
 export interface Momento {
   dia: string;
   hora: string;
+  /** Só o relógio de verdade conta os segundos: "em 20 minutos" não pode avisar aos 19 e pouco. */
+  segundos?: number;
 }
 
 export const momento = (agora = new Date()): Momento => ({
   dia: hoje(agora),
   hora: `${doisDigitos(agora.getHours())}:${doisDigitos(agora.getMinutes())}`,
+  segundos: agora.getSeconds(),
 });
 
 export function somarMinutos({ dia, hora }: Momento, minutos: number): Momento {
@@ -226,6 +229,8 @@ export interface CompromissoLido {
   hora: string | null;
   repetir: Repetir | null;
   avisos: number | null;
+  /** "em 20 minutos": quantos minutos faltam. */
+  daquiA: number | null;
   /** Os pedaços do texto que viraram cada coisa. */
   trechos: Record<Parte, string>;
 }
@@ -264,7 +269,13 @@ const HORAS = [
 ].map(regra);
 /** "14h às 16h": só o começo vira hora, e o texto fica inteiro para não perder o fim. */
 const ATE = /^ ?(?:-|ate|a|[@a]s)(?: [@a]s)? ?\d{1,2}(?:[:h]| |$)/;
-const DAQUI_A = regra("(?:daqui(?: a)?|em) (\\d{1,3}|uma|meia) ?(min(?:utos?)?|h(?:oras?)?)");
+/** "em 20 minutos", "daqui a uma hora e meia", "daqui a 1h30". */
+const DAQUI_A = regra(
+  "(?:(?:daqui(?: a)?|em|dentro de) (\\d{1,3}|uma?|meia) ?(seg(?:undos?)?|min(?:ut(?:o|inho)s?)?|h(?:oras?|rs?|s)?)(?: e (?:(meia)|(\\d{1,2}) ?min(?:utos?)?))?" +
+    "|daqui(?: a)? (\\d{1,2})h(\\d{2}))",
+);
+/** Até aqui, quem disse "em 20 minutos" quer ser chamado na hora, e não antes. */
+const LOGO = 60;
 
 const comCrase = (texto: string) => simplificar(texto.replace(/às /gi, "@s "));
 
@@ -283,6 +294,7 @@ export function lerCompromisso(
     hora: null,
     repetir: null,
     avisos: null,
+    daquiA: null,
     trechos: { dia: "", hora: "", repetir: "", avisos: "" },
   };
   /** Procura no que ainda não foi entendido. Se `usar` recusar o que foi achado, o texto não muda. */
@@ -302,9 +314,15 @@ export function lerCompromisso(
       procurar(AVISAR, ([, quais]) => ((lido.avisos = lerAvisos(quais!)), ["avisos"]));
   }
   if (!recusados.dia && !recusados.hora) {
-    procurar(DAQUI_A, ([, quantos, unidade]) => {
-      const numero = quantos === "uma" ? 1 : quantos === "meia" ? 0.5 : Number(quantos);
-      Object.assign(lido, somarMinutos(agora, unidade!.startsWith("h") ? numero * 60 : numero));
+    procurar(DAQUI_A, ([, quantos, unidade, meia, minutos, horas, resto]) => {
+      const numero = quantos?.startsWith("um") ? 1 : quantos === "meia" ? 0.5 : Number(quantos);
+      const porUnidade = { h: 60, m: 1, s: 1 / 60 }[unidade?.[0] ?? "h"]!;
+      const faltam = horas ? Number(horas) * 60 + Number(resto) : numero * porUnidade + (meia ? porUnidade / 2 : Number(minutos ?? 0));
+      if (!(faltam > 0)) return null;
+      lido.daquiA = Math.ceil(faltam);
+      // A agenda só conhece minutos inteiros: arredonda para depois, nunca para antes.
+      Object.assign(lido, somarMinutos(agora, Math.ceil(faltam + (agora.segundos ?? 0) / 60)));
+      if (faltam <= LOGO && !recusados.avisos) lido.avisos ??= AVISO.naHora;
       return ["dia", "hora"];
     });
   }

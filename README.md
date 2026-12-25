@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/Leozinnh/pingo/releases/latest/download/Pingo_x64-setup.exe"><img src="https://img.shields.io/badge/Baixar%20o%20Pingo-para%20Windows-7c3aed?style=for-the-badge&labelColor=4b3a8c" alt="Baixar o Pingo para Windows" height="44"></a><br>
-  <sub>Grátis · 54 MB · Windows 10 e 11 (64 bits) · sem senha de administrador · <a href="#instalar">como instalar</a></sub>
+  <sub>Grátis · 78 MB · Windows 10 e 11 (64 bits) · sem senha de administrador · <a href="#instalar">como instalar</a></sub>
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@
 
 > [!NOTE]
 > O projeto terminou a **fase 4 de 9**. Hoje o Pingo é um mascote que também cuida das suas listas, da sua agenda e das
-> suas pausas, e que anota o que você pede por voz. Chat e acesso remoto **ainda não existem**. Veja [o que vem depois](#o-que-vem-depois).
+> suas pausas, que anota o que você pede por voz e que responde o que você tem para fazer. Chat e acesso remoto **ainda não existem**. Veja [o que vem depois](#o-que-vem-depois).
 
 ## Conheça o Pingo
 
@@ -43,6 +43,11 @@
   </tr>
 </table>
 
+<p align="center">
+  <img src="docs/imagens/roupas.webp" alt="Pingo com gorro de Natal, com chapéu de palha e lenço de festa junina, e com chapéu de aniversário entre confetes" width="720"><br>
+  <sub>Natal, festa junina e o seu aniversário: ele troca de roupa sozinho na data.</sub>
+</p>
+
 ## O que ele já faz
 
 - **Passeia pela tela** no ritmo do monitor, girando o corpo para mudar de direção.
@@ -58,6 +63,10 @@
 - **Conversa:** diz a hora e o dia e, se você ligar, responde perguntas com a DeepSeek. [Veja como ligar](#conversa).
 - **Guarda suas listas:** tarefas, compras, desejos e notas, com **Ctrl+Alt+P** ou pelo menu. [Veja como usar](#listas-do-dia-a-dia).
 - **Atende por voz:** diga "ei Pingo, adicione nas tarefas…" e ele anota. Vem desligado. [Veja como falar](#ei-pingo).
+- **Responde e risca por voz:** "o que eu tenho hoje?", "o que falta comprar?" e "já paguei a luz". [Veja as frases](#perguntar-e-concluir-por-voz).
+- **Dá bom dia e boa noite:** de manhã conta o que você tem para hoje; à noite, o que você fez e o que ficou para
+  amanhã. [Veja como é](#bom-dia-e-boa-noite).
+- **Lembra daqui a pouco:** "ei Pingo, me lembra em 20 minutos de tirar o bolo". [Veja as frases](#ei-pingo).
 - **Avisa dos compromissos:** ele mesmo fala, em um balão, na hora ou até um dia antes. [Veja a agenda](#agenda).
 - **Pode ser arrastado.** Solto, ele cai sentado e se levanta. Se for de muito alto, fica tonto, com passarinhos em
   volta da cabeça.
@@ -69,6 +78,10 @@
   chiclete e come pizza.
 - **Cuida do computador:** avisa quando a memória, o disco ou o processador ficam acima de 90%, e quando sobram menos de
   2 GB livres. Clicar no aviso abre a tela do Windows que ajuda a resolver.
+- **Vigia seus sites:** avisa se um sair do ar e quando ele voltar. [Veja a aba PC](#aba-pc).
+- **Mostra o que ocupa espaço** no disco, pasta por pasta, sem apagar nada.
+- **Guarda os últimos textos copiados**, menos os que parecem senha. Vem desligado.
+- **Se veste para a festa:** gorro no Natal, chapéu de palha em junho e chapéu de festa no seu aniversário.
 - **Faz comandos úteis:** "ei Pingo, limpa meu cache". Vem desligado. [Veja quais são](#comandos).
 - **E comandos de zoeira:** "ei Pingo, abracadabra" e "ei Pingo, hackeie". [Veja o que acontece](#comandos-de-zoeira).
 - **Tem um menu com a cara dele**, com o botão direito nele ou pelo ícone ao lado do relógio:
@@ -77,8 +90,8 @@
   - cinco tamanhos, do mini ao muito grande
   - **Comandos:** limpar o cache, o DNS, a lixeira, desligar daqui a um tempo, fazer mágica e outros
   - **Brincar agora**, dentro de Comandos: escolha a brincadeira na hora
-  - **Ajustes:** brincadeiras, "ei Pingo", voz, avisos do computador, comandos, modo programador, bagunça, conversa e
-    abrir junto com o Windows
+  - **Ajustes:** brincadeiras, "ei Pingo", voz, bom dia e boa noite, avisos do computador, comandos, modo programador,
+    bagunça, conversa, aba PC e abrir junto com o Windows
   - esconder, mostrar ou fechar
 - **Lembra dos seus ajustes** na próxima vez que abrir.
 
@@ -111,6 +124,7 @@ a fala (190 MB). Depois, fale tudo de uma vez ou chame, espere o balão "Estou o
 | "Ei Pingo, adicione na lista de tarefas programar um novo site" | tarefa: Programar um novo site |
 | "Ei Pingo, coloca leite, pão e café na lista de compras" | três itens de compra |
 | "Ei Pingo, marca dentista sexta às 14 horas" | compromisso na agenda, com os avisos de sempre |
+| "Ei Pingo, me lembra em 20 minutos de tirar o bolo" | lembrete, com aviso daqui a 20 minutos |
 | "Ei Pingo, anota que a impressora nova fica no segundo andar" | nota |
 
 Não precisa falar exatamente assim: ele aceita outros jeitos de pedir e perdoa palavras que o reconhecedor ouviu torto. A
@@ -125,6 +139,69 @@ desligue **Falar em voz alta** nos ajustes do menu.
 - Precisa da fala em português do Windows (Configurações > Hora e idioma > Fala) e de um processador de 2013 em diante.
 - Outros programas continuam usando o microfone normalmente, inclusive em chamadas.
 - Com fone Bluetooth, o som da música pode piorar enquanto ele escuta: usar o microfone muda o modo do fone.
+
+#### Perguntar e concluir por voz
+
+| Você fala | Ele responde |
+|---|---|
+| "Ei Pingo, o que eu tenho hoje?" (ou amanhã, sexta, esta semana, semana que vem) | os compromissos, o que vence e o que está atrasado |
+| "Ei Pingo, o que está atrasado?" | as tarefas que passaram do prazo |
+| "Ei Pingo, quais são as minhas tarefas?" | as tarefas abertas, com o prazo |
+| "Ei Pingo, o que falta comprar?" (ou "no mercado") | os itens de cada lista |
+| "Ei Pingo, quando é o dentista?" ou "qual é o meu próximo compromisso?" | o dia e a hora |
+
+| Você fala | Ele risca |
+|---|---|
+| "Ei Pingo, já paguei a luz" | a tarefa "Pagar a luz" |
+| "Ei Pingo, terminei o relatório" | a tarefa "Enviar o relatório" |
+| "Ei Pingo, já comprei o leite e o café" ou "já comprei tudo da farmácia" | os itens da lista de compras |
+| "Ei Pingo, risca o café da lista" | o item |
+
+- **Na dúvida, ele não risca.** Se duas coisas combinam com a frase, ele pergunta qual; se nenhuma combina, diz que não achou.
+- **Errou?** Clique em **Desfazer** no balão, que volta para a lista.
+- Tudo isso é feito no computador, sem internet e sem a IA.
+
+### Bom dia e boa noite
+
+Na primeira vez que você mexe no computador a cada dia, o Pingo acena e mostra num balão os compromissos de hoje, as tarefas
+que vencem e as atrasadas. Se não houver nada, ele diz que o dia está livre.
+
+À noite, a partir das 18h, ele conta o que você concluiu e comprou, o que ficou por fazer e o que já está marcado para amanhã.
+
+- O dia começa às 4h: quem vira a noite trabalhando não ganha bom dia de madrugada.
+- Um clique no Pingo fecha o balão. Ele espera se houver vídeo ou jogo em tela cheia.
+- Cada um aparece uma vez por dia. Quem ligou o computador já de noite ouve o boa noite só depois de 3 horas.
+- Para ouvir de novo, diga "ei Pingo, bom dia" ou "ei Pingo, boa noite".
+- Desligue em **Bom dia e boa noite**, nos ajustes do menu.
+
+### Aba PC
+
+Abra pelo menu do botão direito, em **Ajustes > Sites, espaço e roupa…**, ou na última aba das listas.
+
+**Copiados recentes** guarda os 20 últimos textos que você copiou. Clique em um e ele volta para a área de transferência,
+pronto para colar. Vem desligado.
+
+- Os textos ficam só na memória: não vão para o disco nem para a internet, e somem quando o Pingo fecha.
+- O que parece senha, chave ou cartão fica de fora, e também o que um gerenciador de senhas marca como secreto. Uma senha
+  feita só de palavras comuns pode passar; nesse caso, clique no X ao lado dela.
+
+**Vigia de sites** confere até 20 sites a cada 5 minutos. Se um não responder, ele tenta de novo meio minuto depois e só então
+avisa. Quando o site volta, avisa também. Se a internet que caiu foi a sua, ele não culpa o site.
+
+**O que ocupa espaço** soma o disco que você escolher e mostra as maiores pastas. Clique para entrar em uma delas ou abri-la no
+Explorador de Arquivos. **Ele só olha: não há botão de apagar.**
+
+**Roupa do Pingo** segue o calendário, ou a roupa que você escolher:
+
+| Roupa | Quando ele põe sozinho |
+|---|---|
+| Gorro de Natal | de 1º de dezembro a 6 de janeiro |
+| Chapéu de palha e lenço xadrez | em junho |
+| Chapéu de festa | no seu aniversário |
+
+Ele também dá Feliz Natal, brinca na noite de São João e dá os parabéns no seu dia.
+
+Por voz, com o [Ei Pingo](#ei-pingo) ligado: "meus sites estão no ar?" e "meu aniversário é dia 5 de maio".
 
 ### Conversa
 
@@ -307,6 +384,10 @@ sem conta e sem servidor. O que você apaga some da tela, mas ainda fica guardad
 | Ajustes (tamanho, onde ele fica) | `%APPDATA%\br.pingo.desktop\ajustes.json` | ✅ Pronto |
 | Tarefas, compras, desejos, notas e agenda | `%APPDATA%\br.pingo.desktop\pingo.db` (banco SQLite) | ✅ Pronto |
 | Pomodoro: tempos e contagem do dia | `%APPDATA%\br.pingo.desktop\pomodoro.json` | ✅ Pronto |
+| Os últimos dias em que ele deu bom dia e boa noite | `%APPDATA%\br.pingo.desktop\bom-dia.json` | ✅ Pronto |
+| Sites vigiados | `%APPDATA%\br.pingo.desktop\sites.json` | ✅ Pronto |
+| Roupa escolhida e o dia do seu aniversário | `%APPDATA%\br.pingo.desktop\epoca.json` | ✅ Pronto |
+| Copiados recentes: só se está ligado, nunca os textos | `%APPDATA%\br.pingo.desktop\copiados.json` | ✅ Pronto |
 | "Ei Pingo": ligado ou desligado | `%APPDATA%\br.pingo.desktop\ouvido.json` | ✅ Pronto |
 | Conversa: ligada ou não, e a chave da DeepSeek criptografada | `ia.json` e `ia.chave`, em `%APPDATA%\br.pingo.desktop` | ✅ Pronto |
 | O que ele baixou para entender a fala (190 MB) | `%LOCALAPPDATA%\br.pingo.desktop\ouvido` | ✅ Pronto |
@@ -322,11 +403,13 @@ volta, os dois se atualizam. Até lá, cada computador tem os seus próprios dad
 ## Segurança
 
 **Hoje:** o Pingo não pede conta e só grava os arquivos da tabela acima. O link de um desejo só abre no navegador quando
-você clica nele. Ele só usa a internet para três coisas, e as duas primeiras não levam dados seus:
+você clica nele. Ele só usa a internet para quatro coisas, e as duas primeiras não levam dados seus:
 
 - perguntar ao GitHub, uma vez por dia, se há versão nova (só o Pingo instalado) e baixá-la se você aceitar
 - baixar o que precisa para entender a fala, se você ligar o "ei Pingo"
 - mandar suas perguntas para a DeepSeek, se você ligar a [Conversa](#conversa)
+- abrir a primeira página dos sites que você mandou vigiar e, se nenhum responder, uma página da Microsoft, para saber
+  se a internet caiu
 
 Os [comandos](#comandos) vêm desligados, são uma lista fechada, e os que apagam ou mudam algo esperam o seu clique. O
 "hackeie" só mostra textos inventados.
@@ -344,7 +427,7 @@ Tudo o que ele baixa é conferido (SHA-256) antes de ser usado. O microfone nunc
 
 ## Instalar
 
-1. **[Baixe o instalador](https://github.com/Leozinnh/pingo/releases/latest/download/Pingo_x64-setup.exe)** (`Pingo_x64-setup.exe`, 54 MB).
+1. **[Baixe o instalador](https://github.com/Leozinnh/pingo/releases/latest/download/Pingo_x64-setup.exe)** (`Pingo_x64-setup.exe`, 78 MB).
 2. Abra o arquivo. Se aparecer "O Windows protegeu o computador", clique em **Mais informações** e depois em **Executar
    assim mesmo**. O aviso aparece porque o instalador não tem assinatura digital.
 3. Siga até o fim. O Pingo aparece na sua tela; clique nele com o botão direito para ver o menu.
@@ -416,7 +499,7 @@ compilado para entender a fala.
 
 2. Envie o código para o GitHub.
 3. No GitHub, em [**Releases > Draft a new release**](https://github.com/Leozinnh/pingo/releases/new), crie a tag com o
-   mesmo número (por exemplo, `v0.4.0`), arraste o `instalador\Pingo_x64-setup.exe` sem mudar o nome e publique.
+   mesmo número (por exemplo, `v0.6.1`), arraste o `instalador\Pingo_x64-setup.exe` sem mudar o nome e publique.
 
 O botão de baixar deste README passa a entregar a versão nova na hora. Em até um dia, cada Pingo instalado percebe a versão nova e oferece a atualização.
 
@@ -454,6 +537,9 @@ Para levar a mudança ao programa, refaça as imagens (usa o Edge ou o Chrome j�
 
 ```powershell
 npm --prefix tools/estudio run sprites
+npm --prefix tools/estudio run roupas -- natal
+npm --prefix tools/estudio run roupas -- junina
+npm --prefix tools/estudio run roupas -- aniversario
 npm --prefix apps/desktop run build
 ```
 
@@ -467,6 +553,7 @@ pingo/
 │  └─ scripts/          medição de desempenho e preparo do reconhecedor de fala
 ├─ tools/estudio/       estúdio 3D em TypeScript, que gera as animações
 ├─ assets/sprites/      animações prontas, usadas pelo programa
+├─ assets/roupas/       gorro, chapéus e outras peças, por cima das animações
 └─ docs/                documentação e imagens
 ```
 

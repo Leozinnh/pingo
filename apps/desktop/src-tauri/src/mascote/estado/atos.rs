@@ -180,8 +180,11 @@ impl Pingo {
             // Foi ele que quis, e por isso não fica tonto.
             let de = self.y.max(altura_sem_tontura(&self.mundo));
             self.mudar(Estado::Caindo { velocidade: 0.0, de });
-        } else if !self.seguir_o_papel(None) {
-            self.ficar_parado();
+        } else {
+            self.olhar_para_dentro();
+            if !self.seguir_o_papel(None) {
+                self.ficar_parado();
+            }
         }
     }
 

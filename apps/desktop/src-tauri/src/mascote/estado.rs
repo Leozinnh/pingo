@@ -156,6 +156,8 @@ const CICLOS_FESTA: u32 = 2;
 /// Folga entre os pés e a lateral da tela, para o corpo não sair dela.
 const MARGEM: f64 = 60.0;
 const CAMINHADA_MINIMA: f64 = 120.0;
+/// A parte da tela, de cada lado, em que ele fica virado para o meio.
+const PERTO_DA_BORDA: f64 = 1.0 / 3.0;
 const CAMINHADA_MAXIMA: f64 = 700.0;
 const CHANCE_DE_SENTAR: f64 = 0.35;
 /// Chance de, em vez de passear por perto, ir para outro monitor.
@@ -549,7 +551,24 @@ impl Pingo {
         }
     }
 
+    /// Perto de uma borda, vira para dentro da tela: do outro lado não há nada para olhar, a não
+    /// ser outro monitor. A conta é pela tela, e não pelo tamanho dele, para valer igual no mini.
+    fn olhar_para_dentro(&mut self) {
+        let m = &self.mundo;
+        let perto = (m.direita - m.esquerda) * PERTO_DA_BORDA;
+        let parede = |lado| self.modo == Modo::Cantinho || !self.tem_tela_ao_lado(lado);
+        if m.direita - self.x < perto && parede(Lado::Dir) {
+            self.lado = Lado::Esq;
+        } else if self.x - m.esquerda < perto && parede(Lado::Esq) {
+            self.lado = Lado::Dir;
+        }
+    }
+
     fn mudar(&mut self, estado: Estado) {
+        // Levantando ele ainda está virado para onde sentou, e por isso só muda depois.
+        if matches!(estado, Estado::Parado { .. } | Estado::Sentando) {
+            self.olhar_para_dentro();
+        }
         // Um ato começa e termina na hora, com uma imagem se dissolvendo na outra.
         let encena = |e: &Estado| matches!(e, Estado::Ato { .. } | Estado::Puf { .. });
         let sem_giro = encena(&self.estado) || encena(&estado);
@@ -593,16 +612,6 @@ impl Pingo {
     }
 
     fn ficar_parado(&mut self) {
-        // Perto de uma borda, vira para a tela: do outro lado não há nada para olhar,
-        // a não ser outro monitor.
-        let (min, max) = limites(&self.mundo);
-        let perto = CAMINHADA_MINIMA * self.mundo.escala;
-        let parede = |lado| self.modo == Modo::Cantinho || !self.tem_tela_ao_lado(lado);
-        if max - self.x < perto && parede(Lado::Dir) {
-            self.lado = Lado::Esq;
-        } else if self.x - min < perto && parede(Lado::Esq) {
-            self.lado = Lado::Dir;
-        }
         let logo = self.papel != Papel::Nenhum && self.esticar == 0.0;
         let resta = if logo { self.acaso.entre(0.8, 2.0) } else { self.acaso.entre(4.0, 10.0) };
         self.mudar(Estado::Parado { resta });
@@ -972,22 +981,41 @@ mod testes {
 
     #[test]
     fn parado_na_borda_olha_para_a_tela() {
-        let (min, max) = limites(&MUNDO);
-        for modo in [Modo::Passear, Modo::Cantinho] {
-            for semente in 1..20 {
-                let mut p = no_chao(MUNDO, semente);
-                p.escolheu_modo(modo);
-                for _ in 0..60 * 60 {
-                    p.tique(DT);
-                    let parado = matches!(p.estado, Estado::Parado { .. } | Estado::Sentado { .. });
-                    if parado && max - p.x < 1.0 {
-                        assert_eq!(p.lado, Lado::Esq, "olhando para a parede da direita");
-                    } else if parado && p.x - min < 1.0 {
-                        assert_eq!(p.lado, Lado::Dir, "olhando para a parede da esquerda");
+        let (mut na_esquerda, mut na_direita) = (0, 0);
+        // Do mini ao muito grande.
+        for escala in [0.5, 1.0, 2.0] {
+            let mundo = Mundo { escala, ..MUNDO };
+            for modo in [Modo::Passear, Modo::Cantinho] {
+                for semente in 1..20 {
+                    let mut p = no_chao(mundo, semente);
+                    p.escolheu_modo(modo);
+                    for _ in 0..60 * 60 {
+                        p.tique(DT);
+                        let parado = matches!(p.estado, Estado::Parado { .. } | Estado::Sentado { .. });
+                        if parado && p.x > 1300.0 {
+                            assert_eq!(p.lado, Lado::Esq, "em {} olhando para a direita", p.x);
+                            na_direita += 1;
+                        } else if parado && p.x < 620.0 {
+                            assert_eq!(p.lado, Lado::Dir, "em {} olhando para a esquerda", p.x);
+                            na_esquerda += 1;
+                        }
                     }
                 }
             }
         }
+        assert!(na_esquerda > 1000 && na_direita > 1000);
+    }
+
+    #[test]
+    fn mini_solto_perto_da_esquerda_olha_para_a_tela() {
+        let mut p = no_chao(Mundo { escala: 0.5, ..MUNDO }, 3);
+        p.escolheu_modo(Modo::Parado);
+        p.lado = Lado::Esq;
+        p.apertou(p.x, p.y - 20.0);
+        p.arrastou(215.0, 900.0);
+        p.soltou(215.0, 900.0);
+        ate(&mut p, |p| matches!(p.estado, Estado::Sentado { .. }));
+        assert_eq!(p.cena().anim, Anim::Sentado(Lado::Dir));
     }
 
     #[test]

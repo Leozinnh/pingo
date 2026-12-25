@@ -6,6 +6,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use image_webp::WebPDecoder;
 
 use super::fichas::{Anim, Lado};
+use super::roupas::Roupa;
 
 /// Os arquivos estão no dobro do tamanho exibido em 100%.
 const ORIGEM: f64 = 2.0;
@@ -84,10 +85,82 @@ fn arquivos(anim: Anim) -> (&'static [u8], &'static [u8]) {
 }
 
 /// Tamanho de um quadro na tela.
-pub fn tamanho(anim: Anim, escala: f64) -> (usize, usize) {
-    let f = anim.ficha();
-    let px = |v: f64| (v * escala).round().max(1.0) as usize;
-    (px(f.largura), px(f.altura))
+pub fn tamanho(anim: Anim, escala: f64, roupa: Option<Roupa>) -> (usize, usize) {
+    Area::de(anim, roupa).na_tela(escala)
+}
+
+/// Quanto o desenho sobe acima dos pés, em 100%.
+pub fn topo(anim: Anim, roupa: Option<Roupa>) -> f64 {
+    anim.ficha().ancora.y - Area::de(anim, roupa).y as f64
+}
+
+/// O espaço de um quadro, em 100%. Com roupa ele cresce, e o canto pode ficar antes do zero.
+struct Area {
+    x: i32,
+    y: i32,
+    largura: i32,
+    altura: i32,
+}
+
+impl Area {
+    fn de(anim: Anim, roupa: Option<Roupa>) -> Area {
+        let f = anim.ficha();
+        let (largura, altura) = (f.largura as i32, f.altura as i32);
+        let Some(p) = roupa.and_then(|r| r.peca(anim)) else { return Area { x: 0, y: 0, largura, altura } };
+        let (x, y) = (p.x.min(0), p.y.min(0));
+        let (fim_x, fim_y) = (largura.max(p.x + p.largura), altura.max(p.y + p.altura));
+        Area { x, y, largura: fim_x - x, altura: fim_y - y }
+    }
+
+    fn na_tela(&self, escala: f64) -> (usize, usize) {
+        let px = |v: i32| (v as f64 * escala).round().max(1.0) as usize;
+        (px(self.largura), px(self.altura))
+    }
+}
+
+/// A folha da roupa de uma animação, aberta: a peça e as luzes dela.
+struct Vestido {
+    /// Onde a peça entra na área, e o tamanho dela, nos pixels dos arquivos.
+    canto: (usize, usize),
+    celula: (usize, usize),
+    colunas: usize,
+    peca: Imagem,
+    luzes: Imagem,
+}
+
+impl Vestido {
+    fn abrir(anim: Anim, roupa: Option<Roupa>, area: &Area) -> Option<Vestido> {
+        let roupa = roupa?;
+        let p = roupa.peca(anim)?;
+        let px = |v: i32| v as usize * ORIGEM as usize;
+        let [peca, luzes] = roupa.imagens(p).map(Imagem::abrir);
+        Some(Vestido {
+            canto: (px(p.x - area.x), px(p.y - area.y)),
+            celula: (px(p.largura), px(p.altura)),
+            colunas: p.colunas,
+            peca,
+            luzes,
+        })
+    }
+
+    /// Põe a roupa por cima do quadro `q`. Onde a peça é quase transparente ela só apaga: é o topete
+    /// que ficou embaixo do gorro.
+    fn vestir(&self, q: usize, destino: &mut Imagem, luzes: bool) {
+        let folha = if luzes { &self.luzes } else { &self.peca };
+        let origem = (q % self.colunas * self.celula.0, q / self.colunas * self.celula.1);
+        for y in 0..self.celula.1 {
+            for x in 0..self.celula.0 {
+                let de = ((origem.1 + y) * self.peca.largura + origem.0 + x) * 4;
+                let alfa = self.peca.rgba[de + 3];
+                if alfa == 0 {
+                    continue;
+                }
+                let para = ((self.canto.1 + y) * destino.largura + self.canto.0 + x) * 4;
+                let novo = if alfa == 1 { &[0; 4] } else { &folha.rgba[de..de + 4] };
+                destino.rgba[para..para + 4].copy_from_slice(novo);
+            }
+        }
+    }
 }
 
 struct Led {
@@ -107,28 +180,40 @@ struct Quadro {
 pub struct Folha {
     pub largura: usize,
     pub altura: usize,
+    /// O ponto dos pés, em 100%, a partir do canto do quadro.
+    pub ancora: (f64, f64),
     quadros: Vec<Quadro>,
 }
 
 impl Folha {
-    pub fn abrir(anim: Anim, escala: f64) -> Folha {
+    pub fn abrir(anim: Anim, escala: f64, roupa: Option<Roupa>) -> Folha {
         let f = anim.ficha();
         let (base, led) = arquivos(anim);
-        let (largura, altura) = tamanho(anim, escala);
+        let area = Area::de(anim, roupa);
+        let (largura, altura) = area.na_tela(escala);
+        let vestido = Vestido::abrir(anim, roupa, &area);
         let celula = ((f.largura * ORIGEM) as usize, (f.altura * ORIGEM) as usize);
         let mut quadros = Vec::with_capacity(f.quadros);
         let mut pixels = Vec::with_capacity(largura * altura * 4);
         let mut compacto = vec![0; qoi::encode_max_len(largura as u32, altura as u32, 4)];
-        let mut reduzir = |folha: &Imagem, q: usize, usar: &mut dyn FnMut(&mut [[u8; 4]])| {
+        let mut reduzir = |folha: &Imagem, q: usize, luzes: bool, usar: &mut dyn FnMut(&mut [[u8; 4]])| {
             let canto = (q % f.colunas * celula.0, q / f.colunas * celula.1);
             pixels.clear();
-            folha.reduzir(canto, celula, (largura, altura), &mut pixels);
+            if let Some(vestido) = &vestido {
+                let px = |v: i32| v as usize * ORIGEM as usize;
+                let mut quadro = Imagem::vazia(px(area.largura), px(area.altura));
+                quadro.colar(folha, canto, celula, (px(-area.x), px(-area.y)));
+                vestido.vestir(q, &mut quadro, luzes);
+                quadro.reduzir((0, 0), (px(area.largura), px(area.altura)), (largura, altura), &mut pixels);
+            } else {
+                folha.reduzir(canto, celula, (largura, altura), &mut pixels);
+            }
             usar(pixels.as_chunks_mut().0);
         };
         // Uma folha de cada vez: aberta ela é grande, e só vive até ser reduzida.
         let folha = Imagem::abrir(base);
         for q in 0..f.quadros {
-            reduzir(&folha, q, &mut |pixels| {
+            reduzir(&folha, q, false, &mut |pixels| {
                 pixels.iter_mut().for_each(|p| p.swap(0, 2));
                 let bytes =
                     qoi::encode_to_buf(&mut compacto, pixels.as_flattened(), largura as u32, altura as u32)
@@ -140,7 +225,7 @@ impl Folha {
         drop(folha);
         let folha = Imagem::abrir(led);
         for (q, quadro) in quadros.iter_mut().enumerate() {
-            reduzir(&folha, q, &mut |pixels| {
+            reduzir(&folha, q, true, &mut |pixels| {
                 quadro.leds = pixels
                     .iter()
                     .enumerate()
@@ -150,7 +235,8 @@ impl Folha {
                 quadro.leds.shrink_to_fit();
             });
         }
-        Folha { largura, altura, quadros }
+        let ancora = (f.ancora.x - area.x as f64, f.ancora.y - area.y as f64);
+        Folha { largura, altura, ancora, quadros }
     }
 
     /// Monta um quadro com os LEDs acesos: linhas seguidas, em BGRA.
@@ -191,6 +277,19 @@ impl Imagem {
             dados.as_chunks::<3>().0.iter().flat_map(|p| [p[0], p[1], p[2], 255]).collect()
         };
         Imagem { largura: leitor.dimensions().0 as usize, rgba }
+    }
+
+    fn vazia(largura: usize, altura: usize) -> Imagem {
+        Imagem { largura, rgba: vec![0; largura * altura * 4] }
+    }
+
+    /// Copia para `onde` o pedaço de `folha` que começa em `canto`.
+    fn colar(&mut self, folha: &Imagem, canto: (usize, usize), celula: (usize, usize), onde: (usize, usize)) {
+        for y in 0..celula.1 {
+            let de = ((canto.1 + y) * folha.largura + canto.0) * 4;
+            let para = ((onde.1 + y) * self.largura + onde.0) * 4;
+            self.rgba[para..para + celula.0 * 4].copy_from_slice(&folha.rgba[de..de + celula.0 * 4]);
+        }
     }
 
     /// Reduz um quadro pela média da área que cada pixel final cobre.
@@ -243,6 +342,7 @@ fn faixas(de: usize, para: usize) -> Vec<Vec<(usize, f32)>> {
 /// em outra linha de execução, para o Pingo não travar enquanto espera.
 pub struct Acervo {
     escala: f64,
+    roupa: Option<Roupa>,
     /// Da usada há mais tempo para a mais recente.
     prontas: Vec<(Anim, Folha)>,
     /// Já pedidas e ainda não recebidas.
@@ -253,18 +353,18 @@ pub struct Acervo {
 
 impl Acervo {
     /// `primeira` é a que está na tela: abre antes, para a troca de tamanho aparecer logo.
-    pub fn novo(escala: f64, primeira: Anim) -> Acervo {
+    pub fn novo(escala: f64, roupa: Option<Roupa>, primeira: Anim) -> Acervo {
         let (pedir, pedidos) = channel::<Anim>();
         let (entregar, receber) = channel();
         // Termina sozinha quando o acervo deixa de existir e os canais fecham.
         std::thread::spawn(move || {
             for anim in pedidos {
-                if entregar.send((anim, Folha::abrir(anim, escala))).is_err() {
+                if entregar.send((anim, Folha::abrir(anim, escala, roupa))).is_err() {
                     break;
                 }
             }
         });
-        let mut acervo = Acervo { escala, prontas: Vec::new(), pedidas: Vec::new(), pedir, receber };
+        let mut acervo = Acervo { escala, roupa, prontas: Vec::new(), pedidas: Vec::new(), pedir, receber };
         acervo.pedir(primeira);
         for anim in Anim::COMUNS {
             acervo.pedir(anim);
@@ -274,6 +374,10 @@ impl Acervo {
 
     pub fn escala(&self) -> f64 {
         self.escala
+    }
+
+    pub fn roupa(&self) -> Option<Roupa> {
+        self.roupa
     }
 
     /// A animação, se já estiver aberta. Se não estiver, fica pedida.
@@ -389,8 +493,60 @@ mod testes {
     }
 
     #[test]
+    fn a_roupa_muda_a_cabeca_e_nao_tira_os_pes_do_lugar() {
+        let anim = Anim::Parado(Lado::Dir);
+        let pinta = |roupa| {
+            let folha = Folha::abrir(anim, 1.0, roupa);
+            let mut saida = Vec::new();
+            folha.compor(0, [[255; 3]; 3], &mut saida);
+            (folha, saida)
+        };
+        let (sem, nu) = pinta(None);
+        for roupa in Roupa::TODAS {
+            let (com, vestido) = pinta(Some(roupa));
+            assert_eq!((com.largura, com.altura), tamanho(anim, 1.0, Some(roupa)));
+            assert!(com.altura > sem.altura, "{roupa:?} passa do topo da cabeça");
+            assert!(vestido.as_chunks::<4>().0.iter().all(|p| p[..3].iter().all(|v| *v <= p[3])));
+            // Os pés são os mesmos pixels, a partir da âncora.
+            let dx = (com.ancora.0 - sem.ancora.0) as usize;
+            let dy = (com.ancora.1 - sem.ancora.1) as usize;
+            let pe = sem.ancora.1 as usize - 4;
+            let linha = |img: &[u8], largura: usize, x: usize, y: usize| {
+                img[(y * largura + x) * 4..][..sem.largura * 4].to_vec()
+            };
+            assert_eq!(
+                linha(&nu, sem.largura, 0, pe),
+                linha(&vestido, com.largura, dx, pe + dy),
+                "{roupa:?}"
+            );
+            assert!(linha(&nu, sem.largura, 0, pe).iter().any(|v| *v > 0));
+        }
+    }
+
+    #[test]
+    fn todas_as_roupas_abrem_em_todas_as_animacoes() {
+        std::thread::scope(|s| {
+            for roupa in Roupa::TODAS {
+                s.spawn(move || {
+                    let vestidas: Vec<_> = Anim::todas().filter(|a| roupa.peca(*a).is_some()).collect();
+                    assert!(vestidas.len() >= 45, "{roupa:?} só tem {}", vestidas.len());
+                    for anim in vestidas {
+                        let (p, f) = (roupa.peca(anim).unwrap(), anim.ficha());
+                        for imagem in roupa.imagens(p) {
+                            let (l, a) = WebPDecoder::new(Cursor::new(imagem)).unwrap().dimensions();
+                            let linhas = f.quadros.div_ceil(p.colunas);
+                            let cabe = (p.largura as usize * 2 * p.colunas, p.altura as usize * 2 * linhas);
+                            assert_eq!((l as usize, a as usize), cabe, "{roupa:?} {anim:?}");
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    #[test]
     fn compor_nunca_passa_da_transparencia_e_acende_os_leds() {
-        let folha = Folha::abrir(Anim::Susto, 1.25);
+        let folha = Folha::abrir(Anim::Susto, 1.25, None);
         let pinta = |cores| {
             let mut saida = Vec::new();
             folha.compor(3, cores, &mut saida);
@@ -415,7 +571,7 @@ mod testes {
 
     #[test]
     fn a_100_por_cento_cabem_todas_as_do_passeio_e_as_raras_vao_embora() {
-        let mut acervo = Acervo::novo(1.0, Anim::COMUNS[0]);
+        let mut acervo = Acervo::novo(1.0, None, Anim::COMUNS[0]);
         for anim in Anim::todas() {
             esperar(&mut acervo, anim);
         }
@@ -427,8 +583,11 @@ mod testes {
 
     #[test]
     fn os_socos_cabem_juntos_na_memoria() {
-        for escala in [0.5, 1.0, 1.4, 1.8] {
-            let mut acervo = Acervo::novo(escala, Anim::COMUNS[0]);
+        // A roupa junina é a maior das três.
+        for (escala, roupa) in
+            [(0.5, None), (1.0, Some(Roupa::Junina)), (1.4, None), (1.8, Some(Roupa::Junina))]
+        {
+            let mut acervo = Acervo::novo(escala, roupa, Anim::COMUNS[0]);
             acervo.preparar(&Anim::SOCOS);
             for anim in Anim::SOCOS {
                 esperar(&mut acervo, anim);
@@ -440,7 +599,7 @@ mod testes {
 
     #[test]
     fn acima_do_limite_sai_a_mais_antiga_e_volta_quando_pedida() {
-        let mut acervo = Acervo::novo(2.0, Anim::COMUNS[0]);
+        let mut acervo = Acervo::novo(2.0, None, Anim::COMUNS[0]);
         for anim in Anim::todas() {
             esperar(&mut acervo, anim);
             assert!(acervo.bytes(|_| true) <= LIMITE);

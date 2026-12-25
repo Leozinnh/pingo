@@ -17,6 +17,23 @@ const COMANDOS: &[&str] = &[
     "conversa_guardar",
     "conversa_apagar",
     "conversa_testar",
+    "copiados",
+    "copiados_ligar",
+    "copiados_usar",
+    "copiados_esquecer",
+    "sites",
+    "sites_juntar",
+    "sites_tirar",
+    "sites_conferir",
+    "sites_fora",
+    "espaco_discos",
+    "espaco",
+    "espaco_medir",
+    "espaco_parar",
+    "espaco_abrir",
+    "epoca",
+    "epoca_vestir",
+    "epoca_aniversario",
 ];
 
 fn main() {

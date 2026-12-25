@@ -46,6 +46,8 @@ pub struct Ajustes {
     pub programador: bool,
     /// Fazer bagunça na tela quando a pessoa sai.
     pub ausencia: bool,
+    /// Contar como está o dia na primeira vez que a pessoa usa o computador.
+    pub bom_dia: bool,
 }
 
 impl Default for Ajustes {
@@ -59,6 +61,7 @@ impl Default for Ajustes {
             comandos: false,
             programador: true,
             ausencia: true,
+            bom_dia: true,
         }
     }
 }
@@ -106,7 +109,7 @@ mod testes {
         // Um arquivo de antes das brincadeiras e da voz abre sem elas e com ela.
         std::fs::write(&arquivo, r#"{ "modo": "cantinho", "tamanho": "grande" }"#).unwrap();
         let antigo = Ajustes::ler(&arquivo);
-        assert!(!antigo.brincar && antigo.falar && antigo.vigiar && !antigo.comandos);
+        assert!(!antigo.brincar && antigo.falar && antigo.vigiar && antigo.bom_dia && !antigo.comandos);
         std::fs::remove_dir_all(pasta).unwrap();
     }
 }

@@ -254,3 +254,27 @@ test("o que ele não conhece vira conversa, sem o nome dele e só se ele foi cha
   // Um pedido de anotar que ficou pela metade não é conversa.
   assert.deepEqual(ouvir("Ei Pingo, coloca na agenda reunião com o João."), { falta: "dia" });
 });
+
+test("lembrete rápido", () => {
+  const bolo = { texto: "Tirar o bolo", dia: "2026-12-22", hora: "10:20", avisos: 1, repetir: "nunca" };
+  for (const frase of [
+    "Ei Pingo, me lembra em 20 minutos de tirar o bolo.", "Ei Pingo, me lembra de tirar o bolo em 20 minutos.",
+    "Ei Pingo, me lembre daqui a vinte minutos de tirar o bolo", "Ei Pingo, daqui a 20 minutos me lembra de tirar o bolo",
+    "Ei Pingo, me avisa daqui 20 min pra tirar o bolo", "Ei Pingo, me lembra em 20 minutinhos de tirar o bolo",
+  ]) espera(frase, "compromissos", bolo);
+  espera("Ei Pingo, me lembra em vinte e cinco minutos de ligar para o João", "compromissos", { texto: "Ligar para o João", hora: "10:25", avisos: 1 });
+  espera("Ei Pingo, me lembra daqui a uma hora e meia de sair", "compromissos", { texto: "Sair", hora: "11:30", avisos: 1 });
+  espera("Ei Pingo, me lembra daqui a 1h30 de sair", "compromissos", { texto: "Sair", hora: "11:30", avisos: 1 });
+  espera("Ei Pingo, me lembra em 3 horas de sair", "compromissos", { texto: "Sair", hora: "13:00", avisos: 1 });
+  espera("Ei Pingo, me lembra em meia hora de sair", "compromissos", { texto: "Sair", hora: "10:30", avisos: 1 });
+  espera("Ei Pingo, me lembra em 10 minutos", "compromissos", { texto: "Lembrete", hora: "10:10", avisos: 1 });
+  espera("Ei Pingo, coloca um timer de 10 minutos", "compromissos", { texto: "Timer", hora: "10:10", avisos: 1 });
+  espera("Ei Pingo, timer de cinco minutos para o macarrão", "compromissos", { texto: "O macarrão", hora: "10:05", avisos: 1 });
+  const r = ouvir("Ei Pingo, me lembra em 20 minutos de tirar o bolo.");
+  assert.deepEqual("linhas" in r && r.linhas, ["Tirar o bolo", "Daqui a 20 min, às 10h20"]);
+});
+
+test("o lembrete rápido nunca avisa antes da hora", () => {
+  const r = entender("Ei Pingo, me lembra em 20 minutos de tirar o bolo.", { ...AGORA, segundos: 40 }, LISTAS, () => "a", 1);
+  assert.equal("tipo" in r && r.tipo === "compromissos" && r.registros[0]!.hora, "10:21");
+});

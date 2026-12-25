@@ -177,6 +177,78 @@
           "markdownDescription": "Enables the conversa_testar command without any pre-configured scope."
         },
         {
+          "description": "Enables the copiados command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-copiados",
+          "markdownDescription": "Enables the copiados command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the copiados_esquecer command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-copiados-esquecer",
+          "markdownDescription": "Enables the copiados_esquecer command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the copiados_ligar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-copiados-ligar",
+          "markdownDescription": "Enables the copiados_ligar command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the copiados_usar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-copiados-usar",
+          "markdownDescription": "Enables the copiados_usar command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the epoca command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-epoca",
+          "markdownDescription": "Enables the epoca command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the epoca_aniversario command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-epoca-aniversario",
+          "markdownDescription": "Enables the epoca_aniversario command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the epoca_vestir command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-epoca-vestir",
+          "markdownDescription": "Enables the epoca_vestir command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the espaco command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-espaco",
+          "markdownDescription": "Enables the espaco command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the espaco_abrir command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-espaco-abrir",
+          "markdownDescription": "Enables the espaco_abrir command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the espaco_discos command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-espaco-discos",
+          "markdownDescription": "Enables the espaco_discos command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the espaco_medir command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-espaco-medir",
+          "markdownDescription": "Enables the espaco_medir command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the espaco_parar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-espaco-parar",
+          "markdownDescription": "Enables the espaco_parar command without any pre-configured scope."
+        },
+        {
           "description": "Enables the ler_listas command without any pre-configured scope.",
           "type": "string",
           "const": "allow-ler-listas",
@@ -223,6 +295,36 @@
           "type": "string",
           "const": "allow-salvar",
           "markdownDescription": "Enables the salvar command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sites command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sites",
+          "markdownDescription": "Enables the sites command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sites_conferir command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sites-conferir",
+          "markdownDescription": "Enables the sites_conferir command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sites_fora command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sites-fora",
+          "markdownDescription": "Enables the sites_fora command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sites_juntar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sites-juntar",
+          "markdownDescription": "Enables the sites_juntar command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the sites_tirar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-sites-tirar",
+          "markdownDescription": "Enables the sites_tirar command without any pre-configured scope."
         },
         {
           "description": "Denies the abrir_link command without any pre-configured scope.",
@@ -279,6 +381,78 @@
           "markdownDescription": "Denies the conversa_testar command without any pre-configured scope."
         },
         {
+          "description": "Denies the copiados command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-copiados",
+          "markdownDescription": "Denies the copiados command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the copiados_esquecer command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-copiados-esquecer",
+          "markdownDescription": "Denies the copiados_esquecer command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the copiados_ligar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-copiados-ligar",
+          "markdownDescription": "Denies the copiados_ligar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the copiados_usar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-copiados-usar",
+          "markdownDescription": "Denies the copiados_usar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the epoca command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-epoca",
+          "markdownDescription": "Denies the epoca command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the epoca_aniversario command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-epoca-aniversario",
+          "markdownDescription": "Denies the epoca_aniversario command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the epoca_vestir command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-epoca-vestir",
+          "markdownDescription": "Denies the epoca_vestir command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the espaco command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-espaco",
+          "markdownDescription": "Denies the espaco command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the espaco_abrir command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-espaco-abrir",
+          "markdownDescription": "Denies the espaco_abrir command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the espaco_discos command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-espaco-discos",
+          "markdownDescription": "Denies the espaco_discos command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the espaco_medir command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-espaco-medir",
+          "markdownDescription": "Denies the espaco_medir command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the espaco_parar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-espaco-parar",
+          "markdownDescription": "Denies the espaco_parar command without any pre-configured scope."
+        },
+        {
           "description": "Denies the ler_listas command without any pre-configured scope.",
           "type": "string",
           "const": "deny-ler-listas",
@@ -325,6 +499,36 @@
           "type": "string",
           "const": "deny-salvar",
           "markdownDescription": "Denies the salvar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sites command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sites",
+          "markdownDescription": "Denies the sites command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sites_conferir command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sites-conferir",
+          "markdownDescription": "Denies the sites_conferir command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sites_fora command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sites-fora",
+          "markdownDescription": "Denies the sites_fora command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sites_juntar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sites-juntar",
+          "markdownDescription": "Denies the sites_juntar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the sites_tirar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-sites-tirar",
+          "markdownDescription": "Denies the sites_tirar command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

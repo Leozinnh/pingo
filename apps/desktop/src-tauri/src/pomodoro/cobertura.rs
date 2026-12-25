@@ -114,7 +114,7 @@ struct Elenco {
 
 impl Elenco {
     fn novo(escala: f64) -> Elenco {
-        let abrir = |anim| std::thread::spawn(move || (anim, Folha::abrir(anim, escala)));
+        let abrir = |anim| std::thread::spawn(move || (anim, Folha::abrir(anim, escala, None)));
         let folhas = [Anim::Festa, Anim::Sentado(Lado::Dir)].map(abrir);
         Elenco { escala, folhas: folhas.map(|f| f.join().expect("os sprites vão dentro do programa")) }
     }

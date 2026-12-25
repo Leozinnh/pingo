@@ -18,6 +18,7 @@ mod pega_pega;
 mod piadas;
 mod programador;
 mod ritmo;
+mod roupas;
 mod sprites;
 mod tela;
 mod tela_cheia;
@@ -29,6 +30,7 @@ pub use maos::{ausente, listar as janelas_abertas, sem_uso, tela_bloqueada, ulti
 pub use menu::{
     Area, CONTORNO, Cor, FUNDO_ALTO, FUNDO_BAIXO, Pincel, ROXO, TEXTO, TEXTO_FRACO, cor_da_luz, fonte,
 };
+pub use roupas::{Roupa, atual as roupa, vestir};
 pub use sprites::{Folha, cores_de_hacker, cores_rgb};
 pub use tela::Tela;
 pub use tela_cheia::monitores as telas_cheias;

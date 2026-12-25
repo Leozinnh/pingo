@@ -31,6 +31,7 @@ use super::balao::{self, Area, Balao};
 use super::brincadeiras::{Agora, Brincadeiras, Computador, Retangulo, Tipo, Vista};
 use super::estado::Pingo;
 use super::tela_cheia;
+use super::{roupas, sprites};
 use crate::ausencia::brinquedos::{self, Brinquedo, Placar};
 
 /// O papel de parede e os ícones: não contam como janela.
@@ -108,7 +109,7 @@ impl Maos {
             self.brincadeiras.tique(dt, pingo, &mut self.windows);
         }
         let (cena, mundo) = (pingo.cena(), pingo.mundo());
-        let cabeca = cena.y - cena.anim.ficha().ancora.y * mundo.escala;
+        let cabeca = cena.y - sprites::topo(cena.anim, roupas::atual()) * mundo.escala;
         let area =
             Area { esquerda: mundo.esquerda, topo: mundo.topo, direita: mundo.direita, base: mundo.chao };
         self.windows.balao.seguir(cena.x, cabeca, area, dt);

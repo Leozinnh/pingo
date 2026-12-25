@@ -6,7 +6,11 @@ mod atalho;
 mod ausencia;
 mod banco;
 mod bandeja;
+mod bomdia;
 mod comandos;
+mod copiados;
+mod epoca;
+mod espaco;
 mod ia;
 mod inicio;
 mod listas;
@@ -17,6 +21,7 @@ mod painel;
 mod pomodoro;
 mod rede;
 mod saude;
+mod sites;
 mod voz;
 
 use std::path::PathBuf;
@@ -66,6 +71,23 @@ fn main() {
             ia::conversa_guardar,
             ia::conversa_apagar,
             ia::conversa_testar,
+            copiados::copiados,
+            copiados::copiados_ligar,
+            copiados::copiados_usar,
+            copiados::copiados_esquecer,
+            sites::sites,
+            sites::sites_juntar,
+            sites::sites_tirar,
+            sites::sites_conferir,
+            sites::sites_fora,
+            espaco::espaco_discos,
+            espaco::espaco,
+            espaco::espaco_medir,
+            espaco::espaco_parar,
+            espaco::espaco_abrir,
+            epoca::epoca,
+            epoca::epoca_vestir,
+            epoca::epoca_aniversario,
         ])
         .setup(|app| {
             let em_teste = std::env::var_os(PASTA_DE_TESTE).is_some();
@@ -110,6 +132,7 @@ fn main() {
                     }
                 }
             };
+            epoca::preparar(dados.join("epoca.json"));
             let pingo = mascote::iniciar(dados.join("ajustes.json"), pomodoro.clone(), situacao, pedir)?;
             app.manage(pingo);
             pomodoro.iniciar(pingo)?;
@@ -119,6 +142,10 @@ fn main() {
             }
             agenda::iniciar(dados.join("pingo.db"), pingo)?;
             saude::iniciar(pingo)?;
+            sites::iniciar(dados.join("sites.json"), pingo)?;
+            epoca::iniciar(pingo)?;
+            copiados::iniciar(dados.join("copiados.json"));
+            bomdia::iniciar(dados.join("bom-dia.json"), ouvido.clone(), pingo)?;
             let pomodoro = pomodoro.clone();
             ausencia::iniciar(pingo, move || ["chamando", "descanso"].contains(&pomodoro.retrato().fase))?;
             bandeja::criar(app, pingo)?;

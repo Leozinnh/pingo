@@ -270,7 +270,7 @@ mod testes {
     /// Se a animação da queda for refeita, este teste avisa que `MAO` precisa mudar junto.
     #[test]
     fn a_mao_esta_mesmo_onde_a_tabela_diz() {
-        let folha = crate::mascote::sprites::Folha::abrir(Anim::Cair, 1.0);
+        let folha = crate::mascote::sprites::Folha::abrir(Anim::Cair, 1.0, None);
         let ancora = &Anim::Cair.ficha().ancora;
         let mut pixels = Vec::new();
         for (i, mao) in MAO.iter().enumerate() {

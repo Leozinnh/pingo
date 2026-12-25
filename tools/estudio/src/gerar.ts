@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { ANIMACOES, fase, type Animacao } from './animacoes';
 import { criarCamera, criarCena, criarRenderizador, projetar, PX_POR_UNIDADE, QUADRO } from './cena';
 import { criarPingo } from './modelo';
+import { SEM_ROUPA, vestirRoupa, type Roupa } from './roupas';
 
 const MAIOR = 2;        // os sprites saem em 200%; o app reduz para a escala do monitor
 const QUALIDADE = 0.93;
@@ -124,6 +125,60 @@ function gerar(nome: string, a: Animacao, giro: number) {
   return { nome, info, arquivos };
 }
 
+/** Um quadro inteiro, para comparar com e sem a roupa. */
+const lidos = (g: CanvasRenderingContext2D) => g.getImageData(0, 0, L, A);
+
+/**
+ * Uma roupa em uma animação: só o que muda em relação ao sprite normal, que não é refeito.
+ * Na folha da roupa, transparente é "fica como está", e opacidade 1 (de 255) é "apague".
+ * `x` e `y` dizem onde o recorte entra no quadro da animação e podem ser negativos.
+ */
+function gerarRoupa(nome: string, a: Animacao, giro: number, roupa: Roupa, ancora: { x: number; y: number }) {
+  pingo.giro.rotation.y = giro;
+  const quadros: { base: HTMLCanvasElement; led: HTMLCanvasElement }[] = [];
+  const caixa: Caixa = { x0: L, y0: A, x1: 0, y1: 0 };
+  for (let i = 0; i < a.quadros; i++) {
+    a.pose(pingo, fase(a, i));
+    vestirRoupa(pingo, null);
+    const antes = lidos(renderizarBase().g).data;
+    vestirRoupa(pingo, roupa);
+    const base = renderizarBase(), led = renderizarLeds(base.c);
+    const depois = lidos(base.g), d = depois.data, luz = lidos(led.g), m = luz.data;
+    for (let k = 0; k < d.length; k += 4) {
+      const alfa = d[k + 3], era = antes[k + 3];
+      const mudou = Math.abs(alfa - era) > 3 || (alfa > 3 && [0, 1, 2].some(c => Math.abs(d[k + c] - antes[k + c]) > 7));
+      if (!mudou) d[k] = d[k + 1] = d[k + 2] = d[k + 3] = m[k] = m[k + 1] = m[k + 2] = 0;
+      else if (alfa < 2) { d[k] = d[k + 1] = d[k + 2] = 0; d[k + 3] = 1; }
+      if (!mudou) continue;
+      const x = (k / 4) % L, y = Math.floor(k / 4 / L);
+      if (x < caixa.x0) caixa.x0 = x;
+      if (x > caixa.x1) caixa.x1 = x;
+      if (y < caixa.y0) caixa.y0 = y;
+      if (y > caixa.y1) caixa.y1 = y;
+    }
+    base.g.putImageData(depois, 0, 0); led.g.putImageData(luz, 0, 0);
+    quadros.push({ base: base.c, led: led.c });
+  }
+  if (caixa.x0 === 0 || caixa.y0 === 0 || caixa.x1 === L - 1 || caixa.y1 === A - 1)
+    throw new Error(`${nome}: a roupa encosta na borda do quadro e sairia cortada`);
+  const x0 = caixa.x0 & ~1, y0 = caixa.y0 & ~1;
+  const l = (caixa.x1 - x0 + 2) & ~1, h = (caixa.y1 - y0 + 2) & ~1;
+  const colunas = Math.ceil(Math.sqrt((a.quadros * h) / l));
+  const arquivos = (['base', 'led'] as const).map(camada => {
+    const folha = tela(colunas * l, Math.ceil(a.quadros / colunas) * h);
+    if (camada === 'led') { folha.g.fillStyle = '#000'; folha.g.fillRect(0, 0, folha.c.width, folha.c.height); }
+    quadros.forEach((q, i) => folha.g.drawImage(q[camada], x0, y0, l, h, (i % colunas) * l, Math.floor(i / colunas) * h, l, h));
+    return folha.c.toDataURL('image/webp', camada === 'led' ? 0.7 : 0.74).split(',')[1];
+  });
+  // o mesmo ponto do chão, visto nos dois recortes, diz onde um cai no outro
+  const anc = projetar(camera, 0, 0, 0);
+  const canto = { x: anc.x - ancora.x, y: anc.y - ancora.y };
+  return {
+    info: { x: Math.round(x0 / MAIOR - canto.x), y: Math.round(y0 / MAIOR - canto.y), largura: l / MAIOR, altura: h / MAIOR, colunas },
+    arquivos,
+  };
+}
+
 /** Ícone do app: o rosto, em 1024 x 1024, com os LEDs acesos. */
 function gerarIcone() {
   ANIMACOES.parado.pose(pingo, 0);
@@ -146,5 +201,10 @@ const lista = Object.entries(ANIMACOES).flatMap(([nome, a]) =>
 Object.assign(window, {
   gerarIcone,
   nomes: lista.map(i => i.nome),
+  nomesComRoupa: lista.map(i => i.nome).filter(n => !SEM_ROUPA(n)),
+  gerarRoupa: (nome: string, roupa: Roupa, ancora: { x: number; y: number }) => {
+    const i = lista.find(x => x.nome === nome)!;
+    return gerarRoupa(i.nome, i.a, i.giro, roupa, ancora);
+  },
   gerarUm: (nome: string) => { const i = lista.find(x => x.nome === nome)!; return gerar(i.nome, i.a, i.giro); },
 });

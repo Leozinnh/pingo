@@ -47,6 +47,11 @@ impl Listas {
         self.mudar(tipo, |banco| banco.apagar(tipo, ids, true))
     }
 
+    /// Desfaz o "já paguei a luz".
+    pub fn reabrir(&self, tipo: Tipo, ids: &[String]) -> Result<(), String> {
+        self.mudar(tipo, |banco| banco.reabrir(tipo, ids))
+    }
+
     pub fn fechar(&self) {
         *self.banco.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }

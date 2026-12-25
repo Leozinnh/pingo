@@ -297,6 +297,13 @@ pub fn recado(pendentes: &[Pendente], agora: Agora) -> Option<String> {
     }
 }
 
+/// Se tudo o que há para dizer é que chegou a hora, como em "me lembra em 20 minutos".
+pub fn na_hora(pendentes: &[Pendente], agora: Agora) -> bool {
+    let mut valem = pendentes.iter().filter(|p| p.ainda_interessa(agora)).peekable();
+    valem.peek().is_some()
+        && valem.all(|p| p.hora.is_some() && (p.comeca() - agora.local()).abs() <= AINDA_AGORA)
+}
+
 /// "14h" ou "9h30".
 fn escrever_hora(minutos: i64) -> String {
     match minutos % 60 {

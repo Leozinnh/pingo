@@ -244,6 +244,26 @@ impl Banco {
         Ok(transacao.commit()?)
     }
 
+    /// Volta para o que está por fazer, comprar ou realizar.
+    pub fn reabrir(&mut self, tipo: Tipo, ids: &[String]) -> Resultado<()> {
+        let quando = match tipo {
+            Tipo::Tarefas => "concluida_em",
+            Tipo::Compras => "comprado_em",
+            Tipo::Desejos => "realizado_em",
+            Tipo::Listas | Tipo::Notas | Tipo::Compromissos => return Ok(()),
+        };
+        let tabela = tipo.tabela().0;
+        let agora = agora();
+        let transacao = self.0.transaction()?;
+        for id in ids {
+            transacao.execute(
+                &format!("UPDATE {tabela} SET {quando} = NULL, alterado_em = ?2 WHERE id = ?1"),
+                (id, agora),
+            )?;
+        }
+        Ok(transacao.commit()?)
+    }
+
     pub fn link_do_desejo(&self, id: &str) -> Resultado<Option<String>> {
         let link = self.0.query_row("SELECT link FROM desejos WHERE id = ?1", [id], |l| l.get(0));
         Ok(link.optional()?.flatten())
@@ -423,6 +443,27 @@ mod testes {
             .unwrap();
         assert_eq!((datas.0, datas.2), (5, None));
         assert!(datas.1 > 5);
+    }
+
+    #[test]
+    fn reabre_so_o_que_foi_concluido_por_engano() {
+        let pasta = Pasta::nova("reabre");
+        let mut banco = pasta.abrir();
+        let feita = |id: &str| {
+            let mut tarefa = tarefa(id, id, 1.0);
+            tarefa.insert("concluida_em".into(), json!(1_700_000_000_000_i64));
+            tarefa
+        };
+        banco.salvar(Tipo::Tarefas, &[feita("a"), feita("b")]).unwrap();
+        banco.reabrir(Tipo::Tarefas, &["a".into()]).unwrap();
+        let tudo = banco.ler().unwrap();
+        let concluida = |id| {
+            let tarefas = tudo["tarefas"].as_array().unwrap();
+            tarefas.iter().find(|t| t["id"] == id).unwrap()["concluida_em"].clone()
+        };
+        assert_eq!((concluida("a"), concluida("b")), (Value::Null, json!(1_700_000_000_000_i64)));
+        // Uma nota não tem o que reabrir.
+        banco.reabrir(Tipo::Notas, &["a".into()]).unwrap();
     }
 
     #[test]

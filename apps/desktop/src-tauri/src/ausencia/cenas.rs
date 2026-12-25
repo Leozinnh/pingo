@@ -13,7 +13,7 @@ mod tv;
 use std::time::Duration;
 
 use super::papel::{Papel, Sorte};
-use crate::mascote::{Anim, Folha, Lado, cores_rgb};
+use crate::mascote::{Anim, Folha, Lado, cores_rgb, roupa};
 
 pub trait Cena {
     /// Passa `dt` segundos e desenha o que vai ficar.
@@ -99,7 +99,8 @@ impl Elenco {
     /// O Pingo com os pés em `(x, chao)`. `fase` vai de 0 a 1 em cada volta da animação.
     pub fn pingo(&mut self, papel: &mut Papel, anim: Anim, fase: f64, (x, chao): (f64, f64), escala: f64) {
         let i = self.abertas.iter().position(|a| a.anim == anim && a.escala == escala).unwrap_or_else(|| {
-            self.abertas.push(Aberta { anim, escala, folha: Folha::abrir(anim, escala), usada: true });
+            let folha = Folha::abrir(anim, escala, roupa());
+            self.abertas.push(Aberta { anim, escala, folha, usada: true });
             self.abertas.len() - 1
         });
         let aberta = &mut self.abertas[i];
@@ -107,7 +108,7 @@ impl Elenco {
         let ficha = anim.ficha();
         let quadro = (fase.rem_euclid(1.0) * ficha.quadros as f64) as usize % ficha.quadros;
         aberta.folha.compor(quadro, cores_rgb(self.relogio), &mut self.quadro);
-        let (x, y) = (x - ficha.ancora.x * escala, chao - ficha.ancora.y * escala);
+        let (x, y) = (x - aberta.folha.ancora.0 * escala, chao - aberta.folha.ancora.1 * escala);
         papel.carimbo(&self.quadro, aberta.folha.largura, x.round() as i32, y.round() as i32, 1.0);
     }
 

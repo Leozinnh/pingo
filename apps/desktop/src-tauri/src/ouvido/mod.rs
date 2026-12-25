@@ -26,6 +26,7 @@ use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::System::Threading::{CreateEventW, SetEvent, WaitForMultipleObjects};
 
 use crate::banco::Tipo;
+use crate::bomdia::{self, Resumo};
 use crate::comandos::{self, Comando};
 use crate::ia::{self, Falha};
 use crate::listas::Listas;
@@ -71,11 +72,17 @@ pub enum Feito {
         ids: Vec<String>,
         linhas: [String; 2],
     },
+    /// A pessoa contou que já fez, já comprou ou já realizou.
+    Concluido {
+        tipo: Tipo,
+        ids: Vec<String>,
+        linhas: [String; 2],
+    },
     /// Não é para anotar: é um dos comandos úteis.
     Comando {
         comando: Comando,
     },
-    /// Ele mesmo sabe: a hora e o dia.
+    /// Ele mesmo sabe: a hora, o dia e o que está nas listas.
     Resposta {
         texto: String,
     },
@@ -113,7 +120,16 @@ struct Estado {
     janela: u32,
     feito: Option<Feito>,
     /// O último pedido anotado, para desfazer.
-    ultimo: Option<(Tipo, Vec<String>)>,
+    ultimo: Option<Ultimo>,
+    /// Falta preparar este resumo do dia.
+    resumo: Option<Resumo>,
+}
+
+struct Ultimo {
+    tipo: Tipo,
+    ids: Vec<String>,
+    /// Foi dado como feito, e não anotado.
+    concluiu: bool,
 }
 
 struct Dentro {
@@ -335,17 +351,19 @@ impl Controle {
         }));
     }
 
-    /// Tira das listas o último pedido anotado.
+    /// Desfaz o último pedido: tira das listas o que anotou, ou reabre o que deu como feito.
     pub fn desfazer(&self, programa: &AppHandle, pingo: mascote::Controle) {
-        let Some((tipo, ids)) = self.estado().ultimo.take() else { return };
+        let Some(Ultimo { tipo, ids, concluiu }) = self.estado().ultimo.take() else { return };
         let programa = programa.clone();
         std::thread::spawn(move || {
-            let tirou = programa.state::<Listas>().tirar(tipo, &ids);
-            let fala = if tirou.is_ok() { Fala::Desfeito } else { Fala::Falhou };
-            let aviso = match tirou {
+            let listas = programa.state::<Listas>();
+            let desfez = if concluiu { listas.reabrir(tipo, &ids) } else { listas.tirar(tipo, &ids) };
+            let fala = if desfez.is_ok() { Fala::Desfeito } else { Fala::Falhou };
+            let contou = if concluiu { "Voltou para a lista." } else { "Tirei da lista." };
+            let aviso = match desfez {
                 Ok(()) => Aviso {
                     titulo: "Desfeito",
-                    linhas: ["Tirei da lista.".into(), String::new()],
+                    linhas: [contou.into(), String::new()],
                     botoes: vec![],
                     segundos: 4,
                 },
@@ -355,6 +373,27 @@ impl Controle {
             pingo.dizer(Some(aviso));
             voz::falar(fala);
         });
+    }
+
+    /// Prepara o resumo do dia e o entrega a `bomdia`. Funciona até com a escuta desligada.
+    pub fn preparar_resumo(&self, qual: Resumo) {
+        self.estado().resumo = Some(qual);
+        self.acordar();
+    }
+
+    /// O mesmo texto de quem diz "ei Pingo, bom dia" ou "ei Pingo, boa noite".
+    fn resumir_o_dia(&self, qual: Resumo, programa: &AppHandle, pingo: mascote::Controle) {
+        match self.anotar(Escondida::abrir(self, programa), qual.frase()) {
+            Feito::Resposta { texto } => {
+                bomdia::chegou(qual, texto);
+                pingo.avisar();
+            }
+            outro => eprintln!("não consegui preparar o resumo do dia: {outro:?}"),
+        }
+        // Só leu: sem o painel, o banco não precisa ficar aberto.
+        if !painel::aberto(programa) {
+            programa.state::<Listas>().fechar();
+        }
     }
 
     /// Começa a esperar, em uma linha de execução própria. Desligado, não gasta nada.
@@ -369,6 +408,10 @@ impl Controle {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         let mut avisou = false;
         loop {
+            let resumo = self.estado().resumo.take();
+            if let Some(qual) = resumo {
+                self.resumir_o_dia(qual, programa, pingo);
+            }
             if !self.ligado() {
                 avisou = false;
                 self.dormir(None);
@@ -425,7 +468,7 @@ impl Controle {
         let (mut som, mut conferi) = (Instant::now(), Instant::now());
         loop {
             esperar(&[microfone.chegou(), chamado.avisos(), self.0.mudou.0], Some(Duration::from_secs(1)));
-            if !self.ligado() {
+            if !self.ligado() || pedido.is_none() && self.estado().resumo.is_some() {
                 return Fim::Pausa;
             }
             if pedido.is_none() && conferi.elapsed() > VOLTOU {
@@ -457,7 +500,7 @@ impl Controle {
                     texto: None,
                 });
                 if pedido.is_some() {
-                    let linhas = ["Pode falar: tarefa, compra,", "compromisso, desejo ou nota."];
+                    let linhas = ["Pode pedir, perguntar ou", "contar o que já fez."];
                     pingo.dizer(Some(calado("Estou ouvindo!", linhas, 20)));
                 }
             }
@@ -503,10 +546,18 @@ impl Controle {
         if cfg!(debug_assertions) {
             eprintln!("entendi {feito:?} em {} ms depois da pausa", relogio.elapsed().as_millis());
         }
-        if let Feito::Anotado { tipo, ids, .. } = &feito {
-            self.estado().ultimo = Some((*tipo, ids.clone()));
-            mudaram(programa, &[]);
-            pingo.comemorar();
+        match &feito {
+            Feito::Anotado { tipo, ids, .. } => {
+                self.estado().ultimo = Some(Ultimo { tipo: *tipo, ids: ids.clone(), concluiu: false });
+                mudaram(programa, &[]);
+                pingo.comemorar();
+            }
+            Feito::Concluido { tipo, ids, .. } => {
+                self.estado().ultimo = Some(Ultimo { tipo: *tipo, ids: ids.clone(), concluiu: true });
+                mudaram(programa, ids);
+                pingo.comemorar();
+            }
+            _ => {}
         }
         match feito {
             Feito::Comando { comando } => return comandos::pedir(comando, pingo),
@@ -557,9 +608,10 @@ fn esperar(sinais: &[HANDLE], tempo: Option<Duration>) {
 }
 
 /// As listas mudaram por fora: o painel lê de novo, se estiver aberto. Sem ele, o banco fecha.
-fn mudaram(programa: &AppHandle, apagados: &[String]) {
+/// Os `velhos` são os que ele já conhecia e precisa esquecer antes.
+fn mudaram(programa: &AppHandle, velhos: &[String]) {
     if painel::aberto(programa) {
-        let _ = programa.emit_to(painel::NOME, "listas-mudaram", json!({ "apagados": apagados }));
+        let _ = programa.emit_to(painel::NOME, "listas-mudaram", json!({ "velhos": velhos }));
     } else {
         programa.state::<Listas>().fechar();
     }
@@ -595,7 +647,7 @@ fn fala(feito: &Feito) -> Fala {
     match feito {
         Feito::Anotado { tipo: Tipo::Compromissos, .. } => Fala::Agenda,
         Feito::Anotado { tipo: Tipo::Notas, .. } => Fala::Anotado,
-        Feito::Anotado { .. } => Fala::Pronto,
+        Feito::Anotado { .. } | Feito::Concluido { .. } => Fala::Pronto,
         Feito::SemDia => Fala::FaltouODia,
         Feito::NaoEntendi | Feito::Conversa { .. } | Feito::Resposta { .. } => Fala::NaoEntendi,
         Feito::Comando { .. } => Fala::Posso,
@@ -605,8 +657,9 @@ fn fala(feito: &Feito) -> Fala {
 
 /// As palavras do Pingo depois de um pedido.
 fn contar(feito: Feito, frase: &str) -> Aviso {
-    let (tipo, linhas) = match feito {
-        Feito::Anotado { tipo, linhas, .. } => (tipo, linhas),
+    let (tipo, linhas, concluiu) = match feito {
+        Feito::Anotado { tipo, linhas, .. } => (tipo, linhas, false),
+        Feito::Concluido { tipo, linhas, .. } => (tipo, linhas, true),
         Feito::SemDia => {
             return entendi(
                 "Faltou o dia",
@@ -632,6 +685,12 @@ fn contar(feito: Feito, frase: &str) -> Aviso {
         Tipo::Desejos => ("Anotei nos desejos", Aba::Desejos),
         Tipo::Notas => ("Anotei nas notas", Aba::Notas),
         Tipo::Compromissos => ("Anotei na agenda", Aba::Agenda),
+    };
+    let titulo = match tipo {
+        Tipo::Tarefas if concluiu => "Menos uma tarefa!",
+        Tipo::Compras if concluiu => "Risquei das compras",
+        Tipo::Desejos if concluiu => "Desejo realizado!",
+        _ => titulo,
     };
     let botoes =
         vec![("Desfazer", Toque::Pedir(Pedido::Desfazer)), ("Abrir", Toque::Pedir(Pedido::Abrir(aba)))];
@@ -695,6 +754,14 @@ mod testes {
                 tipo: Tipo::Compras,
                 ids: vec!["a".into()],
                 linhas: ["Leite".into(), "Na lista Mercado".into()]
+            }
+        );
+        assert_eq!(
+            ler(r#"{"fim":"concluido","tipo":"tarefas","ids":["a"],"linhas":["Pagar a luz",""]}"#),
+            Feito::Concluido {
+                tipo: Tipo::Tarefas,
+                ids: vec!["a".into()],
+                linhas: ["Pagar a luz".into(), String::new()]
             }
         );
         assert_eq!(ler(r#"{"fim":"comando","comando":"dns"}"#), Feito::Comando { comando: Comando::Dns });

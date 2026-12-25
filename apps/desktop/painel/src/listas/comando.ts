@@ -10,8 +10,12 @@ import {
   AVISO, diaParaConferir, diaPorExtenso, escreverHora, escreverPreco, escreverQuantidade, lerCompra, lerCompromisso, lerDesejo,
   lerTarefa, maiuscula, simplificar, somarDias, type Momento,
 } from "./leitura.ts";
+import { concluir, type Concluido } from "./concluir.ts";
 import { lerDesligar, type Desligar } from "./desligar.ts";
+import { as, ME_DIZ, perguntar, VAZIO, type Guardado } from "./perguntas.ts";
+import { lerDoPc } from "./pc.ts";
 import { avisosDeSempre, avisosPossiveis, contarDe } from "./repeticao.ts";
+import { parecenca, som } from "./som.ts";
 
 export type Anotado = { linhas: [string, string] } & (
   | { tipo: "tarefas"; registros: Tarefa[] }
@@ -26,13 +30,18 @@ export type Comando =
   | "abracadabra" | "hackear" | "piada" | "danca" | "guitarra" | "selfie" | "malabarismo"
   | "brincar" | "bolhas" | "bola" | "aviao" | "pega_pega" | Desligar;
 /**
- * `resposta`: ele mesmo sabe responder, sem internet. `conversa`: falaram com ele, mas não é nada que ele
- * conheça; é a frase sem o nome dele. `falta: "dia"`: é da agenda, mas não disseram quando.
+ * `saber` e `aniversario`: quem sabe e quem guarda é o programa, em `src-tauri/src`.
+ * `feito`: algo das listas que a pessoa terminou. `resposta`: ele mesmo sabe responder, sem internet.
+ * `conversa`: falaram com ele, mas não é nada que ele conheça; é a frase sem o nome dele. `falta: "dia"`: é
+ * da agenda, mas não disseram quando.
  */
 export type Resposta =
   | Anotado
+  | (Concluido & { linhas: [string, string] })
   | { comando: Comando }
   | { resposta: string }
+  | { saber: "sites" }
+  | { aniversario: { dia: number; mes: number } }
   | { conversa: string }
   | { falta: "dia" | "nada" };
 
@@ -56,12 +65,17 @@ const CORTESIA = regra(
 const FAVOR_NO_FIM = regra("[ ,.;-]+(?:por favor|pra mim|para mim|ta bom|ta|ok|obrigad[ao]|valeu|pingo)[ .!?]*$");
 
 /** O verbo já diz para onde vai, se a pessoa não disser. */
-const VERBOS: [padrao: RegExp, jeito: "agenda" | "lembrar" | "anotar" | "comprar" | "outro"][] = (
+const VERBOS: [padrao: RegExp, jeito: "agenda" | "lembrar" | "timer" | "anotar" | "comprar" | "outro"][] = (
   [
     ["(?:me )?lembr(?:a|e|ar)(?:-me| me| eu)?(?: d[eo]| que)?|(?:me )?avis(?:a|e|ar)(?:-me| me| eu)?(?: d[eo]| que)?", "lembrar"],
     ["(?:agend(?:a|e|ar)|marc(?:a|ar)|marque)(?: ai)?", "agenda"],
     ["(?:anot(?:a|e|ar)|escrev(?:e|a|er))(?: ai)?", "anotar"],
     ["compr(?:a|e|ar)", "comprar"],
+    // "um timer de 10 minutos para o macarrão"
+    [
+      "(?:(?:coloca|coloque|bota|bote|poe|ponha|cri[ae]|faz|faca|lig(?:a|ue)|ativ[ae]|marc?a|marque|inici[ae]|comec[ae])(?: ai)? )?(?:um |o |meu )?(?:timer|taimer|temporizador|cronometro|alarme|despertador)(?= (?:de|para|pra|em|daqui)(?![\\p{L}]))",
+      "timer",
+    ],
     [
       "(?:adicion|acrescent|coloc|bot|registr|salv|cri|guard)(?:a|e|ar)|coloque|poe|ponha?|por|inclu(?:i|a|ir)|faz(?:er)?|faca|insir[ae]|inser(?:e|ir)",
       "outro",
@@ -143,27 +157,6 @@ const PARECIDO = 0.77;
 /** Curto demais para errar tanto: "aceite tudo" soa quase como "hackeie tudo". */
 const PARECIDO_HACKEAR = 0.85;
 
-/** A frase como ela soa: sem espaços, e com a mesma letra para o mesmo som. */
-const som = (texto: string) =>
-  simplificar(texto)
-    .replace(/[^a-z]/g, "")
-    .replace(/ch|sh/g, "x").replace(/[ck]+h?|q(?:u(?=[ei]))?/g, (c, i: number, tudo: string) =>
-      c === "c" && /[ei]/.test(tudo[i + 1] ?? "") ? "s" : "k")
-    .replace(/h/g, "").replace(/z/g, "s").replace(/y/g, "i").replace(/w/g, "u").replace(/(.)\1+/g, "$1");
-
-/** De 0 a 1, pelas letras que é preciso trocar, pôr ou tirar para uma virar a outra. */
-function parecenca(a: string, b: string): number {
-  let linha = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const nova = [i];
-    for (let j = 1; j <= b.length; j++) {
-      nova.push(Math.min(linha[j]! + 1, nova[j - 1]! + 1, linha[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)));
-    }
-    linha = nova;
-  }
-  return 1 - linha[b.length]! / Math.max(a.length, b.length, 1);
-}
-
 /** O comando que soa como esta frase. Os que apagam algo ainda pedem confirmação antes. */
 function comandoPeloSom(pedido: string): Comando | null {
   // Uma negação ou uma pergunta sobre o assunto não é um pedido.
@@ -181,8 +174,6 @@ function comandoPeloSom(pedido: string): Comando | null {
   return melhor?.comando ?? null;
 }
 
-const ME_DIZ =
-  "(?:(?:voce )?sabe(?: me)?(?: dizer| falar)?(?: ai)? |(?:me )?(?:diz|diga|dizer|fala|fale|falar|conta|informa|mostra|ve)(?: ai)?(?: pra mim| para mim)? )?";
 const JA = "(?: (?:agora|ai|hoje|ja|neste momento|nesse momento|por ai))*";
 /** O que ele responde olhando o relógio. Também só vale a frase inteira. */
 const PERGUNTAS = (
@@ -245,6 +236,8 @@ const NUMEROS: Record<string, string> = {
 };
 const POR_EXTENSO = Object.keys(NUMEROS).join("|");
 
+const MESES = "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro";
+
 /** Letras que cabem em uma linha do balão. */
 const LINHA = 32;
 
@@ -254,6 +247,7 @@ export function entender(
   listas: ListaDeCompras[],
   novoId: () => string,
   ordem: number,
+  guardado: Guardado = VAZIO,
 ): Resposta {
   let texto = frase.replace(/["“”«»]/g, "").replace(/\s+/g, " ").trim();
   const tirar = (padrao: RegExp) => {
@@ -276,8 +270,22 @@ export function entender(
   if (desligar) return { comando: desligar };
   const pergunta = PERGUNTAS.find(([padrao]) => padrao.test(pedido));
   if (pergunta) return { resposta: pergunta[1](agora) };
+  const doPc = lerDoPc(numerosDaHora(texto), agora);
+  if (doPc) return doPc;
+  const dasListas = perguntar(pedido, agora, guardado);
+  if (dasListas) return { resposta: dasListas };
+  const concluido = concluir(texto, /\?\W*$/.test(frase), guardado, Date.now());
+  // Só reclama de não ter achado com quem falou com ele.
+  if (concluido && "resposta" in concluido && chamaram) return concluido;
+  if (concluido && "feito" in concluido) return { ...concluido, linhas: emLinhas(concluido.nomes, concluido.detalhe) };
 
   const dito = texto;
+  // "daqui a 20 minutos me lembra de tirar o bolo": a hora veio antes do pedido.
+  const antes = /^(.{3,40}?)[ ,]+(?=(?:me )?(?:lembr|avis)(?:a|e|ar) )/u.exec(simplificar(texto));
+  if (antes) {
+    const hora = numerosDaHora(texto.slice(0, antes[1]!.length));
+    if (!lerCompromisso(hora, agora).texto) texto = `${texto.slice(antes[0].length)} ${hora}`;
+  }
   let jeito: (typeof VERBOS)[number][1] | null = null;
   for (const [padrao, qual] of VERBOS) {
     if (!tirar(padrao)) continue;
@@ -298,11 +306,16 @@ export function entender(
   }
   if (!texto) return { falta: "nada" };
 
-  const quando = lerCompromisso(numerosDaHora(texto), agora);
+  texto = numerosDaHora(texto);
+  if (jeito === "timer") {
+    const comEm = texto.replace(/^(?:de|para|pra) (?=(?:\d|uma? |meia ))/i, "em ");
+    if (lerCompromisso(comEm, agora).daquiA !== null) texto = comEm;
+  }
+  const quando = lerCompromisso(texto, agora);
   const temQuando = quando.dia !== null || quando.hora !== null;
   const destino = onde?.destino ?? (
     jeito === "comprar" ? "compras"
-    : jeito === "agenda" || (jeito === "lembrar" && temQuando) ? "compromissos"
+    : jeito === "agenda" || ((jeito === "lembrar" || jeito === "timer") && temQuando) ? "compromissos"
     : jeito === "anotar" && !temQuando ? "notas"
     : "tarefas"
   );
@@ -314,16 +327,22 @@ export function entender(
       // Só a hora já diz o dia: a próxima vez em que ela chegar.
       const pelaHora = hora && (hora > agora.hora ? agora.dia : somarDias(agora.dia, 1));
       const dia = quando.dia ?? pelaHora;
-      const nome = semComeco(quando.texto);
+      const nome = semComeco(quando.texto) || (jeito === "timer" ? "Timer" : quando.daquiA !== null ? "Lembrete" : "");
       if (!dia) return { falta: "dia" };
       if (!nome) return { falta: "nada" };
       const deSempre = avisosDeSempre({ dia, hora, repetir }, agora);
-      const pedidos = quando.avisos ?? (jeito === "lembrar" && hora ? deSempre | AVISO.naHora : deSempre);
+      const pedidos = quando.avisos ?? (
+        jeito !== "lembrar" && jeito !== "timer" || !hora ? deSempre
+        : quando.daquiA === null ? deSempre | AVISO.naHora
+        : AVISO.naHora
+      );
       const avisos = pedidos && (pedidos & avisosPossiveis(hora) || deSempre);
       const registro: Compromisso = {
         id: novoId(), texto: maiuscula(nome), dia: contarDe(dia, repetir, agora.dia), hora, repetir, avisos,
       };
-      const detalhe = diaParaConferir(dia, agora.dia) + (hora ? `, ${escreverHora(hora)}` : "");
+      const detalhe = quando.daquiA !== null && hora
+        ? `Daqui a ${duracao(quando.daquiA)}, ${as(hora)}`
+        : diaParaConferir(dia, agora.dia) + (hora ? `, ${escreverHora(hora)}` : "");
       return { tipo: destino, registros: [registro], linhas: emLinhas(registro.texto, detalhe) };
     }
     case "compras": {
@@ -407,6 +426,10 @@ function acharLugar(texto: string, listas: ListaDeCompras[]): (Pedaco & { destin
 /** "de pagar a luz", "que tem reunião": o que sobra depois de tirar a data. */
 const semComeco = (texto: string) => texto.replace(/^(?:(?:de|que|para|pra|e|eu)(?![\p{L}\p{N}])|[ ,.:;-])+[ ,]*/iu, "").trim();
 
+/** "20 min", "1h30". */
+const duracao = (minutos: number) =>
+  minutos < 60 ? `${minutos} min` : `${Math.floor(minutos / 60)}h${minutos % 60 ? String(minutos % 60).padStart(2, "0") : ""}`;
+
 /** "às três da tarde" e "daqui a dez minutos" com o número em algarismos. */
 function numerosDaHora(texto: string): string {
   const trocar = (padrao: string) => {
@@ -418,9 +441,16 @@ function numerosDaHora(texto: string): string {
       texto = texto.slice(0, de) + NUMEROS[numero] + texto.slice(de + numero.length);
     }
   };
+  // "vinte e cinco minutos", "vinte e cinco de maio"
+  const composto = regra(`${INICIO}(vinte|trinta|quarenta|cinquenta) e (um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove)(?= ?(?:min|seg|h|dias?|de (?:${MESES})))`);
+  for (let achado; (achado = composto.exec(simplificar(texto))); ) {
+    const numero = Number(NUMEROS[achado[1]!]) + Number(NUMEROS[achado[2]!]);
+    texto = texto.slice(0, achado.index) + numero + texto.slice(achado.index + achado[0].length);
+  }
   trocar(`${INICIO}(?:as|para as|pras|ate as) (${POR_EXTENSO})${FIM}`);
-  trocar(`${INICIO}(${POR_EXTENSO}) (?:min|minutos?|horas?|dias?|semanas?|da (?:manha|tarde|noite|madrugada))${FIM}`);
+  trocar(`${INICIO}(${POR_EXTENSO}) (?:min|minut(?:o|inho)s?|segundos?|horas?|dias?|semanas?|da (?:manha|tarde|noite|madrugada))${FIM}`);
   trocar(`${INICIO}dia (${POR_EXTENSO})${FIM}`);
+  trocar(`${INICIO}(${POR_EXTENSO}) de (?:${MESES})${FIM}`);
   return texto;
 }
 

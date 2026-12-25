@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_FLAGS, SND_MEMORY, SND_NODEFAULT, SND_SYNC};
 use windows::core::PCWSTR;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Fala {
     Oi,
     Pronto,
@@ -28,6 +28,17 @@ pub enum Fala {
     Abracadabra,
     Descanso,
     Volta,
+    BomDia,
+    /// O mesmo que `BomDia`, a qualquer hora.
+    SeuDia,
+    BoaNoite,
+    /// Chegou a hora marcada.
+    Lembrete,
+    SiteFora,
+    SiteVoltou,
+    Parabens,
+    Natal,
+    Junina,
 }
 
 impl Fala {
@@ -49,6 +60,15 @@ impl Fala {
             Fala::Abracadabra => include_bytes!("../sons/abracadabra.wav"),
             Fala::Descanso => include_bytes!("../sons/descanso.wav"),
             Fala::Volta => include_bytes!("../sons/volta.wav"),
+            Fala::BomDia => include_bytes!("../sons/bom-dia.wav"),
+            Fala::SeuDia => include_bytes!("../sons/seu-dia.wav"),
+            Fala::BoaNoite => include_bytes!("../sons/boa-noite.wav"),
+            Fala::Lembrete => include_bytes!("../sons/lembrete.wav"),
+            Fala::SiteFora => include_bytes!("../sons/site-fora.wav"),
+            Fala::SiteVoltou => include_bytes!("../sons/site-voltou.wav"),
+            Fala::Parabens => include_bytes!("../sons/parabens.wav"),
+            Fala::Natal => include_bytes!("../sons/natal.wav"),
+            Fala::Junina => include_bytes!("../sons/junina.wav"),
         }
     }
 }

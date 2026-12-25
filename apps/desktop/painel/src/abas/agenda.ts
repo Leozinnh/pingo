@@ -21,6 +21,8 @@ const NOMES: Record<Repetir, string> = { nunca: "Não repete", semana: "Toda sem
 /** Do que avisa mais cedo ao que avisa por último. */
 const AVISOS = [AVISO.umDia, AVISO.umaHora, AVISO.dezMinutos, AVISO.naHora];
 
+const RAPIDOS = ["em 5 min", "em 10 min", "em 20 min", "em 30 min", "em 1 hora"];
+
 /** Um compromisso em um dos dias em que ele acontece. */
 type Vez = Compromisso & { quando: string };
 
@@ -48,7 +50,7 @@ export function montar(onde: HTMLElement): () => void {
   /** O que será marcado se a pessoa apertar Enter agora. */
   function lido() {
     if (!rascunho.texto) delete rascunho.recusados;
-    const { texto, trechos, ...lido } = lerCompromisso(rascunho.texto, agora, rascunho.recusados);
+    const { texto, trechos, daquiA: _, ...lido } = lerCompromisso(rascunho.texto, agora, rascunho.recusados);
     const hora = rascunho.hora !== undefined ? rascunho.hora : lido.hora;
     const repetir = rascunho.repetir ?? lido.repetir ?? "nunca";
     // Só a hora já diz o dia: a próxima vez em que ela chegar.
@@ -87,7 +89,7 @@ export function montar(onde: HTMLElement): () => void {
     exemplo: "Novo, como dentista sexta 14h",
     rascunho,
     fichas() {
-      const { dia, hora, repetir, avisos, trechos } = lido();
+      const { texto, dia, hora, repetir, avisos, trechos } = lido();
       // O que foi escolhido na ficha vale mais que o texto.
       const doTexto = (parte: keyof typeof trechos) => (rascunho[parte] === undefined ? trechos[parte] : "");
       const daFicha = (parte: keyof typeof trechos) => doTexto(parte) !== "" || rascunho[parte] !== undefined;
@@ -141,6 +143,16 @@ export function montar(onde: HTMLElement): () => void {
         dela,
         repete,
         sino,
+        // Lembrete rápido: um clique, sem escolher dia nem hora.
+        ...(texto && hora === null && dia === null
+          ? [
+              el(
+                "div",
+                { className: "fichas avisos", role: "group", ariaLabel: "Lembrete rápido" },
+                ...RAPIDOS.map((quando) => ficha({ texto: quando, titulo: `Avisar ${quando}`, ativa: false, aoClicar: () => campo.escrever(`${rascunho.texto.trim()} ${quando}`) })),
+              ),
+            ]
+          : []),
         ...(escolhendoAvisos
           ? [
               el(

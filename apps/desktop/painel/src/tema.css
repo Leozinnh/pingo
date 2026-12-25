@@ -58,7 +58,7 @@ kbd {
 #abas { display: flex; gap: 2px; padding: 6px 8px; }
 
 #abas button {
-  /* Os nomes curtos cedem lugar aos compridos: assim as sete cabem na janela mais estreita. */
+  /* Os nomes curtos cedem lugar aos compridos: assim as oito cabem na janela mais estreita. */
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;

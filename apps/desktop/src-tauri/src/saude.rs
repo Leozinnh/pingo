@@ -183,10 +183,20 @@ fn tempos_do_disco(letra: char) -> Tempos {
 
 /// Em GB, do jeito que o Windows mostra.
 fn espaco_livre(letra: char) -> Option<f64> {
-    let mut livre = 0;
-    unsafe { GetDiskFreeSpaceExW(&HSTRING::from(format!("{letra}:\\")), Some(&mut livre), None, None) }
-        .ok()?;
-    Some(livre as f64 / (1u64 << 30) as f64)
+    Some(tamanhos(letra)?.1 as f64 / (1u64 << 30) as f64)
+}
+
+/// O total do disco e o que está livre, em bytes.
+fn tamanhos(letra: char) -> Option<(u64, u64)> {
+    let (mut livre, mut total) = (0, 0);
+    let raiz = HSTRING::from(format!("{letra}:\\"));
+    unsafe { GetDiskFreeSpaceExW(&raiz, Some(&mut livre), Some(&mut total), None) }.ok()?;
+    Some((total, livre))
+}
+
+/// A letra, o total e o espaço livre de cada disco fixo, em bytes.
+pub fn discos() -> impl Iterator<Item = (char, u64, u64)> {
+    discos_fixos().filter_map(|letra| tamanhos(letra).map(|(total, livre)| (letra, total, livre)))
 }
 
 #[cfg(test)]

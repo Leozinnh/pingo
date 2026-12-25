@@ -83,6 +83,19 @@ fn baixar_em(parcial: &Path, arquivo: &Arquivo, andamento: impl Fn(u64) -> bool)
     if certo { Ok(()) } else { Err("O arquivo não chegou inteiro.".into()) }
 }
 
+/// O número com que o site responde, sem ler a página. Vale também para `http`.
+pub fn situacao(endereco: &str) -> Result<u32, String> {
+    let url =
+        Url::parse(endereco).ok().filter(|u| ["https", "http"].contains(&u.scheme())).ok_or(ESTRANHO)?;
+    let mut numero = None;
+    let fim = conversar(&url, None, |situacao, _| {
+        numero = Some(situacao);
+        // Já se sabe o que se queria: o resto não é baixado.
+        Err(String::new())
+    });
+    numero.map_or(fim, Ok)
+}
+
 /// Pede o endereço e entrega a resposta em partes.
 fn receber(endereco: &str, mut usar: impl FnMut(&[u8]) -> Result<(), String>) -> Result<(), String> {
     let url = Url::parse(endereco).ok().filter(|u| u.scheme() == "https").ok_or(ESTRANHO)?;

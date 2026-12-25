@@ -16,6 +16,7 @@ use windows::Win32::System::SystemInformation::{GetLocalTime, GetSystemTime};
 
 use crate::banco::{Banco, Resultado};
 use crate::mascote::Controle;
+use crate::voz::Fala;
 
 /// O que a linha de execução da agenda, o painel e o Pingo dizem um ao outro.
 struct Quadro {
@@ -56,12 +57,14 @@ pub fn mudou() {
 }
 
 /// O que o Pingo deve dizer agora. O texto é feito na hora porque ele pode ter ficado escondido.
-pub fn recado() -> Option<String> {
+pub fn recado() -> Option<(Fala, String)> {
     let mut quadro = quadro();
-    let texto = contas::recado(&quadro.pendentes, agora())?;
+    let agora = agora();
+    let texto = contas::recado(&quadro.pendentes, agora)?;
+    let fala = if contas::na_hora(&quadro.pendentes, agora) { Fala::Lembrete } else { Fala::Compromisso };
     let quando = quadro.conferido_em;
     quadro.no_balao = quadro.pendentes.iter().map(|p| (p.id.clone(), quando)).collect();
-    Some(texto)
+    Some((fala, texto))
 }
 
 /// A pessoa viu o balão, ou teve tempo para isso: não avisa mais.
@@ -139,7 +142,7 @@ fn sincronizar(arquivo: &Path, vistos: &[(String, i64)]) -> Resultado<Vec<Compro
     banco.compromissos()
 }
 
-fn agora() -> Agora {
+pub fn agora() -> Agora {
     let utc = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
     let (greenwich, local) = unsafe { (GetSystemTime(), GetLocalTime()) };
     // Lidos um depois do outro, podem diferir por um instante; os fusos são em minutos inteiros.

@@ -1,7 +1,8 @@
-// Folha de conferência: ?q=andar:0.2:0.95,parado:0:0.4&fundo=claro
+// Folha de conferência: ?q=andar:0.2:0.95,parado:0:0.4&fundo=claro&roupa=natal
 import { ANIMACOES } from './animacoes';
 import { criarCamera, criarCena, criarRenderizador } from './cena';
 import { criarPingo } from './modelo';
+import { vestirRoupa, type Roupa } from './roupas';
 const par = new URLSearchParams(location.search);
 const esc = Number(par.get('e') ?? 1.6);
 const p = criarPingo(), r = criarRenderizador();
@@ -14,6 +15,7 @@ for (const q of par.get('q')!.split(',')) {
   const [n, u, g] = q.split(':');
   p.giro.rotation.y = Number(g ?? ANIMACOES[n].giro);
   ANIMACOES[n].pose(p, Number(u));
+  vestirRoupa(p, par.get('roupa') as Roupa | null);
   r.render(cena, cam);
   const i = new Image(); i.src = r.domElement.toDataURL(); i.style.width = 300 * esc + 'px'; i.style.verticalAlign = 'top';
   document.body.append(i);

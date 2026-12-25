@@ -1,7 +1,7 @@
 // Prepara o whisper-cli.exe, que transforma a fala em texto e vai dentro do instalador.
 // Baixa o código do whisper.cpp numa edição fixa e compila sem depender de nada instalado.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,6 +26,17 @@ function cmake() {
   const vs = ler(vswhere, "-latest", "-products", "*", "-property", "installationPath");
   const dele = join(vs, onde);
   return existsSync(dele) ? dele : "cmake";
+}
+
+/**
+ * O Windows entrega os textos ao programa na codificação antiga, e os acentos da dica e das pastas chegariam
+ * quebrados. Com o manifesto, tudo é UTF-8.
+ */
+function falarUtf8(exe) {
+  const kits = join(process.env["ProgramFiles(x86)"], "Windows Kits", "10", "bin");
+  const mt = readdirSync(kits).sort().reverse().map((versao) => join(kits, versao, "x64", "mt.exe")).find(existsSync);
+  if (!mt) throw new Error(`Não achei o mt.exe em ${kits}: ele vem com o SDK do Windows.`);
+  rodar(mt, "-nologo", "-manifest", join(raiz, "src-tauri", "instalador", "utf8.manifest"), `-updateresource:${exe};#1`);
 }
 
 if (!existsSync(pronto)) {
@@ -57,4 +68,5 @@ if (!existsSync(pronto)) {
   copyFileSync(join(obra, "bin", "Release", "whisper-cli.exe"), pronto);
 }
 copyFileSync(pronto, destino);
+falarUtf8(destino);
 console.log(`Ouvido pronto: ${destino}`);

@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "sprites": "node scripts/gerar.mjs",
+    "roupas": "node scripts/roupas.mjs",
     "checar": "tsc --noEmit",
     "foto": "node scripts/foto.mjs"
   },
