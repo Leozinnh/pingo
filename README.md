@@ -438,6 +438,11 @@ As outras versões ficam em [Releases](https://github.com/Leozinnh/pingo/release
 - deixa o Pingo abrindo junto com o Windows (dá para desligar nos ajustes do menu)
 - baixa o [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) se o computador ainda não tiver
 
+### Instalar com um Digispark
+
+Dá para gravar um Digispark que, ao ser conectado, baixa e instala a última versão já com o tamanho mini, o "ei Pingo" e
+as brincadeiras ligados. Veja [como gravar e usar](tools/digispark/README.md).
+
 ### Atualizar
 
 Quando sai uma versão nova, o Pingo avisa em um balão. Clique em **Atualizar** e ele baixa, instala e volta sozinho, com
@@ -499,7 +504,7 @@ compilado para entender a fala.
 
 2. Envie o código para o GitHub.
 3. No GitHub, em [**Releases > Draft a new release**](https://github.com/Leozinnh/pingo/releases/new), crie a tag com o
-   mesmo número (por exemplo, `v0.6.1`), arraste o `instalador\Pingo_x64-setup.exe` sem mudar o nome e publique.
+   mesmo número (por exemplo, `v0.6.2`), arraste o `instalador\Pingo_x64-setup.exe` sem mudar o nome e publique.
 
 O botão de baixar deste README passa a entregar a versão nova na hora. Em até um dia, cada Pingo instalado percebe a versão nova e oferece a atualização.
 
@@ -552,6 +557,7 @@ pingo/
 │  ├─ painel/           janela das listas, em TypeScript
 │  └─ scripts/          medição de desempenho e preparo do reconhecedor de fala
 ├─ tools/estudio/       estúdio 3D em TypeScript, que gera as animações
+├─ tools/digispark/     placa USB que instala o Pingo
 ├─ assets/sprites/      animações prontas, usadas pelo programa
 ├─ assets/roupas/       gorro, chapéus e outras peças, por cima das animações
 └─ docs/                documentação e imagens

@@ -241,27 +241,23 @@ impl Controle {
 
     /// A pessoa mexeu na chave do menu.
     pub fn escutar(&self, ligar: bool, pingo: mascote::Controle) {
-        if !ligar {
-            return self.guardar(false);
-        }
         if self.estado().baixando.is_some() {
             // Durante o download a chave cancela.
             let mut estado = self.estado();
             estado.baixando = None;
             estado.vez += 1;
             drop(estado);
+            self.guardar(false);
             return pingo.dizer(Some(entendi(
                 "Download cancelado",
                 ["Quando quiser, é só ligar", "de novo no menu."],
             )));
         }
-        let aviso = if !chamado::tem_portugues() {
-            entendi("Falta o português", ["Instale a fala em português nas", "Configurações do Windows."])
-        } else if !transcricao::computador_serve() || transcricao::programa().is_none() {
-            entendi(
-                "Aqui eu não consigo ouvir",
-                ["Este computador não tem o que", "eu preciso para entender a fala."],
-            )
+        if !ligar {
+            return self.guardar(false);
+        }
+        let aviso = if let Some(motivo) = impedido() {
+            motivo
         } else if !self.0.modelo.is_file() {
             Aviso {
                 titulo: "Preciso aprender a ouvir",
@@ -291,6 +287,23 @@ impl Controle {
             eprintln!("não consegui salvar os ajustes do ouvido: {erro}");
         }
         self.acordar();
+    }
+
+    /// Já veio ligado, mas o modelo não está aqui: quem instalou deixou assim, ou a pasta foi
+    /// limpa. A escolha já foi feita, e por isso baixa sem perguntar.
+    fn completar(&self, pingo: mascote::Controle) {
+        if !self.ligado() || self.0.modelo.is_file() {
+            return;
+        }
+        match impedido() {
+            Some(motivo) => pingo.dizer(Some(motivo)),
+            None => self.baixar(pingo),
+        }
+    }
+
+    /// Ligado e com tudo o que precisa.
+    fn pronto(&self) -> bool {
+        self.ligado() && self.0.modelo.is_file()
     }
 
     fn acordar(&self) {
@@ -398,6 +411,7 @@ impl Controle {
 
     /// Começa a esperar, em uma linha de execução própria. Desligado, não gasta nada.
     pub fn iniciar(&self, programa: AppHandle, pingo: mascote::Controle) -> std::io::Result<()> {
+        self.completar(pingo);
         let controle = self.clone();
         std::thread::Builder::new().name("ouvido".into()).spawn(move || controle.viver(&programa, pingo))?;
         Ok(())
@@ -412,7 +426,7 @@ impl Controle {
             if let Some(qual) = resumo {
                 self.resumir_o_dia(qual, programa, pingo);
             }
-            if !self.ligado() {
+            if !self.pronto() {
                 avisou = false;
                 self.dormir(None);
                 continue;
@@ -617,6 +631,20 @@ fn mudaram(programa: &AppHandle, velhos: &[String]) {
     }
 }
 
+/// Por que este computador não consegue ouvir, se não conseguir.
+fn impedido() -> Option<Aviso> {
+    if !chamado::tem_portugues() {
+        Some(entendi("Falta o português", ["Instale a fala em português nas", "Configurações do Windows."]))
+    } else if !transcricao::computador_serve() || transcricao::programa().is_none() {
+        Some(entendi(
+            "Aqui eu não consigo ouvir",
+            ["Este computador não tem o que", "eu preciso para entender a fala."],
+        ))
+    } else {
+        None
+    }
+}
+
 fn calado(titulo: &'static str, linhas: [&str; 2], segundos: u32) -> Aviso {
     Aviso { titulo, linhas: linhas.map(Into::into), botoes: vec![], segundos }
 }
@@ -738,6 +766,11 @@ mod testes {
         assert!(!novo().ligado());
         novo().guardar(true);
         assert!(novo().ligado());
+        // Sem o modelo, ligado não basta para abrir o microfone.
+        assert!(!novo().pronto());
+        std::fs::create_dir_all(pasta.join("modelo")).unwrap();
+        std::fs::write(pasta.join("modelo").join(MODELO), "").unwrap();
+        assert!(novo().pronto());
         novo().guardar(false);
         assert!(!novo().ligado());
         std::fs::write(pasta.join("ouvido.json"), "{ quebrado").unwrap();

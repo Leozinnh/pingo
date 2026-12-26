@@ -1,0 +1,58 @@
+# Instalar o Pingo com um Digispark
+
+Um [Digispark](https://github.com/digistump/DigistumpArduino) (a plaquinha USB com ATtiny85) se passa por teclado. Ao ser
+conectado, ele abre o Executar do Windows e digita um comando que baixa e instala a **última versão** do Pingo publicada
+no GitHub. A placa guarda só o comando, então não precisa ser gravada de novo a cada versão.
+
+Antes de instalar, a tela mostra o que vai mudar e espera um **Enter** de quem está no computador. O Pingo começa assim:
+
+| Ajuste | Como fica |
+|---|---|
+| Tamanho | mini |
+| "Ei Pingo" (microfone) | ligado; ele baixa sozinho os 190 MB do reconhecedor de fala |
+| Brincadeiras | ligadas |
+| Bagunça quando você sai | ligada |
+
+O resto fica no padrão, e quem já tem o Pingo mantém as listas e os outros ajustes. Quem instala pelo site continua
+começando com o microfone desligado.
+
+## Gravar a placa
+
+Só na primeira vez:
+
+1. No [Arduino IDE](https://www.arduino.cc/en/software), abra **Arquivo > Preferências** e cole em **URLs adicionais para
+   gerenciadores de placas**:
+
+   ```text
+   https://raw.githubusercontent.com/digistump/arduino-boards-index/master/package_digistump_index.json
+   ```
+
+2. Em **Ferramentas > Placa > Gerenciador de placas**, procure **Digistump AVR Boards** e instale.
+3. Baixe os [drivers](https://github.com/digistump/DigistumpArduino/releases/download/1.6.7/Digistump.Drivers.zip), extraia
+   e abra o instalador que vem dentro (`Install Drivers`).
+
+Depois:
+
+1. Abra o [`instalar-pingo.ino`](instalar-pingo/instalar-pingo.ino) e escolha a placa **Digispark (Default - 16.5mhz)**.
+2. Com o Digispark **fora** do computador, clique em **Enviar**. Conecte só quando aparecer `Plug in device now`.
+3. Quando terminar, tire a placa: em alguns segundos ela começa a digitar neste computador também.
+
+O programa vem pronto para o teclado brasileiro (ABNT2). Para o americano, tire as barras da linha
+`// #define TECLADO_AMERICANO`.
+
+## Usar
+
+1. Deixe o Caps Lock desligado, conecte a placa e não mexa no teclado por uns 10 segundos.
+2. Leia a tela e aperte **Enter**.
+3. Quando o LED piscar, ela já digitou e pode ser tirada. Conectada de novo, ela digita de novo.
+
+Use só em computadores seus ou com a permissão do dono, principalmente os da empresa.
+
+## Se não funcionar
+
+| O que aparece | O que fazer |
+|---|---|
+| O comando sai com letras trocadas | Confira o Caps Lock e o tipo de teclado |
+| Nada é digitado na primeira vez | O Windows ainda estava reconhecendo a placa; tire e conecte de novo |
+| "404" ou "Não Localizado" | Ainda não há versão publicada em [Releases](https://github.com/Leozinnh/pingo/releases) |
+| O antivírus ou a empresa bloqueia | Instale pelo [caminho normal](../../README.md#instalar) |
