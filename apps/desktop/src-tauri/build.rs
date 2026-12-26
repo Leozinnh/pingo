@@ -34,6 +34,19 @@ const COMANDOS: &[&str] = &[
     "epoca",
     "epoca_vestir",
     "epoca_aniversario",
+    "dev",
+    "dev_comando",
+    "dev_ajustar",
+    "dev_pasta_juntar",
+    "dev_pasta_tirar",
+    "dev_github",
+    "dev_abrir",
+    "visita_entrar",
+    "visita_convite",
+    "visita_aceitar",
+    "visita_mandar",
+    "visita_tirar",
+    "visita_sair",
 ];
 
 fn main() {

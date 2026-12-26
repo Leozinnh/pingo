@@ -394,6 +394,8 @@ export interface Animacao {
   avanco?: number;
   /** Compressão das folhas, de 0 a 1 (sem isso, a do gerador). Movimento rápido aguenta menos. */
   qualidade?: number;
+  /** O que sai voando para a tela: o último quadro em que a peça ainda aparece aqui, e o raio dela em escala 1. */
+  solta?: { quadros: number[]; peca: (p: Pingo) => { o: THREE.Object3D; raio: number } };
 }
 
 export const ANIMACOES: Record<string, Animacao> = {

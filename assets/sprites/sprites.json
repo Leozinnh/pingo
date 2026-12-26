@@ -691,5 +691,149 @@
       "x": 66,
       "y": 175.31
     }
+  },
+  "bolhas-dir": {
+    "largura": 122,
+    "altura": 175,
+    "colunas": 10,
+    "quadros": 60,
+    "fps": 20,
+    "repete": true,
+    "giro": 0.72,
+    "ancora": {
+      "x": 53,
+      "y": 171.31
+    },
+    "solta": [
+      {
+        "quadro": 25,
+        "x": 56.19,
+        "y": -93.41,
+        "raio": 10.4
+      },
+      {
+        "quadro": 29,
+        "x": 58.12,
+        "y": -90,
+        "raio": 10.4
+      },
+      {
+        "quadro": 33,
+        "x": 58.12,
+        "y": -90,
+        "raio": 10.4
+      },
+      {
+        "quadro": 37,
+        "x": 58.12,
+        "y": -90,
+        "raio": 10.4
+      },
+      {
+        "quadro": 41,
+        "x": 58.12,
+        "y": -90,
+        "raio": 10.4
+      },
+      {
+        "quadro": 45,
+        "x": 58.12,
+        "y": -90,
+        "raio": 10.4
+      }
+    ]
+  },
+  "bolhas-esq": {
+    "largura": 122,
+    "altura": 175,
+    "colunas": 10,
+    "quadros": 60,
+    "fps": 20,
+    "repete": true,
+    "giro": -0.72,
+    "ancora": {
+      "x": 69,
+      "y": 171.31
+    },
+    "solta": [
+      {
+        "quadro": 25,
+        "x": -56.19,
+        "y": -93.41,
+        "raio": 10.4
+      },
+      {
+        "quadro": 29,
+        "x": -58.12,
+        "y": -90,
+        "raio": 10.4
+      },
+      {
+        "quadro": 33,
+        "x": -58.12,
+        "y": -90,
+        "raio": 10.4
+      },
+      {
+        "quadro": 37,
+        "x": -58.12,
+        "y": -90,
+        "raio": 10.4
+      },
+      {
+        "quadro": 41,
+        "x": -58.12,
+        "y": -90,
+        "raio": 10.4
+      },
+      {
+        "quadro": 45,
+        "x": -58.12,
+        "y": -90,
+        "raio": 10.4
+      }
+    ]
+  },
+  "bola": {
+    "largura": 120,
+    "altura": 216,
+    "colunas": 9,
+    "quadros": 44,
+    "fps": 24,
+    "repete": false,
+    "giro": 0,
+    "ancora": {
+      "x": 60,
+      "y": 212.31
+    },
+    "solta": [
+      {
+        "quadro": 25,
+        "x": 0,
+        "y": -183.11,
+        "raio": 28.08
+      }
+    ]
+  },
+  "aviaozinho": {
+    "largura": 147,
+    "altura": 179,
+    "colunas": 8,
+    "quadros": 44,
+    "fps": 24,
+    "repete": false,
+    "giro": 0.15,
+    "ancora": {
+      "x": 65,
+      "y": 174.31
+    },
+    "solta": [
+      {
+        "quadro": 27,
+        "x": 6,
+        "y": -154.98,
+        "raio": 22.88
+      }
+    ]
   }
 }

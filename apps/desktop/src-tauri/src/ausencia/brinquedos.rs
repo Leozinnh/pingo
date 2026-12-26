@@ -7,8 +7,8 @@
 use std::cell::Cell;
 use std::f64::consts::{PI, TAU};
 use std::rc::Rc;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::POINT;
@@ -35,28 +35,58 @@ pub struct Placar {
     pub total: u32,
 }
 
+/// Algo que acabou de sair da asa do Pingo, em pixels da tela.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Saida {
+    pub x: f64,
+    pub y: f64,
+    /// O tamanho que tinha na asa.
+    pub raio: f64,
+    /// -1 se vai para a esquerda, 1 se vai para a direita.
+    pub lado: f64,
+}
+
+/// O que ele soltou desde a última olhada.
+#[derive(Default)]
+pub struct Soltos {
+    pub saidas: Vec<Saida>,
+    /// Não vem mais nada.
+    pub acabou: bool,
+}
+
 /// Mais liso que a bagunça da ausência: aqui há alguém olhando de perto.
 const QUADRO: Duration = Duration::from_millis(16);
 /// Teclas seguidas que valem como "voltei a trabalhar".
 const TECLAS: u32 = 4;
+/// Segundos sem sair nada até desistir de esperar.
+const DESISTIR: f64 = 10.0;
+/// Segundos em que o desenho do Pingo ainda mostra o que acabou de sair da asa. Até lá a bola e o
+/// aviãozinho esperam no lugar, para não aparecerem dois.
+const AINDA_NA_ASA: f64 = 1.0 / 24.0;
 
 static PLACAR: Mutex<Option<Placar>> = Mutex::new(None);
 static NA_TELA: AtomicBool = AtomicBool::new(false);
 static GUARDAR: AtomicBool = AtomicBool::new(false);
+static ASA: Mutex<Soltos> = Mutex::new(Soltos { saidas: Vec::new(), acabou: false });
 
-/// Solta um brinquedo a partir deste ponto da tela, no monitor em que ele fica. `chao` é onde o
-/// Pingo pisa. Falso se já houver outro espetáculo acontecendo.
+fn asa() -> MutexGuard<'static, Soltos> {
+    ASA.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Prepara a tela para um brinquedo, no monitor em que fica este ponto. Nada aparece até o Pingo
+/// soltar alguma coisa: ver `saiu_da_asa`. `chao` é onde ele pisa. Falso se já houver outro espetáculo acontecendo.
 pub fn soltar(brinquedo: Brinquedo, de: (f64, f64), chao: f64) -> bool {
     if !mascote::telas_cheias().is_empty() || EM_SHOW.swap(true, Ordering::Relaxed) {
         return false;
     }
     GUARDAR.store(false, Ordering::Relaxed);
+    *asa() = Soltos::default();
     placar();
     NA_TELA.store(true, Ordering::Relaxed);
     let brincar = move || {
         por_monitor();
         let placar = encenar(brinquedo, de, chao);
-        *PLACAR.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = placar;
+        *PLACAR.lock().unwrap_or_else(PoisonError::into_inner) = placar;
         EM_SHOW.store(false, Ordering::Relaxed);
         NA_TELA.store(false, Ordering::Relaxed);
     };
@@ -66,6 +96,16 @@ pub fn soltar(brinquedo: Brinquedo, de: (f64, f64), chao: f64) -> bool {
         NA_TELA.store(false, Ordering::Relaxed);
     }
     abriu
+}
+
+/// Isto saiu da asa agora, e daqui em diante voa sozinho.
+pub fn saiu_da_asa(saida: Saida) {
+    asa().saidas.push(saida);
+}
+
+/// O Pingo já soltou tudo o que ia soltar, ou foi interrompido.
+pub fn parou_de_soltar() {
+    asa().acabou = true;
 }
 
 /// Tira o brinquedo da tela, sem placar.
@@ -80,7 +120,7 @@ pub fn na_tela() -> bool {
 
 /// O resultado do último, uma vez só.
 pub fn placar() -> Option<Placar> {
-    PLACAR.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()
+    PLACAR.lock().unwrap_or_else(PoisonError::into_inner).take()
 }
 
 fn encenar(brinquedo: Brinquedo, (x, y): (f64, f64), chao: f64) -> Option<Placar> {
@@ -93,7 +133,13 @@ fn encenar(brinquedo: Brinquedo, (x, y): (f64, f64), chao: f64) -> Option<Placar
     let (cx, cy) = (monitor.tudo.left as f64, monitor.tudo.top as f64);
     let mesa = Mesa {
         lugar: lugar(monitor),
-        de: (x - cx, y - cy),
+        asa: Box::new(move || {
+            let mut soltos = std::mem::take(&mut *asa());
+            soltos.saidas.iter_mut().for_each(|s| (s.x, s.y) = (s.x - cx, s.y - cy));
+            soltos
+        }),
+        espera: 0.0,
+        fechada: false,
         chao: chao - cy,
         placar: Rc::new(Cell::new(Placar { brinquedo, pontos: 0, total: 0 })),
         ponteiro: Box::new(move || {
@@ -150,13 +196,25 @@ impl Vigia {
 /// O que todo brinquedo precisa saber, em pixels do monitor.
 pub struct Mesa {
     pub lugar: Lugar,
-    pub de: (f64, f64),
+    /// O que saiu da asa do Pingo desde a última vez.
+    pub asa: Box<dyn FnMut() -> Soltos>,
+    /// Segundos sem sair nada.
+    espera: f64,
+    /// Não sai mais nada.
+    fechada: bool,
     pub chao: f64,
     pub placar: Rc<Cell<Placar>>,
     pub ponteiro: Box<dyn Fn() -> (f64, f64)>,
 }
 
 impl Mesa {
+    fn receber(&mut self, dt: f64) -> Vec<Saida> {
+        let Soltos { saidas, acabou } = (self.asa)();
+        self.espera = if saidas.is_empty() { self.espera + dt } else { 0.0 };
+        self.fechada |= acabou || self.espera > DESISTIR;
+        saidas
+    }
+
     fn marcar(&self, pontos: u32, total: u32) {
         self.placar.set(Placar { pontos, total, ..self.placar.get() });
     }
@@ -168,6 +226,11 @@ pub fn nova(brinquedo: Brinquedo, mesa: Mesa, sorte: Sorte) -> Box<dyn Cena> {
         Brinquedo::Bola => Box::new(Bola::nova(mesa)),
         Brinquedo::Aviao => Box::new(Aviao::novo(mesa, sorte)),
     }
+}
+
+/// De 0 a 1, rápido no começo.
+fn crescer(t: f64, dura: f64) -> f64 {
+    1.0 - (1.0 - (t / dura).clamp(0.0, 1.0)).powi(2)
 }
 
 /// Pedacinhos que se espalham a partir de um ponto e somem.
@@ -199,9 +262,14 @@ fn passar_estouros(estouros: &mut Vec<Estouro>, dt: f64) {
 
 // ---------------------------------------------------------------- bolhas
 
-const QUANTAS_BOLHAS: u32 = 18;
-/// Segundos entre uma bolha e a próxima.
-const SOPRO: f64 = 0.3;
+/// Tamanhos em que a bolha é desenhada, do que cabe na argola ao maior.
+const RAIOS: [f64; 13] = [5.0, 8.0, 10.0, 13.0, 17.0, 21.0, 24.0, 28.0, 33.0, 38.0, 43.0, 49.0, 56.0];
+/// Até onde uma bolha pode crescer.
+const CRESCIDAS: [f64; 4] = [24.0, 33.0, 43.0, 56.0];
+/// Segundos até a brisa acabar de empurrá-la.
+const PEGA_O_VENTO: f64 = 0.9;
+/// Segundos que ela leva para crescer depois de se soltar.
+const CRESCE_A_BOLHA: f64 = 0.45;
 
 struct Bolha {
     x: f64,
@@ -209,8 +277,11 @@ struct Bolha {
     vx: f64,
     vy: f64,
     raio: f64,
-    /// Qual dos desenhos prontos ela usa.
-    tamanho: usize,
+    /// O raio com que saiu da argola, e o que vai ter.
+    cresce: (f64, f64),
+    idade: f64,
+    /// A brisa que a leva embora da argola.
+    vento: f64,
     fase: f64,
 }
 
@@ -228,8 +299,7 @@ struct Bolhas {
 
 impl Bolhas {
     fn novas(mesa: Mesa, sorte: Sorte) -> Bolhas {
-        let prontas = [24.0, 33.0, 43.0, 56.0].map(|raio| desenhar_bolha(raio * mesa.lugar.e)).into();
-        mesa.marcar(0, QUANTAS_BOLHAS);
+        let prontas = RAIOS.map(|raio| desenhar_bolha(raio * mesa.lugar.e)).into();
         Bolhas { mesa, sorte, t: 0.0, sopradas: 0, estouradas: 0, prontas, voando: vec![], estouros: vec![] }
     }
 }
@@ -268,29 +338,19 @@ impl Cena for Bolhas {
     fn avancar(&mut self, dt: f64, _: &mut Papel) {
         self.t += dt;
         let Lugar { l, a, e } = self.mesa.lugar;
-        while self.sopradas < QUANTAS_BOLHAS && self.t > self.sopradas as f64 * SOPRO + 0.6 {
-            self.sopradas += 1;
-            let tamanho = (self.sorte.fracao() * self.prontas.len() as f64) as usize;
-            // Para o lado em que há mais tela.
-            let lado = if self.mesa.de.0 > l / 2.0 { -1.0 } else { 1.0 };
-            self.voando.push(Bolha {
-                x: self.mesa.de.0 + lado * 14.0 * e,
-                y: self.mesa.de.1,
-                vx: lado * self.sorte.entre(0.06, 0.62) * l,
-                vy: -self.sorte.entre(50.0, 190.0) * e,
-                raio: self.prontas[tamanho].2,
-                tamanho,
-                fase: self.sorte.fracao() * TAU,
-            });
-        }
         let (px, py) = (self.mesa.ponteiro)();
         let mut fica = Vec::new();
         for mut b in self.voando.drain(..) {
+            b.idade += dt;
+            b.raio = b.cresce.0 + (b.cresce.1 - b.cresce.0) * crescer(b.idade, CRESCE_A_BOLHA);
             // O sopro perde força, e ela passa a subir devagar.
             let freio = (-dt * 0.9).exp();
             b.vx *= freio;
+            if b.idade < PEGA_O_VENTO {
+                b.vx += b.vento * dt / PEGA_O_VENTO;
+            }
             b.vy = b.vy * freio - (1.0 - freio) * (46.0 + 900.0 / (b.raio / e)) * e;
-            b.x += (b.vx + (self.t * 1.4 + b.fase).sin() * 26.0 * e) * dt;
+            b.x += (b.vx + (self.t * 1.4 + b.fase).sin() * 26.0 * e * (b.idade / 0.6).min(1.0)) * dt;
             b.y += b.vy * dt;
             if b.x < b.raio || b.x > l - b.raio {
                 b.vx = -b.vx * 0.6;
@@ -307,13 +367,31 @@ impl Cena for Bolhas {
             }
         }
         self.voando = fica;
+        // As novas entram depois: aparecem primeiro onde a argola as deixou.
+        for s in self.mesa.receber(dt) {
+            self.sopradas += 1;
+            let crescida = CRESCIDAS[(self.sorte.fracao() * CRESCIDAS.len() as f64) as usize] * e;
+            self.voando.push(Bolha {
+                x: s.x,
+                y: s.y,
+                vx: s.lado * 220.0 * e,
+                vy: -self.sorte.entre(30.0, 90.0) * e,
+                raio: s.raio,
+                cresce: (s.raio, crescida),
+                idade: 0.0,
+                vento: s.lado * self.sorte.entre(0.02, 0.55) * l,
+                fase: self.sorte.fracao() * TAU,
+            });
+        }
         passar_estouros(&mut self.estouros, dt);
-        self.mesa.marcar(self.estouradas, QUANTAS_BOLHAS);
+        self.mesa.marcar(self.estouradas, self.sopradas);
     }
 
     fn frente(&mut self, papel: &mut Papel, _: &mut Elenco) {
         for b in &self.voando {
-            let (imagem, lado, _) = &self.prontas[b.tamanho];
+            let longe = |p: &&(Vec<u8>, usize, f64)| (p.2 - b.raio).abs();
+            let pronta = self.prontas.iter().min_by(|p, q| longe(p).total_cmp(&longe(q)));
+            let Some((imagem, lado, _)) = pronta else { continue };
             let canto = |v: f64| (v - *lado as f64 / 2.0).round() as i32;
             papel.carimbo(imagem, *lado, canto(b.x), canto(b.y), 1.0);
         }
@@ -321,7 +399,7 @@ impl Cena for Bolhas {
     }
 
     fn acabou(&self) -> bool {
-        self.sopradas == QUANTAS_BOLHAS && self.voando.is_empty() && self.estouros.is_empty()
+        self.mesa.fechada && self.voando.is_empty() && self.estouros.is_empty()
     }
 
     fn quadro(&self) -> Duration {
@@ -341,7 +419,10 @@ const QUEDAS: u32 = 3;
 
 struct Bola {
     mesa: Mesa,
+    /// O raio com que saiu das asas. Antes disso ela não existe.
+    saiu: Option<f64>,
     raio: f64,
+    /// Segundos desde que saiu.
     t: f64,
     x: f64,
     y: f64,
@@ -360,18 +441,16 @@ struct Bola {
 
 impl Bola {
     fn nova(mesa: Mesa) -> Bola {
-        let Lugar { l, e, .. } = mesa.lugar;
-        let lado = if mesa.de.0 > l / 2.0 { -1.0 } else { 1.0 };
-        let ponteiro = (mesa.ponteiro)();
         Bola {
-            raio: 46.0 * e,
-            t: 0.0,
-            x: mesa.de.0,
-            y: mesa.de.1,
-            vx: lado * 330.0 * e,
-            vy: -1050.0 * e,
+            saiu: None,
+            raio: 0.0,
+            t: -AINDA_NA_ASA,
+            x: 0.0,
+            y: 0.0,
+            vx: 0.0,
+            vy: 0.0,
             giro: 0.0,
-            ponteiro,
+            ponteiro: (mesa.ponteiro)(),
             espera: 0.0,
             seguidos: 0,
             melhor: 0,
@@ -422,8 +501,21 @@ impl Bola {
 
 impl Cena for Bola {
     fn avancar(&mut self, dt: f64, _: &mut Papel) {
-        self.t += dt;
         let Lugar { l, e, .. } = self.mesa.lugar;
+        let saida = self.mesa.receber(dt).pop();
+        let Some(saiu) = self.saiu else {
+            self.ponteiro = (self.mesa.ponteiro)();
+            if let Some(s) = saida {
+                (self.saiu, self.raio, self.x, self.y) = (Some(s.raio), s.raio, s.x, s.y);
+                (self.vx, self.vy) = (s.lado * 330.0 * e, -1050.0 * e);
+            }
+            return;
+        };
+        self.t += dt;
+        if self.t < 0.0 {
+            return;
+        }
+        self.raio = saiu + (46.0 * e - saiu) * crescer(self.t, 0.35);
         let ninguem = self.melhor == 0 && self.t > ESPERA_ALGUEM;
         self.saindo |= ninguem || self.t > PARTIDA || self.quedas >= QUEDAS;
         if self.saindo {
@@ -459,6 +551,9 @@ impl Cena for Bola {
     }
 
     fn frente(&mut self, papel: &mut Papel, _: &mut Elenco) {
+        if self.saiu.is_none() {
+            return;
+        }
         let (e, r) = (self.mesa.lugar.e, self.raio);
         let alto = ((self.mesa.chao - r - self.y) / (600.0 * e)).clamp(0.0, 1.0);
         let sombra = r * (0.85 - 0.45 * alto);
@@ -503,6 +598,9 @@ impl Cena for Bola {
     }
 
     fn acabou(&self) -> bool {
+        if self.saiu.is_none() {
+            return self.mesa.fechada;
+        }
         self.saindo && (self.x < -2.0 * self.raio || self.x > self.mesa.lugar.l + 2.0 * self.raio)
     }
 
@@ -518,10 +616,17 @@ const VOO: f64 = 22.0;
 /// Quantas vezes ele consegue escapar do ponteiro.
 const FOLEGO: u32 = 4;
 const DURA_O_DRIBLE: f64 = 0.55;
+/// Do meio ao bico do aviãozinho.
+const BICO_DO_AVIAO: f64 = 33.0 * 1.25;
+/// Para onde aponta o bico quando sai da asa: para cima, um pouco para a esquerda.
+const SAI_DA_ASA: f64 = -PI / 2.0 - 0.45;
 
 struct Aviao {
     mesa: Mesa,
     sorte: Sorte,
+    /// O tamanho com que saiu da asa, em relação ao normal. Antes disso ele não existe.
+    saiu: Option<f64>,
+    /// Segundos desde que saiu.
     t: f64,
     x: f64,
     y: f64,
@@ -538,19 +643,17 @@ struct Aviao {
 }
 
 impl Aviao {
-    fn novo(mesa: Mesa, mut sorte: Sorte) -> Aviao {
-        let (x, y) = mesa.de;
+    fn novo(mesa: Mesa, sorte: Sorte) -> Aviao {
         mesa.marcar(0, 1);
-        let meta = destino(&mesa.lugar, &mut sorte);
-        let rumo = (meta.1 - y).atan2(meta.0 - x).clamp(-PI, PI);
         Aviao {
             mesa,
             sorte,
-            t: 0.0,
-            x,
-            y,
-            rumo,
-            meta,
+            saiu: None,
+            t: -AINDA_NA_ASA,
+            x: 0.0,
+            y: 0.0,
+            rumo: SAI_DA_ASA,
+            meta: (0.0, 0.0),
             folego: FOLEGO,
             drible: (0.0, 1.0),
             rastro: vec![],
@@ -587,7 +690,8 @@ impl Aviao {
         } else if f64::hypot(self.meta.0 - self.x, self.meta.1 - self.y) < 130.0 * e {
             self.meta = destino(&self.mesa.lugar, &mut self.sorte);
         }
-        let mut velocidade = 330.0 * e;
+        // Sai com o impulso do arremesso.
+        let mut velocidade = 330.0 * e * (1.0 + 0.9 * (-2.5 * self.t).exp());
         if self.drible.0 > 0.0 {
             velocidade *= 1.9;
             self.rumo += self.drible.1 * 4.6 * dt;
@@ -617,7 +721,22 @@ fn destino(lugar: &Lugar, sorte: &mut Sorte) -> (f64, f64) {
 
 impl Cena for Aviao {
     fn avancar(&mut self, dt: f64, _: &mut Papel) {
+        let saida = self.mesa.receber(dt).pop();
+        if self.saiu.is_none() {
+            if let Some(s) = saida {
+                let Lugar { l, a, e } = self.mesa.lugar;
+                self.saiu = Some(s.raio / (BICO_DO_AVIAO * e));
+                (self.x, self.y) = (s.x, s.y);
+                let longe = self.sorte.entre(0.25, 0.4) * l;
+                let x = (s.x + s.lado * longe).clamp(0.12 * l, 0.88 * l);
+                self.meta = (x, self.sorte.entre(0.15, 0.4) * a);
+            }
+            return;
+        }
         self.t += dt;
+        if self.t < 0.0 {
+            return;
+        }
         match &mut self.pego {
             // Pego, ele cai girando devagar.
             Some(t) => {
@@ -631,6 +750,7 @@ impl Cena for Aviao {
     }
 
     fn frente(&mut self, papel: &mut Papel, _: &mut Elenco) {
+        let Some(saiu) = self.saiu else { return };
         let e = self.mesa.lugar.e;
         if self.pego.is_none() {
             for (i, &(x, y)) in self.rastro.iter().enumerate().filter(|(i, _)| i % 2 == 0) {
@@ -641,10 +761,11 @@ impl Cena for Aviao {
         }
         let some = self.pego.map_or(1.0, |t| 1.0 - (t / 0.7).min(1.0));
         let (sen, cos) = self.rumo.sin_cos();
+        let tamanho = 1.25 * e * (saiu + (1.0 - saiu) * crescer(self.t, 0.4));
         // Nunca de cabeça para baixo.
         let vira = if self.rumo.cos() < 0.0 { -1.0 } else { 1.0 };
         let ponto = |(u, v): (f64, f64)| {
-            let (u, v) = (u * 1.25 * e, v * 1.25 * e * vira);
+            let (u, v) = (u * tamanho, v * tamanho * vira);
             (self.x + u * cos - v * sen, self.y + u * sen + v * cos)
         };
         // Uma beirada azul por baixo separa o papel branco de um fundo branco.
@@ -660,6 +781,9 @@ impl Cena for Aviao {
     }
 
     fn acabou(&self) -> bool {
+        if self.saiu.is_none() {
+            return self.mesa.fechada;
+        }
         let folga = 80.0 * self.mesa.lugar.e;
         match self.pego {
             Some(t) => t > 0.8,
@@ -675,8 +799,62 @@ impl Cena for Aviao {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::mascote::{Anim, Folha, Lado, cores_rgb};
 
     const DT: f64 = 1.0 / 60.0;
+    /// Onde o Pingo pisa.
+    const PES: (f64, f64) = (1700.0, 1032.0);
+
+    /// O gesto de cada brinquedo, e quantas vezes ele o repete.
+    fn gesto(brinquedo: Brinquedo) -> (Anim, usize) {
+        match brinquedo {
+            Brinquedo::Bolhas => (Anim::Bolhas(Lado::Esq), 3),
+            Brinquedo::Bola => (Anim::Bola, 1),
+            Brinquedo::Aviao => (Anim::Aviaozinho, 1),
+        }
+    }
+
+    /// Um Pingo de mentira, que encena o gesto desde o começo.
+    fn asa_do_gesto(brinquedo: Brinquedo, relogio: Rc<Cell<f64>>) -> impl FnMut() -> Soltos {
+        let (anim, voltas) = gesto(brinquedo);
+        let mut proximo = 0;
+        move || {
+            let ficha = anim.ficha();
+            // O quadro que está na tela agora também conta.
+            let ate = ((relogio.get() * ficha.fps) as usize + 1).min(voltas * ficha.quadros);
+            let agora = std::mem::replace(&mut proximo, ate)..ate;
+            let saidas = agora
+                .flat_map(|q| ficha.solta.iter().filter(move |p| p.quadro == q % ficha.quadros))
+                .map(|p| Saida { x: PES.0 + p.x, y: PES.1 + p.y, raio: p.raio, lado: -1.0 })
+                .collect();
+            Soltos { saidas, acabou: ate == voltas * ficha.quadros }
+        }
+    }
+
+    fn mesa_de_teste(
+        brinquedo: Brinquedo,
+        m: &Monitor,
+        asa: impl FnMut() -> Soltos + 'static,
+        ponteiro: impl Fn() -> (f64, f64) + 'static,
+    ) -> Mesa {
+        Mesa {
+            lugar: lugar(m),
+            asa: Box::new(asa),
+            espera: 0.0,
+            fechada: false,
+            chao: PES.1,
+            placar: Rc::new(Cell::new(Placar { brinquedo, pontos: 0, total: 0 })),
+            ponteiro: Box::new(ponteiro),
+        }
+    }
+
+    fn monitor() -> Monitor {
+        Monitor {
+            tudo: windows::Win32::Foundation::RECT { left: 0, top: 0, right: 1920, bottom: 1080 },
+            escala: 1.0,
+            principal: true,
+        }
+    }
 
     /// Joga até o fim com este ponteiro. Devolve o placar e quantos segundos durou.
     fn jogar(
@@ -684,21 +862,12 @@ mod testes {
         ponteiro: impl Fn(f64) -> (f64, f64) + 'static,
         mut ver: impl FnMut(f64, &mut Palco),
     ) -> (Placar, f64) {
-        let m = Monitor {
-            tudo: windows::Win32::Foundation::RECT { left: 0, top: 0, right: 1920, bottom: 1080 },
-            escala: 1.0,
-            principal: true,
-        };
-        let placar = Rc::new(Cell::new(Placar { brinquedo, pontos: 0, total: 0 }));
+        let m = monitor();
         let relogio = Rc::new(Cell::new(0.0));
         let hora = relogio.clone();
-        let mesa = Mesa {
-            lugar: lugar(&m),
-            de: (1860.0, 930.0),
-            chao: 1032.0,
-            placar: placar.clone(),
-            ponteiro: Box::new(move || ponteiro(hora.get())),
-        };
+        let asa = asa_do_gesto(brinquedo, relogio.clone());
+        let mesa = mesa_de_teste(brinquedo, &m, asa, move || ponteiro(hora.get()));
+        let placar = mesa.placar.clone();
         let mut cena = nova(brinquedo, mesa, Sorte(5));
         let mut palco = Palco::sem_janela(&m).unwrap();
         let mut elenco = Elenco::default();
@@ -727,10 +896,76 @@ mod testes {
         }
     }
 
+    /// Solta uma coisa só, aos 2 s, e devolve onde e com que largura ela é vista em cada quadro.
+    fn vista(brinquedo: Brinquedo, saida: Option<Saida>) -> Vec<Option<(f64, f64, f64)>> {
+        let m = monitor();
+        let mut n = 0;
+        let asa = move || {
+            n += 1;
+            Soltos { saidas: saida.filter(|_| n == 120).into_iter().collect(), acabou: n > 120 }
+        };
+        let mut cena = nova(brinquedo, mesa_de_teste(brinquedo, &m, asa, || LONGE(0.0)), Sorte(5));
+        let mut palco = Palco::sem_janela(&m).unwrap();
+        let mut elenco = Elenco::default();
+        let mut visto = vec![];
+        while visto.len() < 180 && !cena.acabou() {
+            palco.desenhar(cena.as_mut(), DT, &mut elenco);
+            let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
+            // Acima da sombra no chão.
+            for (y, linha) in palco.pixels().as_chunks::<1920>().0.iter().take(1000).enumerate() {
+                for (x, _) in linha.iter().enumerate().filter(|(_, p)| p[3] > 0) {
+                    (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+                }
+            }
+            visto.push((x1 > 0).then(|| {
+                ((x0 + x1) as f64 / 2.0 + 0.5, (y0 + y1) as f64 / 2.0 + 0.5, (x1 - x0) as f64 + 1.0)
+            }));
+        }
+        visto
+    }
+
+    #[test]
+    fn nada_aparece_antes_de_sair_da_asa_e_tudo_nasce_no_lugar_dela() {
+        for (brinquedo, raio) in
+            [(Brinquedo::Bolhas, 10.4), (Brinquedo::Bola, 28.0), (Brinquedo::Aviao, 23.0)]
+        {
+            let saida = Saida { x: 1650.0, y: 890.0, raio, lado: -1.0 };
+            let visto = vista(brinquedo, Some(saida));
+            let primeiro = visto.iter().position(Option::is_some);
+            assert_eq!(primeiro, Some(119), "{brinquedo:?}");
+            let (x, y, largura) = visto[119].unwrap();
+            let longe = f64::hypot(x - saida.x, y - saida.y);
+            // O meio da caixa do avião não é o meio dele: as abas são tortas.
+            assert!(longe < raio * 0.5, "{brinquedo:?} nasceu a {longe:.1} px da asa");
+            assert!(largura < raio * 2.0 + 6.0, "{brinquedo:?} nasceu com {largura} px");
+            // E vai para o lado certo, sem pular.
+            let (x2, y2, _) = visto[122].unwrap();
+            assert!(x2 < x + 1.0 && f64::hypot(x2 - x, y2 - y) < 80.0, "{brinquedo:?} foi a {x2}, {y2}");
+            assert!(visto[150].unwrap().0 < x - 20.0, "{brinquedo:?}: {:?}", visto[150]);
+        }
+    }
+
+    #[test]
+    fn acaba_quando_ele_para_sem_soltar_nada_ou_some_sem_avisar() {
+        for brinquedo in [Brinquedo::Bolhas, Brinquedo::Bola, Brinquedo::Aviao] {
+            assert_eq!(vista(brinquedo, None), vec![None; 121], "{brinquedo:?}");
+            let mesa = mesa_de_teste(brinquedo, &monitor(), Soltos::default, || LONGE(0.0));
+            let mut cena = nova(brinquedo, mesa, Sorte(5));
+            let mut palco = Palco::sem_janela(&monitor()).unwrap();
+            let mut t = 0.0;
+            while !cena.acabou() {
+                palco.desenhar(cena.as_mut(), 0.1, &mut Elenco::default());
+                t += 0.1;
+                assert!(t < DESISTIR + 1.0, "{brinquedo:?} esperou {t:.0} s");
+            }
+        }
+    }
+
     #[test]
     fn o_ponteiro_estoura_bolhas_e_rebate_a_bola() {
         let (bolhas, _) = jogar(Brinquedo::Bolhas, varrendo, |_, _| {});
         assert!(bolhas.pontos > 0 && bolhas.pontos <= bolhas.total, "{bolhas:?}");
+        assert_eq!(bolhas.total, 18, "seis por sopro");
         let (bola, durou) = jogar(Brinquedo::Bola, varrendo, |_, _| {});
         assert!(bola.pontos > 0 && durou < PARTIDA + 20.0, "{bola:?} em {durou:.0} s");
     }
@@ -748,20 +983,31 @@ mod testes {
         let pasta =
             std::path::PathBuf::from(std::env::var("PINGO_FOTOS").expect("diga a pasta em PINGO_FOTOS"));
         for brinquedo in [Brinquedo::Bolhas, Brinquedo::Bola, Brinquedo::Aviao] {
-            let (mut proxima, mut quadros, mut n) = (1.0, 0, 0);
+            let (anim, voltas) = gesto(brinquedo);
+            let ficha = anim.ficha();
+            let folha = Folha::abrir(anim, 1.0, None);
+            // Em volta de cada saída, e depois com mais calma.
+            let sai = ficha.solta[0].quadro as f64 / ficha.fps;
+            let horas = [-0.05, 0.03, 0.1, 0.25, 0.45, 0.8, 3.6, 6.5].map(|t| sai + t);
+            let (mut quadros, mut n) = (0, 0);
             let comeco = Instant::now();
             jogar(brinquedo, varrendo, |t, palco| {
                 quadros += 1;
-                if t < proxima || n == 4 {
+                if n == horas.len() || t < horas[n] {
                     return;
                 }
-                (proxima, n) = (t + 1.4, n + 1);
+                n += 1;
                 let mut foto = mascote::Tela::nova(1920, 1080).unwrap();
                 let mut sujos = Vec::new();
                 let pixels = foto.pixels().as_chunks_mut::<4>().0;
                 let mut papel = Papel { pixels, l: 1920, a: 1080, sujos: &mut sujos };
                 papel.encher(0.0, 0.0, 960.0, 1080.0, [255, 255, 255], 1.0);
                 papel.encher(960.0, 0.0, 1920.0, 1080.0, [30, 32, 40], 1.0);
+                let q = (((t * ficha.fps) as usize).min(voltas * ficha.quadros - 1)) % ficha.quadros;
+                let mut pingo = Vec::new();
+                folha.compor(q, cores_rgb(t), &mut pingo);
+                let canto = (PES.0 - folha.ancora.0, PES.1 - folha.ancora.1);
+                papel.carimbo(&pingo, folha.largura, canto.0.round() as i32, canto.1.round() as i32, 1.0);
                 papel.carimbo(palco.pixels().as_flattened(), 1920, 0, 0, 1.0);
                 foto.salvar(&pasta.join(format!("brinquedo-{brinquedo:?}-{n}.bmp")));
             });

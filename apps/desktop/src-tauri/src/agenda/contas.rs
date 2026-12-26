@@ -40,7 +40,8 @@ impl Data {
         Data::nova(partes.next()??, partes.next()??, partes.next()??)
     }
 
-    fn partes(self) -> (i64, i64, i64) {
+    /// Ano, mês e dia.
+    pub fn partes(self) -> (i64, i64, i64) {
         let dias = self.0 + 719_468;
         let ciclo = dias.div_euclid(146_097);
         let no_ciclo = dias.rem_euclid(146_097);
@@ -50,6 +51,16 @@ impl Data {
         let dia = no_ano - (153 * mes_de_marco + 2) / 5 + 1;
         let mes = if mes_de_marco < 10 { mes_de_marco + 3 } else { mes_de_marco - 9 };
         (ano + ciclo * 400 + i64::from(mes <= 2), mes, dia)
+    }
+
+    /// De 0, no domingo, a 6, no sábado.
+    pub fn semana(self) -> i64 {
+        // 01/01/1970 foi uma quinta-feira.
+        (self.0 + 4).rem_euclid(7)
+    }
+
+    pub fn mais(self, dias: i64) -> Data {
+        Data(self.0 + dias)
     }
 
     /// O começo do dia, em milissegundos no relógio da parede.
@@ -112,11 +123,12 @@ pub struct Agora {
 }
 
 impl Agora {
-    fn local(self) -> i64 {
+    /// Milissegundos no relógio da parede.
+    pub fn local(self) -> i64 {
         self.utc + self.fuso
     }
 
-    fn hoje(self) -> Data {
+    pub fn hoje(self) -> Data {
         Data(self.local().div_euclid(DIA))
     }
 }

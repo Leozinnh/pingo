@@ -201,10 +201,64 @@ function criarGestos(p: Pingo) {
   });
   por(meleca, esfera, grudento, [0, 0, 5], [12, 9, 6]);
 
-  const pecas = [...nuvens, ...notas, lupa, besouro, pedestal, foguete, mesa, extintor, pizza, celular, clarao, guitarra, ...peixes, chiclete, lustro, meleca];
+  // ---------- bolhas de sabão ----------
+  const potinho = grupo(p.corpo);
+  const plastico = mat(0xff4f9a, 0.28, { clearcoat: 1, side: THREE.DoubleSide });
+  por(potinho, torno([[0.01, -11], [8.6, -11], [9.6, -9.4], [9.6, 6], [8.4, 8.4], [8.4, 11], [7.2, 11], [7.2, 4], [0.01, 4]]), plastico);
+  por(potinho, toro(8.4, 1.3), amarelo, [0, 10.4, 0], [1, 1, 1], [PI / 2, 0, 0]);
+  por(potinho, new THREE.CylinderGeometry(9.8, 9.8, 6, 48), mat(0x35d6ff, 0.3, brilho), [0, -2, 0]);
+  const sabao = mat(0xd8f6ff, 0.12, { clearcoat: 1 });
+  por(potinho, new THREE.CylinderGeometry(7.4, 7.4, 1, 40), sabao, [0, 7, 0]);
+  const espuma = [[-3.4, 9.6, 2, 3], [2.6, 9.8, 3.2, 2.6], [0.4, 10.2, -2.6, 3.2], [4.6, 9.4, -1.6, 2]].map(([x, y, z, r]) =>
+    por(potinho, esfera, sabao, [x, y, z], [r, r, r]));
+  // o centro da varinha é o da argola; o cabo desce até a asa
+  const varinha = grupo(p.corpo);
+  por(varinha, toro(8, 1.5), amarelo);
+  por(varinha, capsula(1.5, 19), amarelo, [0, -19, 0]);
+  por(varinha, esfera, amarelo, [0, -9.4, 0], [2.4, 2.4, 2.4]);
+  const pelicula = por(varinha, new THREE.CylinderGeometry(7.2, 7.2, 0.5, 40),
+    mat(0xaee9ff, 0.05, { transparent: true, opacity: 0.42, clearcoat: 1, depthWrite: false }), [0, 0, 0], [1, 1, 1], [PI / 2, 0, 0]);
+  semSombra(pelicula);
+  // a bolha que cresce na argola, sempre de frente para a câmera; daí em diante quem a move é o app
+  const bolha = grupo(p.giro);
+  const claro = (cor: number, opacity: number) => new THREE.MeshBasicMaterial({ color: cor, transparent: true, opacity, depthWrite: false });
+  por(bolha, esfera, claro(0xbfe6ff, 0.2), [0, 0, 0], [0.98, 0.98, 0.98]);
+  por(bolha, toro(0.93, 0.05), claro(0x5b86cf, 0.55));
+  ([[0xff78c8, -0.2], [0x6eebff, 1.6], [0xffe178, 3], [0x968cff, 4.4]] as const).forEach(([cor, de]) =>
+    por(bolha, toro(0.86, 0.09, 1.3), claro(cor, 0.85), [0, 0, 0.1], [1, 1, 1], [0, 0, de]));
+  por(bolha, esfera, claro(0xffffff, 0.95), [-0.36, 0.44, 0.3], [0.24, 0.14, 0.1], [0, 0, 0.5]);
+  semSombra(bolha);
+  const bochechas = LADOS.map(k => {
+    const b = grupo(p.cabeca, k * 18, -11, 17);
+    por(b, esfera, mat(0xffdbe6, 0.5, { clearcoat: 0.3 }));
+    return semSombra(b);
+  });
+
+  // ---------- bola de praia ----------
+  const bolaDePraia = grupo(p.corpo);
+  const gomos = [0xf04a50, 0xfafafc, 0xffc438, 0xfafafc, 0x3492f0, 0xfafafc];
+  gomos.forEach((cor, i) => por(bolaDePraia, new THREE.SphereGeometry(1, 24, 48, (i * PI) / 3, PI / 3), mat(cor, 0.35, brilho)));
+  por(bolaDePraia, esfera, branco, [0, 0.93, 0], [0.16, 0.09, 0.16]);
+
+  // ---------- aviãozinho de papel ----------
+  const aviaozinho = grupo(p.corpo);
+  const folhaDePapel = (pontos: number[], cor: number) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pontos, 3));
+    geo.computeVertexNormals();
+    por(aviaozinho, geo, mat(cor, 0.8, { side: THREE.DoubleSide }));
+  };
+  // a ponta é +y, e as asas abrem para os lados
+  for (const k of LADOS) {
+    folhaDePapel([0, 22, 0, k * 14, -17, 3, 0, -13, 0], 0xfafcff);
+    folhaDePapel([0, 22, 0, k * 2, -13, 0, 0, -15, -9], 0xa9c3ea);
+  }
+
+  const pecas = [potinho, varinha, bolha, ...bochechas, bolaDePraia, aviaozinho, ...nuvens, ...notas, lupa, besouro, pedestal, foguete, mesa, extintor, pizza, celular, clarao, guitarra, ...peixes, chiclete, lustro, meleca];
   return {
     nuvens, notas, lupa, besouro, patas, pedestal, botao, foguete, jato, mesa, casco, visor, fogo, extintor, pizza, fatias,
     celular, clarao, guitarra, peixes, chiclete, lustro, meleca, pecas,
+    potinho, espuma, varinha, pelicula, bolha, bochechas, bolaDePraia, aviaozinho,
   };
 }
 
@@ -433,6 +487,129 @@ function chiclete(p: Pingo, u: number) {
   aplicar(p, pose);
 }
 
+/** Põe a argola aqui, com o cabo apontado para a asa, virada para `frente`. */
+function segurar(o: THREE.Object3D, argola: V3, asa: V3, frente: V3) {
+  const y = new THREE.Vector3(...argola).sub(new THREE.Vector3(...asa)).normalize();
+  const z = new THREE.Vector3(...frente).addScaledVector(y, -new THREE.Vector3(...frente).dot(y)).normalize();
+  o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z));
+}
+
+const QUADROS_BOLHAS = 60;
+/** Os quadros em que uma bolha se solta da argola. No seguinte ela já é do app. */
+const SOPROS = [25, 29, 33, 37, 41, 45];
+
+/** Molha a argola, enche as bochechas e sopra seis bolhas. Repete sem emenda. */
+function bolhas(p: Pingo, u: number) {
+  const pose = neutra(p), g = gestos(p);
+  const molha = trecho(u, 0, 0.24, 0.1), leva = trecho(u, 0.2, 0.89, 0.12);
+  const puxa = trecho(u, 0.25, 0.44, 0.09), sopra = trecho(u, 0.37, 0.82, 0.06), curte = trecho(u, 0.8, 1, 0.08);
+  const chacoalha = onda(u, 14) * trecho(u, 0.08, 0.18, 0.03);
+  const cheia = smoothstep(u, 0.25, 0.37) * (1 - smoothstep(u, 0.5, 0.8) * 0.75) * (1 - smoothstep(u, 0.78, 0.84));
+
+  p.corpo.rotation.x = -0.09 * puxa + 0.13 * sopra + 0.05 * molha;
+  p.corpo.scale.set(1 + puxa * 0.025, 1 + puxa * 0.02 - sopra * 0.015, 1 + puxa * 0.025);
+  p.cabeca.rotation.set(0.2 * molha - 0.1 * puxa + 0.02 * sopra - 0.15 * curte, 0.22 * molha, 0.05 * molha - 0.07 * curte);
+  p.mandibula.rotation.x = 0.5 * puxa * (1 - sopra) + 0.14 * sopra + 0.5 * curte;
+  p.topete.rotation.x = -0.1 * puxa + 0.1 * sopra;
+  p.raiz.position.y = Math.max(0, Math.sin(((u - 0.84) / 0.12) * PI)) * (u > 0.84 && u < 0.96 ? 5 : 0);
+
+  const balanca = onda(u, 1);
+  const pote: V3 = misturar(misturar([-26, 56 + balanca, 40], [-19, 60, 45], molha), [-32, 54, 34], leva);
+  mostrar(g.potinho, 1, pote);
+  g.potinho.rotation.set(0.12, 0, 0.1 - 0.08 * molha);
+  g.espuma.forEach((o, i) => { o.scale.setScalar((2 + (i % 3) * 0.6) * (1 + onda(u, 3, i * 0.3) * 0.12)); });
+  pose.maos[0] = [pote[0] - 3, pote[1] - 15, pote[2] + 1]; // o potinho vai em cima da asa
+
+  // três paradas da argola: no alto, dentro do potinho e na frente do bico
+  const alto: V3 = [47, 91 + balanca, 32], noPote: V3 = [pote[0] + 1, pote[1] + 9 + chacoalha * 2.2, pote[2] + 1], noBico: V3 = [0, 103, 59];
+  const argola = misturar(misturar(alto, noPote, molha), noBico, leva);
+  const asa = misturar(misturar([45, 65 + balanca, 27], [pote[0] + 20, pote[1] + 28 + chacoalha * 2.2, pote[2] - 3], molha), [23, 83, 52], leva);
+  mostrar(g.varinha, 1, argola);
+  segurar(g.varinha, argola, asa, [0, 0, 1]);
+  pose.maos[1] = asa;
+  const molhada = u > 0.14 && u < SOPROS[5] / QUADROS_BOLHAS + 0.005;
+  g.pelicula.visible = molhada;
+
+  g.bochechas.forEach(b => mostrar(b, cheia * (12.5 + onda(u, 20) * 0.3 * sopra)));
+  // a bolha nasce na película, estica para a frente e se solta
+  const passo = SOPROS[1] - SOPROS[0], q = u * QUADROS_BOLHAS;
+  const vez = SOPROS.find(s => q <= s + 0.01 && q > s - passo);
+  const cresce = vez === undefined ? 0 : (q - vez + passo) / passo;
+  const r = 2.5 + 7.5 * suave(cresce);
+  p.corpo.updateWorldMatrix(true, false);
+  const onde = p.giro.worldToLocal(p.corpo.localToWorld(new THREE.Vector3(argola[0], argola[1], argola[2] + r * 0.95 * cresce)));
+  mostrar(g.bolha, cresce > 0 ? r : 0, [onde.x, onde.y, onde.z]);
+  g.bolha.rotation.y = -p.giro.rotation.y;
+
+  p.olhos.forEach((o, i) => {
+    const vesgo = Math.max(puxa, sopra);
+    o.aberto.position.set(-LADOS[i] * 1.5 * vesgo - 1.2 * molha, -1.5 * molha - 0.9 * vesgo + 1.8 * curte, 0);
+    o.aberto.scale.setScalar(1 + 0.12 * sopra + 0.14 * curte);
+  });
+  sobrancelhas(p, 2.4 * puxa + 0.6 * sopra + 2.8 * curte, 0.1 * sopra);
+  if (curte > 0.75) felizes(p); else piscar(p, u, 0.235, 0.03);
+  LADOS.forEach((l, i) => {
+    pose.pes[i][1] += p.raiz.position.y * 0.3; pose.giroPes[i] = [p.raiz.position.y * 0.05, l * 0.14, 0];
+  });
+  aplicar(p, pose);
+}
+
+const QUADROS_ARREMESSO = 44, SAI_A_BOLA = 25, SAI_O_AVIAO = 27;
+
+/** Pega impulso e joga a bola de praia para o alto com as duas asas. */
+function bola(p: Pingo, u: number) {
+  const pose = neutra(p), g = gestos(p), sai = SAI_A_BOLA / (QUADROS_ARREMESSO - 1);
+  const segura = trecho(u, 0, 0.8, 0.1), agacha = trecho(u, 0.2, 0.52, 0.16), joga = smoothstep(u, sai - 0.14, sai);
+  const festeja = smoothstep(u, sai, sai + 0.05) * (1 - smoothstep(u, 0.84, 1)), k = Math.max(segura * (1 - joga), 0);
+  const y = lerp(62, 50, agacha) + joga * 104, z = lerp(54, 40, joga), r = 27;
+  mostrar(g.bolaDePraia, u <= sai + 0.001 ? estouro(u / 0.14) * r : 0, [0, y, z]);
+  g.bolaDePraia.rotation.set(0.5 - joga * 1.6, 0.5, 0.25);
+  LADOS.forEach((l, i) => {
+    const naBola: V3 = [l * 27, y - 7, z - 4], alto: V3 = [l * (46 + onda(u, 5) * 5 * festeja), 116, 16];
+    pose.maos[i] = misturar(misturar(SOLTAS[i], naBola, Math.max(k, joga * (1 - festeja))), alto, festeja);
+    pose.pes[i][1] += joga * (1 - smoothstep(u, sai, sai + 0.14)) * 8;
+    pose.giroPes[i] = [joga * (1 - smoothstep(u, sai, sai + 0.14)) * 0.5, l * 0.14, 0];
+  });
+  p.raiz.position.y = trecho(u, sai - 0.08, sai + 0.16, 0.08) * 11;
+  p.corpo.position.y = -7 * agacha;
+  p.corpo.rotation.x = 0.12 * agacha - 0.1 * festeja;
+  p.corpo.scale.set(1 + agacha * 0.03, 1 - agacha * 0.04, 1 + agacha * 0.03);
+  p.cabeca.rotation.x = -0.08 * agacha - 0.24 * festeja;
+  p.topete.scale.y = 1 + joga * 0.2 * (1 - smoothstep(u, 0.7, 0.9));
+  p.mandibula.rotation.x = 0.2 * segura + 0.55 * festeja;
+  p.olhos.forEach(o => { o.aberto.position.set(0, (segura - 0.4) * agacha * -1 + 1.9 * Math.max(joga, festeja) * (1 - smoothstep(u, 0.84, 1)), 0); o.aberto.scale.setScalar(1 + 0.15 * Math.max(segura, festeja)); });
+  sobrancelhas(p, 2.6 * festeja - 1.2 * agacha, 0.28 * agacha * (1 - joga));
+  if (u > 0.74 && u < 0.93) felizes(p);
+  aplicar(p, pose);
+}
+
+/** Dá uma baforada na ponta, mira e lança o aviãozinho de papel. */
+function aviaozinho(p: Pingo, u: number) {
+  const pose = neutra(p), g = gestos(p), sai = SAI_O_AVIAO / (QUADROS_ARREMESSO - 1);
+  const k = trecho(u, 0, 1, 0.1), bafo = trecho(u, 0.06, 0.3, 0.08), puxa = trecho(u, 0.28, sai - 0.02, 0.12);
+  const lanca = smoothstep(u, sai - 0.11, sai), olha = smoothstep(u, sai, sai + 0.06) * (1 - smoothstep(u, 0.86, 1));
+  const segue = smoothstep(u, sai, sai + 0.1);
+  // da frente do bico para trás da cabeça, e daí por cima
+  const onde = misturar(misturar(misturar([44, 62, 26], [17, 84, 58], bafo), [66, 112, -6], puxa), [26, 142, 40], lanca);
+  const asa = misturar(misturar(SOLTAS[1], [onde[0] + 5, onde[1] - 8, onde[2] - 5], k), [-2, 84, 50], segue * (1 - smoothstep(u, 0.8, 1)));
+  mostrar(g.aviaozinho, u <= sai + 0.001 ? estouro(u / 0.12) : 0, onde);
+  // a ponta: para o bico, para a frente e, no fim, para o alto
+  g.aviaozinho.rotation.set(lerp(lerp(0.2, 0.5, puxa), 0.25, lanca), lerp(0, 0.5, puxa * (1 - lanca)), lerp(lerp(0.75, 0.95, puxa), 0.45, lanca));
+  pose.maos[1] = u > 0.8 ? misturar(asa, SOLTAS[1], smoothstep(u, 0.84, 1)) : asa;
+  pose.maos[0] = misturar(SOLTAS[0], misturar([-40, 60, 26], [-52, 78, 24], puxa), k);
+  p.corpo.rotation.set(0.12 * segue * (1 - smoothstep(u, 0.76, 0.95)), (0.34 * puxa * (1 - lanca) - 0.3 * lanca) * k, -0.1 * puxa * (1 - lanca) + 0.1 * lanca * k);
+  p.cabeca.rotation.set(0.08 * bafo - 0.2 * Math.max(olha, lanca * k), 0.2 * bafo - 0.3 * puxa * (1 - lanca), 0.08 * olha);
+  p.mandibula.rotation.x = 0.7 * trecho(u, 0.12, 0.27, 0.04) + 0.45 * olha;
+  p.raiz.position.y = trecho(u, sai - 0.07, sai + 0.15, 0.07) * 7;
+  pose.pes[0][2] += 9 * puxa; pose.pes[1][2] -= 7 * puxa; pose.pes[1][1] += 5 * lanca * (1 - smoothstep(u, 0.74, 0.86)); pose.giroPes[1][0] = 0.5 * lanca * (1 - smoothstep(u, 0.74, 0.86));
+  p.olhos.forEach(o => { o.aberto.position.set(-1.2 * olha + 0.8 * bafo, 1.8 * olha - 0.6 * bafo, 0); o.aberto.scale.setScalar(1 + 0.16 * olha); });
+  if (puxa > 0.6 && lanca < 0.3) p.olhos[1].aberto.scale.y = 0.14; // mira com um olho só
+  sobrancelhas(p, 2.4 * olha - 0.8 * puxa, 0.2 * puxa * (1 - lanca));
+  if (u > 0.8 && u < 0.94) felizes(p);
+  g.nuvens.forEach((o, i) => nuvem(o, i < 3 ? (u - 0.15 - i * 0.03) / 0.13 : 0, [4, 100, 50], [16 + i * 4, 98 + i * 3, 66], 4.5));
+  aplicar(p, pose);
+}
+
 /** Pizza de madrugada: três mordidas e nenhuma migalha. */
 function pizza(p: Pingo, u: number) {
   const pose = neutra(p), g = gestos(p);
@@ -576,6 +753,12 @@ export const GESTOS: Record<string, Animacao> = {
   guitarra: solto(guitarra, 84, 24),
   espirro: solto(espirro, 60, 24),
   chiclete: solto(chiclete, 72, 22),
+  bolhas: {
+    ...solto(bolhas, QUADROS_BOLHAS, 20, 0.72), repete: true, doisLados: true, qualidade: 0.72,
+    solta: { quadros: SOPROS, peca: p => ({ o: gestos(p).bolha, raio: 1 }) },
+  },
+  bola: { ...solto(bola, QUADROS_ARREMESSO, 24, 0), qualidade: 0.72, solta: { quadros: [SAI_A_BOLA], peca: p => ({ o: gestos(p).bolaDePraia, raio: 1 }) } },
+  aviaozinho: { ...solto(aviaozinho, QUADROS_ARREMESSO, 24), qualidade: 0.72, solta: { quadros: [SAI_O_AVIAO], peca: p => ({ o: gestos(p).aviaozinho, raio: 22 }) } },
   pizza: solto(pizza, 80, 22),
   lupa: solto(lupa, 80, 22),
   deploy: solto(deploy, 80, 24),

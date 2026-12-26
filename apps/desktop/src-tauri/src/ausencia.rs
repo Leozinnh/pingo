@@ -9,8 +9,11 @@ pub mod brinquedos;
 mod cenas;
 mod falhas;
 mod festa;
+mod letreiro;
 mod palco;
+mod panico;
 mod papel;
+mod visita;
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,9 +23,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use cenas::{CENAS, Cena, Elenco, Lugar, Saco};
 pub use palco::CLASSE;
 use palco::{Monitor, Palco};
+pub use panico::{Dizeres, Estilo, Luz, Turma};
 use papel::Sorte;
+use windows::Win32::Foundation::{POINT, RECT};
 use windows::Win32::System::Power::{CallNtPowerInformation, POWER_INFORMATION_LEVEL};
 use windows::Win32::UI::Shell::{QUNS_ACCEPTS_NOTIFICATIONS, QUNS_QUIET_TIME, SHQueryUserNotificationState};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetCursorPos, SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+};
 
 use crate::mascote::{self, Controle};
 
@@ -36,6 +44,8 @@ const TROCA: f64 = 0.8;
 /// Acima disto de pixels somados, só o monitor principal entra na brincadeira.
 const MUITOS_PIXELS: i64 = 6_500_000;
 const FESTA_MAIS_LONGA: f64 = 30.0;
+/// O pânico não fecha antes disto.
+const CARENCIA: Duration = Duration::from_millis(3500);
 
 const FALAS: [&str; 5] = [
     "Era brincadeira! Sua tela está inteirinha.",
@@ -46,7 +56,7 @@ const FALAS: [&str; 5] = [
 ];
 
 static LIGADA: AtomicBool = AtomicBool::new(false);
-/// Um show que a pessoa pediu está na tela: a festa ou as falhas. A bagunça dá lugar a ele.
+/// Um show está na tela: a festa, as falhas, o pânico ou uma visita. A bagunça dá lugar a ele.
 static EM_SHOW: AtomicBool = AtomicBool::new(false);
 static SACO: Mutex<Saco> = Mutex::new(Saco::novo());
 
@@ -78,6 +88,87 @@ pub fn festa(segundos: f64) {
     });
     if abriu.is_err() {
         EM_SHOW.store(false, Ordering::Relaxed);
+    }
+}
+
+/// Encena um surto e volta quando ele acaba. Uma tecla ou um clique também o encerra, mas não logo
+/// no começo: quem mandou o deploy ainda está com as mãos no teclado.
+/// `false` se não dava para mostrar.
+pub fn panico(dizeres: &Dizeres) -> bool {
+    if !mascote::telas_cheias().is_empty() || EM_SHOW.swap(true, Ordering::Relaxed) {
+        return false;
+    }
+    por_monitor();
+    let mut palcos: Vec<(Palco, Box<dyn Cena>)> = escolher(palco::monitores())
+        .iter()
+        .filter_map(|m| {
+            let cena = panico::Panico::novo(lugar(m), sorte(), dizeres);
+            Some((Palco::abrir(m).ok()?, Box::new(cena) as Box<dyn Cena>))
+        })
+        .collect();
+    let abriu = !palcos.is_empty();
+    if abriu {
+        let (comecou, mut antes) = (Instant::now(), Toque::agora());
+        apresentar(&mut palcos, &mut Elenco::default(), &mut || {
+            let agora = Toque::agora();
+            let tocou = agora.foi_de_proposito(&antes) && comecou.elapsed() > CARENCIA;
+            antes = agora;
+            tocou
+        });
+    }
+    EM_SHOW.store(false, Ordering::Relaxed);
+    abriu
+}
+
+/// O Pingo de um amigo entra, entrega o recado e vai embora. `false` se não dava para mostrar.
+pub fn visitar(nome: &str, recado: &str) -> bool {
+    if !mascote::telas_cheias().is_empty() || EM_SHOW.swap(true, Ordering::Relaxed) {
+        return false;
+    }
+    por_monitor();
+    let mut abriu = false;
+    if let Some(monitor) = palco::monitores().first()
+        && let Ok(palco) = Palco::abrir(monitor)
+    {
+        abriu = true;
+        let cena = visita::Visita::nova(lugar(monitor), chao(monitor), nome, recado);
+        apresentar(&mut [(palco, Box::new(cena))], &mut Elenco::default(), &mut || false);
+    }
+    EM_SHOW.store(false, Ordering::Relaxed);
+    abriu
+}
+
+/// Onde os pés dele ficam no monitor principal: em cima da barra de tarefas.
+fn chao(m: &Monitor) -> f64 {
+    let mut area = RECT::default();
+    let lida = unsafe {
+        SystemParametersInfoW(
+            SPI_GETWORKAREA,
+            0,
+            Some((&raw mut area).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    };
+    let fim = if lida.is_ok() { area.bottom } else { m.tudo.bottom };
+    (fim - m.tudo.top) as f64
+}
+
+/// O último uso do mouse ou do teclado, e onde o mouse estava.
+struct Toque {
+    quando: u32,
+    mouse: POINT,
+}
+
+impl Toque {
+    fn agora() -> Toque {
+        let mut mouse = POINT::default();
+        let _ = unsafe { GetCursorPos(&mut mouse) };
+        Toque { quando: mascote::ultimo_uso(), mouse }
+    }
+
+    /// Uma tecla ou um clique: só passar o mouse não vale.
+    fn foi_de_proposito(&self, antes: &Toque) -> bool {
+        self.quando != antes.quando && self.mouse == antes.mouse
     }
 }
 

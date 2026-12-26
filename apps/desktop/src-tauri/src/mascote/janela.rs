@@ -53,6 +53,7 @@ use crate::agenda;
 use crate::ausencia;
 use crate::bomdia;
 use crate::comandos::{self, Comando};
+use crate::dev;
 use crate::epoca;
 use crate::inicio;
 use crate::painel::Aba;
@@ -242,6 +243,11 @@ impl Controle {
         unsafe {
             let _ = PostMessageW(Some(HWND(self.0 as _)), MSG_RECADO, WPARAM(0), LPARAM(0));
         }
+    }
+
+    /// A janela dele, para quem precisa de uma.
+    pub fn janela(self) -> HWND {
+        HWND(self.0 as _)
     }
 
     /// Mostra o recado da agenda assim que der: escondido, ele espera para voltar.
@@ -527,6 +533,7 @@ enum DeQuem {
     Sites,
     Epoca,
     BomDia,
+    Dev,
 }
 
 impl Janela {
@@ -755,6 +762,7 @@ impl Janela {
             DeQuem::Sites => sites::viram(),
             DeQuem::Epoca => epoca::viram(),
             DeQuem::BomDia => bomdia::viram(),
+            DeQuem::Dev => dev::viram(),
         }
         // Se outro também queria falar, é a vez dele.
         self.tem_aviso = true;
@@ -775,15 +783,19 @@ impl Janela {
         let recado = None
             .or_else(|| Some((DeQuem::Agenda, agenda::recado()?)))
             .or_else(|| Some((DeQuem::Saude, (Fala::Socorro, saude::recado()?))))
+            .or_else(|| Some((DeQuem::Dev, dev::recado()?)))
             .or_else(|| Some((DeQuem::Sites, sites::recado()?)))
             .or_else(|| Some((DeQuem::Epoca, epoca::recado()?)))
             .or_else(|| Some((DeQuem::BomDia, bomdia::recado()?)));
         let Some((de_quem, (fala, texto))) = recado else { return };
         self.de_quem = de_quem;
-        self.maos.avisar(&texto, &mut self.pingo);
+        let novidade = de_quem == DeQuem::Dev && fala != Fala::Segredo;
+        let dura = if novidade { super::balao::NOVIDADE } else { super::balao::AVISO };
+        self.maos.avisar(&texto, dura, &mut self.pingo);
         match de_quem {
             DeQuem::BomDia => self.pingo.atuar(Anim::Acenar, ACENO),
             DeQuem::Epoca => self.pingo.atuar(Anim::Festa, FESTA),
+            DeQuem::Dev => dev::ato().is_some_and(|anim| self.pingo.atuar(anim, 0.0)),
             DeQuem::Agenda | DeQuem::Saude | DeQuem::Sites => false,
         };
         voz::falar(fala);
@@ -792,6 +804,10 @@ impl Janela {
     /// Tira o aviso da tela, para falar de novo assim que der.
     fn adiar_aviso(&mut self) {
         if self.maos.avisando() {
+            // Que o build terminou só é novidade uma vez.
+            if self.de_quem == DeQuem::Dev && self.maos.lido() {
+                self.viram_aviso();
+            }
             self.maos.tirar_aviso();
             self.tem_aviso = true;
         }

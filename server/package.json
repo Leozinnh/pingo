@@ -1,0 +1,11 @@
+{
+  "name": "pingo-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "teste": "node --test testes/*.test.ts",
+    "local": "node testes/local.ts 8787",
+    "senha": "npx wrangler@4 secret put SENHA_DO_SERVIDOR",
+    "publicar": "npx wrangler@4 deploy"
+  }
+}

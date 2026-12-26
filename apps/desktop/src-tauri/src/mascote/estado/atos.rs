@@ -152,6 +152,13 @@ impl Pingo {
         true
     }
 
+    /// Desiste deste ato no meio, se for o que ele está encenando.
+    pub fn largar_o_ato(&mut self, qual: Anim) {
+        if matches!(self.estado, Estado::Ato { anim, .. } if anim == qual) {
+            self.acabou_o_ato();
+        }
+    }
+
     pub(super) fn comecar_ato(&mut self, (anim, resta): (Anim, f64)) {
         self.mudar(Estado::Ato { anim, resta });
         self.novo_ato = Some(anim);

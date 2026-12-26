@@ -116,11 +116,21 @@ function gerar(nome: string, a: Animacao, giro: number) {
   // ponto do chão entre os pés: é por ele que o app posiciona todas as animações
   const anc = projetar(camera, 0, 0, 0);
   const arred = (n: number) => Math.round(n * 100) / 100;
+  // onde está o que ele solta, a partir da âncora: o app continua o voo daí
+  const solta = a.solta?.quadros.map(quadro => {
+    a.pose(pingo, fase(a, quadro));
+    pingo.giro.updateWorldMatrix(true, true);
+    const { o, raio } = a.solta!.peca(pingo), v = o.getWorldPosition(new THREE.Vector3());
+    if (!o.visible) throw new Error(`${nome}: no quadro ${quadro} não há nada para soltar`);
+    const q = projetar(camera, v.x, v.y, v.z);
+    return { quadro, x: arred(q.x - anc.x), y: arred(q.y - anc.y), raio: arred(raio * o.scale.x * PX_POR_UNIDADE) };
+  });
   const info = {
     largura: l / MAIOR, altura: h / MAIOR, colunas, quadros: a.quadros, fps: a.fps, repete: a.repete,
     giro: arred(giro),
     ancora: { x: arred(anc.x - x0 / MAIOR), y: arred(anc.y - y0 / MAIOR) },
     ...(a.avanco ? { avancoPorCiclo: arred(a.avanco * PX_POR_UNIDADE * Math.sin(giro)) } : {}),
+    ...(solta ? { solta } : {}),
   };
   return { nome, info, arquivos };
 }

@@ -12,6 +12,7 @@ import {
 } from "./leitura.ts";
 import { concluir, type Concluido } from "./concluir.ts";
 import { lerDesligar, type Desligar } from "./desligar.ts";
+import { lerDoDev, type DoDev } from "./dev.ts";
 import { as, ME_DIZ, perguntar, VAZIO, type Guardado } from "./perguntas.ts";
 import { lerDoPc } from "./pc.ts";
 import { avisosDeSempre, avisosPossiveis, contarDe } from "./repeticao.ts";
@@ -28,7 +29,7 @@ export type Anotado = { linhas: [string, string] } & (
 export type Comando =
   | "cache" | "dns" | "lixeira" | "bloquear" | "gerenciador" | "estado"
   | "abracadabra" | "hackear" | "piada" | "danca" | "guitarra" | "selfie" | "malabarismo"
-  | "brincar" | "bolhas" | "bola" | "aviao" | "pega_pega" | Desligar;
+  | "brincar" | "bolhas" | "bola" | "aviao" | "pega_pega" | Desligar | DoDev;
 /**
  * `saber` e `aniversario`: quem sabe e quem guarda é o programa, em `src-tauri/src`.
  * `feito`: algo das listas que a pessoa terminou. `resposta`: ele mesmo sabe responder, sem internet.
@@ -266,6 +267,8 @@ export function entender(
   const pedido = simplificar(texto).replace(/[,!?]/g, "");
   const comando = COMANDOS.find(([padrao]) => padrao.test(pedido));
   if (comando) return { comando: comando[1] };
+  const doDev = lerDoDev(pedido);
+  if (doDev) return { comando: doDev };
   const desligar = lerDesligar(texto, agora);
   if (desligar) return { comando: desligar };
   const pergunta = PERGUNTAS.find(([padrao]) => padrao.test(pedido));

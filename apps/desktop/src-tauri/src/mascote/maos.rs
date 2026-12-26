@@ -27,7 +27,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::BOOL;
 
-use super::balao::{self, Area, Balao};
+use super::balao::{Area, Balao};
 use super::brincadeiras::{Agora, Brincadeiras, Computador, Retangulo, Tipo, Vista};
 use super::estado::Pingo;
 use super::tela_cheia;
@@ -63,10 +63,10 @@ impl Maos {
     }
 
     /// Diz um aviso e fica parado ao lado dele.
-    pub fn avisar(&mut self, texto: &str, pingo: &mut Pingo) {
+    pub fn avisar(&mut self, texto: &str, dura: f64, pingo: &mut Pingo) {
         self.parar(pingo);
-        self.windows.balao.avisar(texto);
-        pingo.ficar_quieto(balao::AVISO);
+        self.windows.balao.avisar(texto, dura);
+        pingo.ficar_quieto(dura);
     }
 
     /// Alguém pediu esta brincadeira, ou uma qualquer. Começa assim que der.
@@ -83,6 +83,11 @@ impl Maos {
     /// Diz este texto sem parar o que está fazendo.
     pub fn comentar(&mut self, texto: &str) {
         self.windows.balao.dizer(texto);
+    }
+
+    /// Já deu tempo de ler o que há no balão.
+    pub fn lido(&self) -> bool {
+        self.windows.balao.lido()
     }
 
     /// Ainda está dizendo o que há no balão.

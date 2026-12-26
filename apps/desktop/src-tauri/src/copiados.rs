@@ -103,7 +103,7 @@ fn quadro() -> MutexGuard<'static, Quadro> {
 }
 
 /// Parece senha, chave de acesso ou cartão. Na dúvida, é: perder um texto custa pouco.
-fn secreto(texto: &str) -> bool {
+pub(crate) fn secreto(texto: &str) -> bool {
     const COMECOS: [&str; 14] = [
         "sk-",
         "pk_",
@@ -339,7 +339,8 @@ fn dados(formato: u32) -> Option<Vec<u8>> {
     }
 }
 
-fn ler(hwnd: HWND) -> Option<String> {
+/// O texto que está copiado agora.
+pub(crate) fn ler(hwnd: HWND) -> Option<String> {
     let _aberta = Aberta::nova(hwnd)?;
     if unsafe { IsClipboardFormatAvailable(TEXTO) }.is_err() || pediram_segredo() {
         return None;
@@ -349,7 +350,8 @@ fn ler(hwnd: HWND) -> Option<String> {
     Some(String::from_utf16_lossy(&letras[..fim]))
 }
 
-fn escrever(hwnd: HWND, texto: &str) {
+/// Deixa este texto copiado. Precisa de uma janela, que passa a ser a dona dele.
+pub(crate) fn escrever(hwnd: HWND, texto: &str) {
     let letras: Vec<u16> = texto.encode_utf16().chain([0]).collect();
     let Some(_aberta) = Aberta::nova(hwnd) else { return };
     unsafe {

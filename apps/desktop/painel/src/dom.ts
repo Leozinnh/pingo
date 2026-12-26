@@ -42,6 +42,8 @@ export const ICONES = {
   repetir: "\u{E8EE}",
   conversa: "\u{E8BD}",
   computador: "\u{E977}",
+  codigo: "\u{E943}",
+  copiar: "\u{E8C8}",
 } as const;
 
 export type NomeDoIcone = keyof typeof ICONES;

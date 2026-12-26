@@ -9,6 +9,7 @@ mod bandeja;
 mod bomdia;
 mod comandos;
 mod copiados;
+mod dev;
 mod epoca;
 mod espaco;
 mod ia;
@@ -88,6 +89,19 @@ fn main() {
             epoca::epoca,
             epoca::epoca_vestir,
             epoca::epoca_aniversario,
+            dev::dev,
+            dev::dev_comando,
+            dev::dev_ajustar,
+            dev::dev_pasta_juntar,
+            dev::dev_pasta_tirar,
+            dev::dev_github,
+            dev::dev_abrir,
+            dev::visita_entrar,
+            dev::visita_convite,
+            dev::visita_aceitar,
+            dev::visita_mandar,
+            dev::visita_tirar,
+            dev::visita_sair,
         ])
         .setup(|app| {
             let em_teste = std::env::var_os(PASTA_DE_TESTE).is_some();
@@ -97,7 +111,8 @@ fn main() {
             app.manage(Listas::novas(dados.join("pingo.db")));
             app.manage(Painel::novo(&dados, em_teste));
             app.manage(Atalho::default());
-            app.manage(ia::Controle::novo(&dados));
+            let ia = ia::Controle::novo(&dados);
+            app.manage(ia.clone());
             let programa = app.handle().clone();
             let pomodoro = pomodoro::Controle::novo(dados.join("pomodoro.json"));
             app.manage(pomodoro.clone());
@@ -144,6 +159,7 @@ fn main() {
             saude::iniciar(pingo)?;
             sites::iniciar(dados.join("sites.json"), pingo)?;
             epoca::iniciar(pingo)?;
+            dev::iniciar(&dados, ia, pingo)?;
             copiados::iniciar(dados.join("copiados.json"));
             bomdia::iniciar(dados.join("bom-dia.json"), ouvido.clone(), pingo)?;
             let pomodoro = pomodoro.clone();

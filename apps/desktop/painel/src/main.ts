@@ -4,6 +4,7 @@ import * as agenda from "./abas/agenda";
 import * as compras from "./abas/compras";
 import * as conversa from "./abas/conversa";
 import * as desejos from "./abas/desejos";
+import * as dev from "./abas/dev";
 import * as notas from "./abas/notas";
 import * as pc from "./abas/pc";
 import * as pomodoro from "./abas/pomodoro";
@@ -29,6 +30,7 @@ const abas: { nome: string; aba: Aba; desenho: NomeDoIcone }[] = [
   { nome: "pomodoro", aba: pomodoro, desenho: "relogio" },
   { nome: "conversa", aba: conversa, desenho: "conversa" },
   { nome: "pc", aba: pc, desenho: "computador" },
+  { nome: "dev", aba: dev, desenho: "codigo" },
 ];
 
 const barra = document.querySelector<HTMLElement>("#abas")!;

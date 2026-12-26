@@ -201,6 +201,48 @@
           "markdownDescription": "Enables the copiados_usar command without any pre-configured scope."
         },
         {
+          "description": "Enables the dev command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dev",
+          "markdownDescription": "Enables the dev command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the dev_abrir command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dev-abrir",
+          "markdownDescription": "Enables the dev_abrir command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the dev_ajustar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dev-ajustar",
+          "markdownDescription": "Enables the dev_ajustar command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the dev_comando command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dev-comando",
+          "markdownDescription": "Enables the dev_comando command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the dev_github command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dev-github",
+          "markdownDescription": "Enables the dev_github command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the dev_pasta_juntar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dev-pasta-juntar",
+          "markdownDescription": "Enables the dev_pasta_juntar command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the dev_pasta_tirar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dev-pasta-tirar",
+          "markdownDescription": "Enables the dev_pasta_tirar command without any pre-configured scope."
+        },
+        {
           "description": "Enables the epoca command without any pre-configured scope.",
           "type": "string",
           "const": "allow-epoca",
@@ -327,6 +369,42 @@
           "markdownDescription": "Enables the sites_tirar command without any pre-configured scope."
         },
         {
+          "description": "Enables the visita_aceitar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-visita-aceitar",
+          "markdownDescription": "Enables the visita_aceitar command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the visita_convite command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-visita-convite",
+          "markdownDescription": "Enables the visita_convite command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the visita_entrar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-visita-entrar",
+          "markdownDescription": "Enables the visita_entrar command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the visita_mandar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-visita-mandar",
+          "markdownDescription": "Enables the visita_mandar command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the visita_sair command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-visita-sair",
+          "markdownDescription": "Enables the visita_sair command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the visita_tirar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-visita-tirar",
+          "markdownDescription": "Enables the visita_tirar command without any pre-configured scope."
+        },
+        {
           "description": "Denies the abrir_link command without any pre-configured scope.",
           "type": "string",
           "const": "deny-abrir-link",
@@ -403,6 +481,48 @@
           "type": "string",
           "const": "deny-copiados-usar",
           "markdownDescription": "Denies the copiados_usar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dev command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dev",
+          "markdownDescription": "Denies the dev command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dev_abrir command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dev-abrir",
+          "markdownDescription": "Denies the dev_abrir command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dev_ajustar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dev-ajustar",
+          "markdownDescription": "Denies the dev_ajustar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dev_comando command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dev-comando",
+          "markdownDescription": "Denies the dev_comando command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dev_github command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dev-github",
+          "markdownDescription": "Denies the dev_github command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dev_pasta_juntar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dev-pasta-juntar",
+          "markdownDescription": "Denies the dev_pasta_juntar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dev_pasta_tirar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dev-pasta-tirar",
+          "markdownDescription": "Denies the dev_pasta_tirar command without any pre-configured scope."
         },
         {
           "description": "Denies the epoca command without any pre-configured scope.",
@@ -529,6 +649,42 @@
           "type": "string",
           "const": "deny-sites-tirar",
           "markdownDescription": "Denies the sites_tirar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the visita_aceitar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-visita-aceitar",
+          "markdownDescription": "Denies the visita_aceitar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the visita_convite command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-visita-convite",
+          "markdownDescription": "Denies the visita_convite command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the visita_entrar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-visita-entrar",
+          "markdownDescription": "Denies the visita_entrar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the visita_mandar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-visita-mandar",
+          "markdownDescription": "Denies the visita_mandar command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the visita_sair command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-visita-sair",
+          "markdownDescription": "Denies the visita_sair command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the visita_tirar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-visita-tirar",
+          "markdownDescription": "Denies the visita_tirar command without any pre-configured scope."
         },
         {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",

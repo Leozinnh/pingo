@@ -39,6 +39,25 @@ pub enum Fala {
     Parabens,
     Natal,
     Junina,
+    /// Deploy na sexta-feira.
+    Sexta,
+    /// O build ou os testes deram certo.
+    Terminou,
+    Quebrou,
+    /// O Pingo de um amigo chegou.
+    Visita,
+    /// Uma chave está indo para o commit.
+    Segredo,
+    /// Um PR espera a revisão da pessoa.
+    Revisao,
+    // Uma para cada surto em tela cheia.
+    Forca,
+    Conflito,
+    DeNovo,
+    Compilou,
+    Madrugada,
+    Internet,
+    Sextou,
 }
 
 impl Fala {
@@ -69,6 +88,19 @@ impl Fala {
             Fala::Parabens => include_bytes!("../sons/parabens.wav"),
             Fala::Natal => include_bytes!("../sons/natal.wav"),
             Fala::Junina => include_bytes!("../sons/junina.wav"),
+            Fala::Sexta => include_bytes!("../sons/sexta.wav"),
+            Fala::Terminou => include_bytes!("../sons/terminou.wav"),
+            Fala::Quebrou => include_bytes!("../sons/quebrou.wav"),
+            Fala::Visita => include_bytes!("../sons/visita.wav"),
+            Fala::Segredo => include_bytes!("../sons/segredo.wav"),
+            Fala::Revisao => include_bytes!("../sons/revisao.wav"),
+            Fala::Forca => include_bytes!("../sons/forca.wav"),
+            Fala::Conflito => include_bytes!("../sons/conflito.wav"),
+            Fala::DeNovo => include_bytes!("../sons/denovo.wav"),
+            Fala::Compilou => include_bytes!("../sons/compilou.wav"),
+            Fala::Madrugada => include_bytes!("../sons/madrugada.wav"),
+            Fala::Internet => include_bytes!("../sons/internet.wav"),
+            Fala::Sextou => include_bytes!("../sons/sextou.wav"),
         }
     }
 }

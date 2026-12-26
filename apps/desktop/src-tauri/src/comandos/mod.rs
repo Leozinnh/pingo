@@ -26,7 +26,11 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
 use windows::core::{HRESULT, HSTRING, PCWSTR, w};
 
+use crate::agenda;
 use crate::ausencia::brinquedos::Brinquedo;
+use crate::copiados;
+use crate::dev::surto::Surto;
+use crate::dev::{self, porta};
 use crate::mascote::{self, Anim, Brincadeira, Pedido};
 use crate::pomodoro::balao::{Aviso, Toque};
 use crate::saude;
@@ -68,10 +72,35 @@ pub enum Comando {
     Bola,
     Aviao,
     PegaPega,
+    /// Quem está usando esta porta.
+    Porta {
+        numero: u16,
+    },
+    /// Encerra o programa que está na porta. Só existe no botão do balão: nenhum texto vira isto.
+    #[serde(skip)]
+    Encerrar {
+        porta: u16,
+        id: u32,
+    },
+    /// Explica o erro que está copiado.
+    Erro,
+    /// O resumo dos commits, já copiado para colar.
+    Daily,
+    /// O que falta guardar nos projetos.
+    Commits,
+    /// Pode fazer deploy agora?
+    Deploy,
+    /// O pânico do deploy na sexta, em qualquer dia.
+    Sexta,
+    /// Um surto em tela cheia, de mentira. Sem dizer qual, um sorteado.
+    Surto {
+        #[serde(default)]
+        qual: Option<Surto>,
+    },
 }
 
 impl Comando {
-    /// Só mexe com o próprio Pingo: não depende da chave "Aceitar comandos".
+    /// Só mexe com o próprio Pingo ou só mostra o que já está aqui: não depende da chave "Aceitar comandos".
     fn so_do_pingo(self) -> bool {
         matches!(
             self,
@@ -85,6 +114,20 @@ impl Comando {
                 | Comando::Bola
                 | Comando::Aviao
                 | Comando::PegaPega
+        ) || self.e_de_dev()
+    }
+
+    /// Os pedidos de quem programa, que também saem da aba Dev.
+    pub fn e_de_dev(self) -> bool {
+        matches!(
+            self,
+            Comando::Porta { .. }
+                | Comando::Erro
+                | Comando::Daily
+                | Comando::Commits
+                | Comando::Deploy
+                | Comando::Sexta
+                | Comando::Surto { .. }
         )
     }
 }
@@ -155,6 +198,9 @@ pub fn pedir(comando: Comando, pingo: mascote::Controle) {
                 [("Desligar", Pedido::Rodar(comando))],
             );
         }
+        Comando::Porta { numero } => porta_ocupada(numero, pingo),
+        // Quem mandou foi o botão, e o programa pode já ser outro: pergunta de novo.
+        Comando::Encerrar { porta, .. } => porta_ocupada(porta, pingo),
         // Com mais tempo dá para cancelar no balão, e quem pediu pode já ter saído de perto.
         Comando::Desligar { .. } | Comando::NaoDesligar => fazer(comando, pingo),
         // Os outros só mostram ou abrem alguma coisa, ou devolvem tudo no fim.
@@ -172,7 +218,13 @@ pub fn pedir(comando: Comando, pingo: mascote::Controle) {
         | Comando::Bolhas
         | Comando::Bola
         | Comando::Aviao
-        | Comando::PegaPega => {
+        | Comando::PegaPega
+        | Comando::Erro
+        | Comando::Daily
+        | Comando::Commits
+        | Comando::Deploy
+        | Comando::Sexta
+        | Comando::Surto { .. } => {
             pingo.dizer(None);
             fazer(comando, pingo);
         }
@@ -245,6 +297,40 @@ fn fazer(comando: Comando, pingo: mascote::Controle) {
             }
             pingo.hacker(false);
         }),
+        Comando::Porta { numero } => porta_ocupada(numero, pingo),
+        Comando::Encerrar { porta, id } => encerrar(porta, id, pingo),
+        Comando::Erro => {
+            pingo.atuar(Anim::Lupa, 20.0);
+            pingo.dizer(Some(espere(["Lendo o erro que você", "copiou…"])));
+            let explicacao = dev::erro::explicar(pingo);
+            pingo.dizer(None);
+            match explicacao {
+                Ok(texto) => {
+                    pingo.atuar(Anim::Ideia, 0.0);
+                    pingo.responder(texto);
+                }
+                Err(falha) => contar(pingo, "Não consegui explicar", falha.linhas),
+            }
+        }
+        Comando::Daily => match dev::daily() {
+            None => contar(pingo, "Sem commits", ["Não achei commits seus nos", "últimos dias."]),
+            Some((texto, quantos)) => {
+                copiados::escrever(pingo.janela(), &texto);
+                let conta = if quantos == 1 { "1 commit".into() } else { format!("{quantos} commits") };
+                contar(pingo, "Daily pronta!", [&format!("Juntei {conta}. Já está"), "copiado: é só colar."]);
+                pingo.atuar(Anim::Compilou, 0.0);
+                voz::falar(Fala::Pronto);
+            }
+        },
+        Comando::Commits => pingo.responder(dev::falta_guardar()),
+        Comando::Deploy => {
+            if dev::sexta::e_sexta() {
+                no_palco(|| dev::sexta::encenar(pingo, None));
+            }
+            pingo.responder(dev::sexta::conselho(agenda::agora()).into());
+        }
+        Comando::Sexta => no_palco(|| dev::sexta::encenar(pingo, None)),
+        Comando::Surto { qual } => no_palco(|| qual.unwrap_or_else(dev::surto::sorteado).ensaiar(pingo)),
         _ if comando.so_do_pingo() && !mascote::a_vista() => {
             contar(pingo, "Estou escondido!", ["Escolha “Mostrar” no menu, que", "eu me apresento."]);
         }
@@ -258,6 +344,46 @@ fn fazer(comando: Comando, pingo: mascote::Controle) {
         Comando::Bola => pingo.brincar(Some(Brincadeira::Brinquedo(Brinquedo::Bola))),
         Comando::Aviao => pingo.brincar(Some(Brincadeira::Brinquedo(Brinquedo::Aviao))),
         Comando::PegaPega => pingo.brincar(Some(Brincadeira::PegaPega)),
+    }
+}
+
+/// Mostra quem está na porta e oferece encerrar.
+fn porta_ocupada(numero: u16, pingo: mascote::Controle) {
+    let Some(dono) = porta::quem(numero) else {
+        return contar(pingo, "Porta livre!", [&format!("Ninguém está usando a {numero}."), ""]);
+    };
+    let quem = format!("{} está na {numero}:", dono.nome);
+    let resumo = porta::resumo(&dono);
+    if dono.protegido {
+        return contar(pingo, "Porta ocupada", [&quem, "é do Windows, não mexo."]);
+    }
+    let fechar = Comando::Encerrar { porta: numero, id: dono.id };
+    if LIGADOS.load(Ordering::Relaxed) {
+        perguntar(pingo, "Porta ocupada", [&quem, &resumo], [("Encerrar", Pedido::Rodar(fechar))]);
+    } else {
+        // Encerrar um programa precisa da chave "Aceitar comandos". Depois de ligada, pergunta de novo.
+        perguntar(
+            pingo,
+            "Porta ocupada",
+            [&quem, &resumo],
+            [("Ligar comandos", Pedido::LigarComandos(fechar))],
+        );
+    }
+}
+
+fn encerrar(porta: u16, id: u32, pingo: mascote::Controle) {
+    if !LIGADOS.load(Ordering::Relaxed) {
+        return;
+    }
+    match porta::encerrar(porta, id) {
+        Ok(nome) => {
+            contar(pingo, "Porta livre!", [&format!("Encerrei o {nome}."), &format!("A {porta} é sua.")]);
+            comemorar(pingo);
+        }
+        Err(porta::Erro::Mudou) => {
+            contar(pingo, "Já tinha saído", ["O programa mudou enquanto eu", "perguntava. Não mexi em nada."])
+        }
+        Err(porta::Erro::Recusado) => falhou(pingo, ["O Windows não me deixou", "encerrar esse programa."]),
     }
 }
 
@@ -364,8 +490,22 @@ mod testes {
         assert_eq!(ler("\"aviao\""), Some(Comando::Aviao));
         assert_eq!(ler("{\"desligar\":{\"segundos\":5400}}"), Some(Comando::Desligar { segundos: 5400 }));
         assert_eq!(ler("\"nao_desligar\""), Some(Comando::NaoDesligar));
+        assert_eq!(ler("{\"porta\":{\"numero\":3000}}"), Some(Comando::Porta { numero: 3000 }));
+        assert_eq!(ler("\"erro\""), Some(Comando::Erro));
+        assert_eq!(ler("\"daily\""), Some(Comando::Daily));
+        assert_eq!(ler("\"commits\""), Some(Comando::Commits));
+        assert_eq!(ler("\"deploy\""), Some(Comando::Deploy));
+        assert_eq!(ler("\"sexta\""), Some(Comando::Sexta));
+        assert_eq!(ler("{\"surto\":{}}"), Some(Comando::Surto { qual: None }));
+        for surto in dev::surto::TODOS {
+            let nome = serde_json::to_string(&surto).unwrap();
+            let comando = ler(&format!("{{\"surto\":{{\"qual\":{nome}}}}}"));
+            assert_eq!(comando, Some(Comando::Surto { qual: Some(surto) }));
+        }
         for outro in [
             "{\"desligar\":{\"segundos\":-1}}",
+            "{\"porta\":{\"numero\":70000}}",
+            "{\"encerrar\":{\"porta\":3000,\"id\":4}}",
             "{\"desligar\":\"/r\"}",
             "\"desligar\"",
             "\"format c:\"",
@@ -391,11 +531,15 @@ mod testes {
             Estado,
             Abracadabra,
             Hackear,
+            Encerrar { porta: 3000, id: 1 },
         ] {
             assert!(!precisa.so_do_pingo(), "{precisa:?}");
         }
         for livre in [Piada, Danca, Guitarra, Selfie, Malabarismo, Brincar, Bolhas, Bola, Aviao, PegaPega] {
-            assert!(livre.so_do_pingo(), "{livre:?}");
+            assert!(livre.so_do_pingo() && !livre.e_de_dev(), "{livre:?}");
+        }
+        for de_dev in [Porta { numero: 3000 }, Erro, Daily, Commits, Deploy, Sexta, Surto { qual: None }] {
+            assert!(de_dev.so_do_pingo() && de_dev.e_de_dev(), "{de_dev:?}");
         }
     }
 

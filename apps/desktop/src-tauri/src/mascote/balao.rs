@@ -41,6 +41,8 @@ const APARECER: f64 = 0.18;
 const SUMIR: f64 = 0.25;
 /// Segundos que um aviso espera por um clique.
 pub const AVISO: f64 = 30.0;
+/// Os que contam uma novidade e não pedem nada ficam menos.
+pub const NOVIDADE: f64 = 14.0;
 
 /// Onde o balão pode ficar: a tela sem a barra de tarefas.
 #[derive(Clone, Copy, Debug)]
@@ -72,9 +74,14 @@ impl Balao {
         dura
     }
 
-    /// Mostra um aviso, no lugar do que ele estiver dizendo.
-    pub fn avisar(&mut self, texto: &str) {
-        self.fala = Some(Fala { texto: texto.into(), passou: 0.0, dura: AVISO, aviso: true, janela: None });
+    /// Mostra um aviso por estes segundos, no lugar do que ele estiver dizendo.
+    pub fn avisar(&mut self, texto: &str, dura: f64) {
+        self.fala = Some(Fala { texto: texto.into(), passou: 0.0, dura, aviso: true, janela: None });
+    }
+
+    /// Já deu tempo de ler o que está nele.
+    pub fn lido(&self) -> bool {
+        self.fala.as_ref().is_some_and(|f| f.passou >= tempo_de_leitura(&f.texto))
     }
 
     pub fn avisando(&self) -> bool {

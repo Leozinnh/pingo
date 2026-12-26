@@ -37,6 +37,19 @@
     "allow-espaco-abrir",
     "allow-epoca",
     "allow-epoca-vestir",
-    "allow-epoca-aniversario"
+    "allow-epoca-aniversario",
+    "allow-dev",
+    "allow-dev-comando",
+    "allow-dev-ajustar",
+    "allow-dev-pasta-juntar",
+    "allow-dev-pasta-tirar",
+    "allow-dev-github",
+    "allow-dev-abrir",
+    "allow-visita-entrar",
+    "allow-visita-convite",
+    "allow-visita-aceitar",
+    "allow-visita-mandar",
+    "allow-visita-tirar",
+    "allow-visita-sair"
   ]
 }

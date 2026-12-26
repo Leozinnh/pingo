@@ -12,6 +12,22 @@ Antes de instalar, a tela mostra o que vai mudar e espera um **Enter** de quem e
 | "Ei Pingo" (microfone) | ligado; ele baixa sozinho os 190 MB do reconhecedor de fala |
 | Brincadeiras | ligadas |
 | Bagunça quando você sai | ligada |
+| Avisar que o build ou o teste terminou | ligado |
+| Lembrar do commit e do push | ligado |
+| Alerta de senha ou chave em um commit | ligado |
+| Pânico com deploy na sexta-feira | ligado, claro |
+| Surtos em tela cheia (force push, conflito, erro repetido…) | ligados |
+
+Três novidades dependem de algo seu e não fazem nada até lá. Ponha no painel do Pingo (Ctrl+Alt+P):
+
+| Função | O que ela pede |
+|---|---|
+| Vigia do GitHub | um token só de leitura, na aba **Dev** |
+| Visita do Pingo de um amigo | um convite, na aba **Dev** |
+| Explicar o erro que você copiou | uma chave da DeepSeek, em **Conversar com a IA…**, nos ajustes do menu |
+
+A placa nunca leva senhas, tokens nem chaves: cada pessoa põe os seus depois. Veja
+[tudo o que ele faz para quem programa](../../README.md#para-quem-programa).
 
 O resto fica no padrão, e quem já tem o Pingo mantém as listas e os outros ajustes. Quem instala pelo site continua
 começando com o microfone desligado.

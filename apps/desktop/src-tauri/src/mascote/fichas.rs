@@ -76,6 +76,12 @@ pub enum Anim {
     Espirro,
     /// A bola cresce até estourar no bico.
     Chiclete,
+    /// Molha a argola no potinho e sopra bolhas de sabão.
+    Bolhas(Lado),
+    /// Joga a bola de praia para o alto com as duas asas.
+    Bola,
+    /// Lança um aviãozinho de papel.
+    Aviaozinho,
     Pizza,
     /// Procura o erro com uma lupa.
     Lupa,
@@ -89,6 +95,15 @@ pub enum Anim {
 pub struct Ponto {
     pub x: f64,
     pub y: f64,
+}
+
+/// O último quadro em que o que ele solta ainda está no sprite, e onde, a partir dos pés.
+#[derive(Deserialize, Debug)]
+pub struct Solta {
+    pub quadro: usize,
+    pub x: f64,
+    pub y: f64,
+    pub raio: f64,
 }
 
 /// Medidas em pixels a 100% de escala.
@@ -108,6 +123,9 @@ pub struct Ficha {
     /// Quanto o Pingo anda por ciclo de passos.
     #[serde(default)]
     pub avanco_por_ciclo: f64,
+    /// O que sai da asa dele para a tela: bolhas, a bola, o aviãozinho.
+    #[serde(default)]
+    pub solta: Vec<Solta>,
 }
 
 impl Anim {
@@ -132,7 +150,7 @@ impl Anim {
     ];
 
     /// Só são abertas quando aparecem, e não ficam na memória depois.
-    pub const RARAS: [Anim; 37] = [
+    pub const RARAS: [Anim; 41] = [
         Anim::Falar(Lado::Esq),
         Anim::Falar(Lado::Dir),
         Anim::FalarSentado(Lado::Esq),
@@ -166,6 +184,10 @@ impl Anim {
         Anim::Guitarra,
         Anim::Espirro,
         Anim::Chiclete,
+        Anim::Bolhas(Lado::Esq),
+        Anim::Bolhas(Lado::Dir),
+        Anim::Bola,
+        Anim::Aviaozinho,
         Anim::Pizza,
         Anim::Lupa,
         Anim::Deploy,
@@ -236,6 +258,10 @@ impl Anim {
             Anim::Guitarra => "guitarra",
             Anim::Espirro => "espirro",
             Anim::Chiclete => "chiclete",
+            Anim::Bolhas(Lado::Esq) => "bolhas-esq",
+            Anim::Bolhas(Lado::Dir) => "bolhas-dir",
+            Anim::Bola => "bola",
+            Anim::Aviaozinho => "aviaozinho",
             Anim::Pizza => "pizza",
             Anim::Lupa => "lupa",
             Anim::Deploy => "deploy",

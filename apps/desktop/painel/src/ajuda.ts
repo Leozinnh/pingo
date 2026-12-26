@@ -11,7 +11,7 @@ const TECLAS: [parte: string, linhas: [teclas: string, efeito: string][]][] = [
   [
     "No painel",
     [
-      ["Ctrl+1 a 7", "Muda de aba"],
+      ["Ctrl+1 a 9", "Muda de aba"],
       ["Ctrl+N", "Vai para o campo de criar"],
       ["Ctrl+T", "Troca entre Hoje e Todas, de lista de compras, ou vai para o calendário da agenda"],
       ["Ctrl+F", "Busca nas notas"],

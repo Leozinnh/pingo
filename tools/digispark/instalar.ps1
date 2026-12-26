@@ -1,5 +1,5 @@
 # Baixa a última versão do Pingo no GitHub, instala e deixa do jeito combinado:
-# tamanho mini, "ei Pingo" ligado, brincadeiras ligadas e bagunça quando a pessoa sai.
+# tamanho mini, "ei Pingo" ligado, brincadeiras ligadas, bagunça quando a pessoa sai e tudo para quem programa.
 #
 # Quem chama é o Digispark (veja o README desta pasta). Na mão, no PowerShell:
 #   iex (irm https://raw.githubusercontent.com/Leozinnh/pingo/main/tools/digispark/instalar.ps1)
@@ -37,8 +37,17 @@
     Write-Host '   - escutando "ei Pingo" pelo microfone (baixa mais 190 MB; o som não sai do computador)'
     Write-Host '   - brincadeiras: conta piadas, mexe no mouse e nas janelas'
     Write-Host '   - bagunça na tela quando você sai, sem apagar nada'
+    Write-Host '   - para quem programa: avisa quando o build ou o teste termina, lembra do commit e do push,'
+    Write-Host '     dá o alerta se uma senha for parar em um commit e entra em pânico com deploy na sexta'
+    Write-Host '   - surtos em tela cheia: force push, conflito, o mesmo erro três vezes. Só cena, nada é impedido'
     Write-Host ''
-    Write-Host '  Tudo isso muda depois no menu: botão direito no Pingo, em Ajustes.'
+    Write-Host '  Estas esperam por você no painel (Ctrl+Alt+P). Até lá, não fazem nada:'
+    Write-Host ''
+    Write-Host '   - vigia do GitHub: pede um token só de leitura, na aba Dev'
+    Write-Host '   - visita do Pingo de um amigo: pede um convite, na aba Dev'
+    Write-Host '   - explicar o erro que você copiou: pede uma chave da DeepSeek'
+    Write-Host ''
+    Write-Host '  Tudo isso muda depois: botão direito no Pingo, em Ajustes, ou na aba Dev do painel.'
     Write-Host ''
     $resposta = Read-Host '  Enter para instalar, ou N e Enter para desistir'
     if ($resposta.Trim() -ne '' -and $resposta.Trim() -notmatch '^(s|sim)$') {
@@ -66,6 +75,10 @@
         New-Item -ItemType Directory -Force $dados | Out-Null
         Ajustar "$dados\ajustes.json" @{ tamanho = 'mini'; brincar = $true; ausencia = $true }
         Ajustar "$dados\ouvido.json" @{ ligado = $true }
+        # O GitHub e a visita ficam prontos, mas só funcionam com o token e o convite que a pessoa puser.
+        Ajustar "$dados\dev.json" @{
+            terminou = $true; sexta = $true; surtos = $true; commits = $true; segredos = $true; github = $true; visita = $true
+        }
 
         Start-Process $programa
         $versao = (Get-Item $programa).VersionInfo.ProductVersion

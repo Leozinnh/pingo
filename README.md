@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/Leozinnh/pingo/releases/latest/download/Pingo_x64-setup.exe"><img src="https://img.shields.io/badge/Baixar%20o%20Pingo-para%20Windows-7c3aed?style=for-the-badge&labelColor=4b3a8c" alt="Baixar o Pingo para Windows" height="44"></a><br>
-  <sub>Grátis · 78 MB · Windows 10 e 11 (64 bits) · sem senha de administrador · <a href="#instalar">como instalar</a></sub>
+  <sub>Grátis · 89 MB · Windows 10 e 11 (64 bits) · sem senha de administrador · <a href="#instalar">como instalar</a></sub>
 </p>
 
 <p align="center">
@@ -21,7 +21,8 @@
 
 > [!NOTE]
 > O projeto terminou a **fase 4 de 9**. Hoje o Pingo é um mascote que também cuida das suas listas, da sua agenda e das
-> suas pausas, que anota o que você pede por voz e que responde o que você tem para fazer. Chat e acesso remoto **ainda não existem**. Veja [o que vem depois](#o-que-vem-depois).
+> suas pausas, que anota o que você pede por voz e que faz companhia [a quem programa](#para-quem-programa). Chat com a
+> Claude e acesso remoto **ainda não existem**. Veja [o que vem depois](#o-que-vem-depois).
 
 ## Conheça o Pingo
 
@@ -59,6 +60,12 @@
   pé. Cada lugar dói de um jeito, e apanhar demais derruba. Ele também leva susto quando o cursor passa por cima.
 - **Mexe o bico** quando está falando.
 - **Programa junto:** com o VS Code, o Visual Studio ou outro editor aberto, ele pega o notebook. [Veja](#modo-programador).
+- **Ajuda quem programa:** avisa quando o build termina, diz quem está na porta 3000, lembra do commit, segura a chave
+  que ia vazar, vigia o seu GitHub e monta o texto da daily. [Veja tudo](#para-quem-programa).
+- **Entra em pânico se você fizer deploy na sexta.** Com sirene. [Veja a cena](#deploy-na-sexta-feira).
+- **Surta em tela cheia** com force push na main, conflito de merge, o mesmo erro pela terceira vez e outros dramas da
+  profissão. [Veja todos](#surtos-em-tela-cheia).
+- **Visita os amigos:** manda o seu Pingo à tela de outra pessoa com um recado. [Veja como](#visita).
 - **Bagunça a tela quando você sai:** com 12 minutos sem uso, ele apronta. [Veja o que acontece](#quando-você-sai).
 - **Conversa:** diz a hora e o dia e, se você ligar, responde perguntas com a DeepSeek. [Veja como ligar](#conversa).
 - **Guarda suas listas:** tarefas, compras, desejos e notas, com **Ctrl+Alt+P** ou pelo menu. [Veja como usar](#listas-do-dia-a-dia).
@@ -91,7 +98,7 @@
   - **Comandos:** limpar o cache, o DNS, a lixeira, desligar daqui a um tempo, fazer mágica e outros
   - **Brincar agora**, dentro de Comandos: escolha a brincadeira na hora
   - **Ajustes:** brincadeiras, "ei Pingo", voz, bom dia e boa noite, avisos do computador, comandos, modo programador,
-    bagunça, conversa, aba PC e abrir junto com o Windows
+    bagunça, conversa, aba PC, aba Dev e abrir junto com o Windows
   - esconder, mostrar ou fechar
 - **Lembra dos seus ajustes** na próxima vez que abrir.
 
@@ -205,11 +212,13 @@ Por voz, com o [Ei Pingo](#ei-pingo) ligado: "meus sites estão no ar?" e "meu a
 
 ### Conversa
 
-"Ei Pingo, que horas são?" e "ei Pingo, que dia é hoje?" ele responde sozinho, sem internet. Para perguntar qualquer outra
-coisa, abra **Conversar com a IA…** no menu do botão direito, em **Ajustes**, cole uma chave da DeepSeek e ligue. Depois é só
-dizer "ei Pingo, por que o céu é azul?". A resposta aparece no balão. Vem desligado.
+"Ei Pingo, que horas são?" e "ei Pingo, que dia é hoje?" ele responde sozinho, sem internet. Para perguntar qualquer
+outra coisa, abra **Conversar com a IA…** no menu do botão direito, em **Ajustes**, cole uma chave da DeepSeek e ligue.
+Depois é só dizer "ei Pingo, por que o céu é azul?". A resposta aparece no balão. Vem desligado. A mesma chave serve
+para ele [explicar um erro](#explica-esse-erro) que você copiou.
 
-- **Só o texto do que você disse vai para a DeepSeek** (modelo `deepseek-flash`). Som, listas, agenda e arquivos não vão.
+- **Só o texto do que você disse vai para a DeepSeek** (modelo `deepseek-flash`), e o erro copiado, quando você pede que
+  ele explique. Som, listas, agenda e arquivos não vão.
 - **A resposta é só texto:** não abre, não apaga e não roda nada.
 - **A chave fica neste computador**, trancada pelo Windows, e pode ser apagada na mesma tela.
 - A DeepSeek guarda os dados na China e pode usá-los para treinar. Não fale senhas nem dados de clientes, e deixe desligado
@@ -218,11 +227,205 @@ dizer "ei Pingo, por que o céu é azul?". A resposta aparece no balão. Vem des
 
 ### Modo programador
 
-Com um editor de código à vista (VS Code, Visual Studio, Cursor, os da JetBrains e outros), o Pingo senta com o notebook e
-programa junto. De vez em quando ele acha um bug e fica uma fera, tem uma ideia, passa um café na cafeteira, cochila em cima
-do teclado, explica o problema para um pato de borracha, procura o erro com uma lupa, manda o deploy de foguete, apaga o
-notebook pegando fogo, come pizza ou comemora porque compilou. Desligue em **Programar comigo**, nos ajustes do menu. Ele só
-olha o nome do programa aberto, nunca o seu código.
+Com um editor de código à vista (VS Code, Visual Studio, Cursor, os da JetBrains e outros), o Pingo senta com o notebook
+e programa junto. De vez em quando ele acha um bug e fica uma fera, tem uma ideia, passa um café na cafeteira, cochila
+em cima do teclado, explica o problema para um pato de borracha, procura o erro com uma lupa, manda o deploy de foguete,
+apaga o notebook pegando fogo, come pizza ou comemora porque compilou. Desligue em **Programar comigo**, nos ajustes do
+menu. Para isso ele só olha o nome do programa aberto, nunca o seu código.
+
+### Para quem programa
+
+O Pingo também trabalha. Tudo aqui **já vem ligado** e se desliga na aba **Dev** das listas (Ctrl+Alt+P), item por item.
+Só três coisas esperam algo seu: o GitHub quer um token, a visita quer um convite e a explicação de erros quer a chave da
+[Conversa](#conversa). Sem isso, elas ficam quietas e nada sai do computador.
+
+| O que ele faz | Precisa de |
+|---|---|
+| [Avisa que terminou](#terminou) o build, o teste ou a instalação | nada |
+| [Entra em pânico](#deploy-na-sexta-feira) com deploy na sexta-feira | nada |
+| [Surta em tela cheia](#surtos-em-tela-cheia) com force push, conflito, erro repetido e mais | Git, em alguns |
+| [Lembra do commit e do push](#commit-esquecido) | Git |
+| [Dá o alerta](#alerta-de-segredo) quando uma chave ou senha vai entrar em um commit | Git |
+| [Diz quem está em uma porta](#quem-está-na-3000) e oferece encerrar | nada |
+| [Escreve o resumo para a daily](#resumo-para-a-daily) | Git |
+| [Explica o erro](#explica-esse-erro) que você copiou | chave da DeepSeek |
+| [Vigia o GitHub](#vigia-do-github): revisões pedidas e CI quebrado | token só de leitura |
+| [Recebe e faz visitas](#visita) | servidor e convite |
+
+Por voz, com o [Ei Pingo](#ei-pingo) ligado, ou pelos botões da aba **Dev**:
+
+| Você fala | Ele faz |
+|---|---|
+| "Ei Pingo, quem está na 3000?" | mostra o programa que usa a porta e oferece encerrar |
+| "Ei Pingo, explica esse erro" | explica em português o erro que você acabou de copiar |
+| "Ei Pingo, resumo para a daily" | escreve o que você fez, pronto para colar |
+| "Ei Pingo, falta commitar alguma coisa?" | diz o que está sem commit ou sem push em cada projeto |
+| "Ei Pingo, posso fazer deploy?" | dá um conselho sincero, que depende do dia e da hora |
+| "Ei Pingo, simula a sexta-feira" | faz a cena do pânico em qualquer dia, para você mostrar aos amigos |
+| "Ei Pingo, surta!" | faz um dos [surtos](#surtos-em-tela-cheia), sorteado. "Simula um conflito", "simula um force push" e parecidos escolhem qual |
+
+#### Deploy na sexta-feira
+
+Você rodou o deploy. É sexta-feira. O Pingo viu.
+
+Ele grita **"Deploy na sexta? Nããão! Socorro!"** e a tela inteira vira uma emergência: sirenes giram, faixas amarelas e
+pretas avisam *NÃO FAÇA DEPLOY NA SEXTA*, um bando de pinguins corre de um lado para o outro e letras enormes dizem o
+que todo mundo está pensando:
+
+> **HOJE É SEXTA!**<br>
+> VOCÊ RODOU "npm run deploy"<br>
+> NUMA SEXTA-FEIRA!!!<br>
+> ÀS 17:42 DA TARDE!<br>
+> CADÊ O ROLLBACK?!<br>
+> QUEM VAI ATENDER NO SÁBADO?<br>
+> ADEUS, CHURRASCO…<br>
+> "MAS NA MINHA MÁQUINA FUNCIONA"<br>
+> AGORA É REZAR.
+
+Vinte e cinco minutos depois ele volta, de lupa na mão, para perguntar se ainda está no ar. Ele está suando.
+
+- **O que conta como deploy:** `npm run deploy`, `npm publish`, `vercel`, `netlify deploy`, `wrangler deploy`,
+  `firebase deploy`, `docker push`, `kubectl apply`, `helm upgrade`, `terraform apply`, `gh release create` e parecidos,
+  além do `git push` para `main`, `master`, `production` ou outro ramo que costuma ir para o ar.
+- **Ele não impede nada.** É só um desenho por cima da tela, os cliques passam direto e o deploy segue. Dura uns 15
+  segundos, ou até você apertar uma tecla.
+- As luzes giram devagar e a tela não pisca, para não fazer mal a quem é sensível. Com um jogo, vídeo ou apresentação em
+  tela cheia, o pânico cabe no balão.
+- Vários comandos seguidos, no mesmo deploy, dão um susto só.
+
+Na dúvida, pergunte antes: "ei Pingo, posso fazer deploy?". Na segunda ele deixa. Na sexta, a resposta é *"Nem pense.
+Feche o terminal devagar."*
+
+#### Surtos em tela cheia
+
+A sexta-feira fez sucesso, e ele se empolgou. Cada um tem as suas cores, as suas frases e o seu bando de pinguins:
+
+<p align="center">
+  <img src="docs/imagens/surtos.webp" alt="Seis surtos em tela cheia: Conflito, Funcionou, Baixou a internet, Vai dormir, Tem senha aí e Sextou, com faixas coloridas e vários Pingos" width="720">
+</p>
+
+| Quando | O que ele grita |
+|---|---|
+| Você deu `git push --force` na `main`, ou em outro ramo que é de todos | **FORCE PUSH NA MAIN?!** "Ninguém dá git pull!!!" |
+| O merge, o rebase ou o cherry-pick não se resolveu sozinho | **CONFLITO!** "Quem mexeu nisso?!" "Foi você, há três meses." |
+| O mesmo comando quebrou três vezes seguidas | **DE NOVO?!** "É o cache. Sempre é o cache." |
+| E, depois disso, deu certo | **FUNCIONOU!!!** "Ninguém encosta em nada!" |
+| Uma senha ou chave vai entrar no commit | **TEM SENHA AÍ!** "Tira! Tira! Tira!" |
+| Você roda um build ou teste entre 2h e 5h | **VAI DORMIR!** "Seu travesseiro abriu um chamado." |
+| O `npm install` levou mais de 2 minutos | **BAIXOU A INTERNET!** "Precisava mesmo do is-odd?" |
+| É sexta, passou das 18h | **SEXTOU!!!** "O que quebrou, quebrou." |
+
+- **Depois da cena vem a parte útil:** o comando para desistir do merge, onde achar o commit que sumiu, como pedir a
+  explicação do erro.
+- **Ele não impede nada** e não mexe no seu projeto. Cada surto dura uns 10 segundos; uma tecla ou um clique encerra.
+- Há um descanso de 10 minutos entre um e outro (menos para o force push e a senha). "Vai dormir" aparece uma vez por
+  noite, e "Sextou", uma vez por sexta. Em um jogo, vídeo ou apresentação em tela cheia, ele se segura.
+- Os comandos do Git ele percebe em alguns segundos, nos projetos que aparecem na aba **Dev**.
+- Quer só ver? **Ensaiar um surto**, na aba **Dev**, tem um botão para cada. Para desligar todos: **Surtos em tela
+  cheia**, na mesma aba.
+
+#### Terminou!
+
+Rode o build e vá fazer outra coisa. Quando um build, um teste, uma instalação de pacotes ou um deploy acaba, o Pingo
+comemora ou avisa que quebrou, com o nome da tarefa.
+
+- Só avisa do que demorou: **15 segundos ou mais** se deu certo, **6 segundos ou mais** se deu errado. Cancelou com
+  Ctrl+C? Ele não diz nada.
+- Conhece npm, pnpm, Yarn, Bun, Vite, Next.js, Cargo, .NET, Go, Gradle, Maven, Flutter, pip, pytest, Jest, Vitest,
+  Playwright, Docker, CMake e outros. Dos scripts do `package.json`, ele se guia pelo nome: `build`, `test`, `deploy`.
+- Servidores que ficam abertos, como `npm run dev`, não contam.
+- Ele olha quais programas estão abertos e o comando que os abriu, só das ferramentas de programação. **O que aparece no
+  terminal nunca é lido.**
+
+#### Commit esquecido
+
+Ele acha sozinho os projetos que você abriu há pouco no VS Code, no Cursor, no Windsurf e nos parentes deles; na aba
+**Dev** dá para acrescentar ou tirar pastas. O lembrete aparece quando:
+
+- há muita coisa mudada (10 arquivos ou 250 linhas) e o último commit foi há mais de 3 horas; ou
+- há commits que só existem neste computador há mais de 5 horas.
+
+Ele só lê: nunca faz commit, push ou qualquer outra mudança no seu projeto.
+
+#### Alerta de segredo
+
+*"Para tudo! Tem um segredo aí!"* Se um arquivo `.env`, uma chave de API, uma chave privada ou um endereço de banco com
+senha estiver pronto para o próximo commit, ele avisa antes de você confirmar e diz como tirar. Se o commit já foi feito
+e ainda não saiu do computador, ele avisa para não dar push.
+
+- Reconhece as chaves da OpenAI, Anthropic, AWS, Google, GitHub, GitLab, Slack, Stripe, npm, Mercado Pago e outras, e
+  deixa passar os exemplos, como `.env.example`.
+- **O valor do segredo nunca é mostrado, guardado nem enviado.** Você vê só o arquivo e o tipo.
+- É um lembrete, não uma garantia: um segredo de um tipo que ele não conhece passa.
+
+#### Quem está na 3000?
+
+O programa que ocupa a porta aparece no balão, com o nome e o que ele está rodando. Para fechá-lo, clique em
+**Encerrar** e confirme.
+
+- **Por voz ele só mostra.** Encerrar depende sempre do seu clique, porque o que não foi salvo nesse programa se perde.
+- Programas do Windows são protegidos: ele diz quem é, mas não oferece encerrar.
+- Antes de encerrar, ele confere se a porta ainda é do mesmo programa.
+
+#### Resumo para a daily
+
+Ele junta os seus commits do último dia de trabalho e os de hoje, projeto por projeto, e deixa o texto pronto para colar:
+
+```text
+Ontem (17/12):
+- [loja] Corrige o cálculo do frete
+- [loja] Testa o carrinho vazio
+
+Hoje:
+- [site] Troca a imagem da capa
+- 
+
+Impedimentos:
+- Nenhum
+```
+
+Na segunda ele conta desde o último dia em que você trabalhou, mesmo que tenha sido sexta ou no fim de semana. Os
+commits de outras pessoas e os "wip" ficam de fora. É tudo feito no computador, sem internet e sem a IA.
+
+#### Explica esse erro
+
+Copie o erro e diga "ei Pingo, explica esse erro". Ele responde o que aconteceu e por onde começar a consertar. Usa a
+mesma chave da [Conversa](#conversa).
+
+- **Ele só lê o que você copiou quando você pede.**
+- Antes de o texto sair do computador, senhas, tokens e chaves que ele reconhece são trocados por `***`. Dê uma olhada
+  mesmo assim se o erro for de um cliente.
+- A resposta é só texto: ele não roda o conserto.
+
+#### Vigia do GitHub
+
+Cole um token na aba **Dev** e, a cada 3 minutos, ele olha duas coisas:
+
+- **alguém pediu a sua revisão** em um pull request;
+- **o CI quebrou** em um pull request seu ou em um commit seu no ramo principal.
+
+Cada novidade é avisada uma vez, e a lista completa fica na aba **Dev**.
+
+- **Ele só lê.** Crie o token em
+  [github.com/settings/personal-access-tokens](https://github.com/settings/personal-access-tokens/new), com os
+  repositórios que você quer vigiar e apenas permissões de leitura: *Pull requests*, *Commit statuses* e *Contents*.
+- O token fica **só neste computador, criptografado pelo Windows** (DPAPI), e pode ser apagado na mesma aba.
+- Esse tipo de token não enxerga todo CI. Quando faltar algum, a aba **Dev** avisa.
+
+#### Visita
+
+O Pingo de um amigo entra andando na sua tela, para, mostra um recado e vai embora acenando. Você manda o seu do mesmo
+jeito, pela aba **Dev**.
+
+1. Uma pessoa do grupo publica o [servidor da visita](server/README.md) na própria conta grátis da Cloudflare. São três
+   comandos.
+2. Ela cria um convite para cada amigo. Cada convite vale por 7 dias e para uma pessoa só.
+3. O amigo cola o convite na aba **Dev** dele. Pronto, os dois já podem se visitar.
+
+- **Só entra quem foi convidado e aceitou.** Dá para tirar alguém da lista quando quiser.
+- O recado é um texto de até 140 letras. Ele aparece na tela e **nunca vale como ordem** para o Pingo.
+- O servidor guarda o recado só até o seu Pingo buscar. Enquanto isso, quem publicou o servidor consegue lê-lo: não
+  mande senhas.
 
 ### Brincadeiras
 
@@ -232,7 +435,7 @@ segundos. Para brincar na hora, mesmo com isso desligado, use **Comandos > Brinc
 | Você fala | O que acontece |
 |---|---|
 | "Ei Pingo, vamos brincar" | ele escolhe |
-| "Ei Pingo, faz bolhas" | sopra 18 bolhas; estoure passando o mouse |
+| "Ei Pingo, faz bolhas" | molha a varinha, sopra e solta 18 bolhas; estoure passando o mouse |
 | "Ei Pingo, joga bola" | rebata com o mouse e não deixe cair três vezes |
 | "Ei Pingo, joga um aviãozinho" | pegue o avião de papel, que desvia de você |
 | "Ei Pingo, pega-pega" | ele foge do mouse; pegue três vezes |
@@ -269,6 +472,8 @@ Para pedir por voz, ligue antes o [Ei Pingo](#ei-pingo).
 | "Ei Pingo, desligue meu computador em 90 minutos" | marca com `shutdown /s /f /t 5400` e avisa quando faltarem 5 minutos e 1 minuto |
 | "Ei Pingo, cancela o desligamento" | desmarca, mesmo que tenha sido marcado por fora do Pingo |
 
+Quem programa tem mais alguns, como "quem está na 3000?": [veja a tabela](#para-quem-programa).
+
 - **O que apaga alguma coisa sempre pergunta antes**, em um balão, mesmo pedido por voz.
 - Na limpeza do cache ficam os arquivos das últimas 24 horas e os que estão em uso.
 - **Para desligar**, vale também "daqui a uma hora e meia" e "às 23h", até 24 horas. O balão tem um botão para cancelar. Com
@@ -293,9 +498,12 @@ Para pedir por voz, ligue antes o [Ei Pingo](#ei-pingo).
   20 segundos, ou na hora, se você apertar qualquer tecla.
 - **No PC da empresa, pense duas vezes** antes do hacker: vários terminais abrindo juntos podem assustar o antivírus, o
   pessoal da TI ou quem estiver passando.
+- "Ei Pingo, simula a sexta-feira" também é zoeira, e da boa: [veja a cena](#deploy-na-sexta-feira). E "Ei Pingo,
+  surta!" sorteia [um destes](#surtos-em-tela-cheia).
 - A piada, a dança e as [brincadeiras](#brincadeiras) funcionam mesmo com os comandos desligados.
 
-**Só existem os comandos destas duas tabelas e os da tabela de brincadeiras.** Ele não roda nenhum outro, venha de onde vier o texto.
+**Só existem os comandos destas duas tabelas, os de [quem programa](#para-quem-programa) e os da tabela de
+brincadeiras.** Ele não roda nenhum outro, venha de onde vier o texto.
 
 ### Agenda
 
@@ -334,15 +542,17 @@ de foco e de descanso e o que acontece quando o foco termina:
 
 ### Quanto ele pesa
 
+<!-- medir 0.7.0: os números abaixo são da 0.6.2 -->
+
 | Medida | Parado | Andando |
 |---|---|---|
 | Memória privada | 16 MB | 16 MB |
 | CPU (do total do computador) | 0,040% | 0,061% |
 
-Medido em um Ryzen 7 5700X, no tamanho mini, por 45 segundos. No tamanho médio são 40 MB de memória. Ao abrir ou trocar
-de tamanho, a memória passa de 100 MB por instantes. Digitando com você no modo programador, foram 37 MB e 0,32% de CPU. O
-show do hacker, com os doze terminais, chega a cerca de 200 MB por 20 segundos. Escondido por causa de uma tela cheia, ele
-não gastou CPU mensurável.
+Medido na versão 0.6.2, em um Ryzen 7 5700X, no tamanho mini, por 45 segundos. No tamanho médio são 40 MB de memória. Ao
+abrir ou trocar de tamanho, a memória passa de 100 MB por instantes. Digitando com você no modo programador, foram 37 MB
+e 0,32% de CPU. O show do hacker, com os doze terminais, chega a cerca de 200 MB por 20 segundos. Escondido por causa de
+uma tela cheia, ele não gastou CPU mensurável.
 
 ### Quadros por segundo
 
@@ -390,29 +600,42 @@ sem conta e sem servidor. O que você apaga some da tela, mas ainda fica guardad
 | Copiados recentes: só se está ligado, nunca os textos | `%APPDATA%\br.pingo.desktop\copiados.json` | ✅ Pronto |
 | "Ei Pingo": ligado ou desligado | `%APPDATA%\br.pingo.desktop\ouvido.json` | ✅ Pronto |
 | Conversa: ligada ou não, e a chave da DeepSeek criptografada | `ia.json` e `ia.chave`, em `%APPDATA%\br.pingo.desktop` | ✅ Pronto |
+| Funções para quem programa: o que está ligado e as pastas dos projetos | `%APPDATA%\br.pingo.desktop\dev.json` | ✅ Pronto |
+| GitHub: o que já foi avisado, e o token criptografado | `github.json` e `github.chave`, em `%APPDATA%\br.pingo.desktop` | ✅ Pronto |
+| Visita: servidor, seu nome e amigos, e o segredo da conta criptografado | `visita.json` e `visita.chave`, em `%APPDATA%\br.pingo.desktop` | ✅ Pronto |
 | O que ele baixou para entender a fala (190 MB) | `%LOCALAPPDATA%\br.pingo.desktop\ouvido` | ✅ Pronto |
 | Tamanho e lugar da janela das listas | `%APPDATA%\br.pingo.desktop\painel.json` | ✅ Pronto |
 
 > [!WARNING]
 > O arquivo das listas não é criptografado. Não guarde senhas nas notas.
 
-Mais adiante, um **servidor próprio** vai compartilhar esses dados entre o PC pessoal e o da empresa (fase 6).
-Mesmo com ele, cada computador guarda a sua cópia: sem internet o Pingo continua funcionando e, quando a conexão
-volta, os dois se atualizam. Até lá, cada computador tem os seus próprios dados.
+Os arquivos `.chave` são criptografados pelo próprio Windows (DPAPI) e só abrem com o seu usuário, neste computador.
+Copiados para outro lugar, não servem para nada.
+
+O servidor da [visita](#visita) só leva recados, não os dados desta tabela. Mais adiante, um **servidor próprio** vai
+compartilhar esses dados entre o PC pessoal e o da empresa (fase 6). Mesmo com ele, cada computador guarda a sua cópia:
+sem internet o Pingo continua funcionando e, quando a conexão volta, os dois se atualizam. Até lá, cada computador tem
+os seus próprios dados.
 
 ## Segurança
 
 **Hoje:** o Pingo não pede conta e só grava os arquivos da tabela acima. O link de um desejo só abre no navegador quando
-você clica nele. Ele só usa a internet para quatro coisas, e as duas primeiras não levam dados seus:
+você clica nele. Ele só usa a internet para seis coisas, e as duas primeiras não levam dados seus:
 
 - perguntar ao GitHub, uma vez por dia, se há versão nova (só o Pingo instalado) e baixá-la se você aceitar
 - baixar o que precisa para entender a fala, se você ligar o "ei Pingo"
-- mandar suas perguntas para a DeepSeek, se você ligar a [Conversa](#conversa)
+- mandar suas perguntas para a DeepSeek, se você ligar a [Conversa](#conversa), e o erro copiado, sem os segredos que ele
+  reconhece, quando você pede para explicar
 - abrir a primeira página dos sites que você mandou vigiar e, se nenhum responder, uma página da Microsoft, para saber
   se a internet caiu
+- ler no GitHub as revisões e o CI, se você puser um [token](#vigia-do-github)
+- mandar e buscar recados no [servidor da visita](#visita), se você entrar em um
+
+Os nomes dos seus projetos, os commits e os programas abertos são olhados só no computador e não vão para lugar nenhum.
 
 Os [comandos](#comandos) vêm desligados, são uma lista fechada, e os que apagam ou mudam algo esperam o seu clique. O
-"hackeie" só mostra textos inventados.
+"hackeie" só mostra textos inventados. Encerrar o programa que ocupa uma porta segue a mesma regra: só pelo botão, com
+confirmação. O recado de uma visita, o texto de um erro e o que vem do GitHub são só mostrados na tela, nunca obedecidos.
 
 Tudo o que ele baixa é conferido (SHA-256) antes de ser usado. O microfone nunca é aberto sem você ligar o "ei Pingo".
 
@@ -427,10 +650,16 @@ Tudo o que ele baixa é conferido (SHA-256) antes de ser usado. O microfone nunc
 
 ## Instalar
 
-1. **[Baixe o instalador](https://github.com/Leozinnh/pingo/releases/latest/download/Pingo_x64-setup.exe)** (`Pingo_x64-setup.exe`, 78 MB).
+1. **[Baixe o instalador](https://github.com/Leozinnh/pingo/releases/latest/download/Pingo_x64-setup.exe)**
+   (`Pingo_x64-setup.exe`, 89 MB).
 2. Abra o arquivo. Se aparecer "O Windows protegeu o computador", clique em **Mais informações** e depois em **Executar
    assim mesmo**. O aviso aparece porque o instalador não tem assinatura digital.
-3. Siga até o fim. O Pingo aparece na sua tela; clique nele com o botão direito para ver o menu.
+3. Siga até o fim, na companhia do próprio Pingo, que aparece no instalador. Depois ele pula para a sua tela; clique
+   nele com o botão direito para ver o menu.
+
+<p align="center">
+  <img src="docs/imagens/instalador.webp" alt="Telas do instalador, em roxo: o Pingo acena, digita, faz festa e, na desinstalação, fica triste na chuva" width="720">
+</p>
 
 As outras versões ficam em [Releases](https://github.com/Leozinnh/pingo/releases). O instalador:
 
@@ -440,8 +669,35 @@ As outras versões ficam em [Releases](https://github.com/Leozinnh/pingo/release
 
 ### Instalar com um Digispark
 
-Dá para gravar um Digispark que, ao ser conectado, baixa e instala a última versão já com o tamanho mini, o "ei Pingo" e
-as brincadeiras ligados. Veja [como gravar e usar](tools/digispark/README.md).
+O [Digispark](tools/digispark/README.md) é uma plaquinha USB que se passa por teclado. Conectada, ela digita o comando
+que baixa e instala a **última versão**, já com o tamanho mini, o "ei Pingo", as brincadeiras, a bagunça e as [funções
+para quem programa](#para-quem-programa) ligados. Nada acontece antes de alguém ler a tela e apertar **Enter**.
+
+**Gravar a placa** (uma vez só; ela continua servindo para as próximas versões):
+
+1. Instale o [Arduino IDE](https://www.arduino.cc/en/software). Em **Arquivo > Preferências**, cole em **URLs adicionais
+   para gerenciadores de placas**:
+
+   ```text
+   https://raw.githubusercontent.com/digistump/arduino-boards-index/master/package_digistump_index.json
+   ```
+
+2. Em **Ferramentas > Placa > Gerenciador de placas**, procure **Digistump AVR Boards** e instale.
+3. Baixe os [drivers](https://github.com/digistump/DigistumpArduino/releases/download/1.6.7/Digistump.Drivers.zip),
+   extraia e abra o `Install Drivers`.
+4. Abra o [`instalar-pingo.ino`](tools/digispark/instalar-pingo/instalar-pingo.ino) e escolha a placa **Digispark
+   (Default - 16.5mhz)**.
+5. Com a placa **fora** do computador, clique em **Enviar**. Conecte só quando aparecer `Plug in device now`.
+6. Quando terminar, tire a placa: em alguns segundos ela começa a digitar neste computador também.
+
+**Usar:**
+
+1. Deixe o Caps Lock desligado, conecte a placa e não mexa no teclado por uns 10 segundos.
+2. Leia a tela e aperte **Enter**.
+3. Quando o LED piscar, pode tirar a placa.
+
+O programa vem pronto para o teclado brasileiro (ABNT2). Use só em computadores seus ou com a permissão do dono. O
+teclado americano e o que fazer se der errado estão no [guia do Digispark](tools/digispark/README.md).
 
 ### Atualizar
 
@@ -504,7 +760,7 @@ compilado para entender a fala.
 
 2. Envie o código para o GitHub.
 3. No GitHub, em [**Releases > Draft a new release**](https://github.com/Leozinnh/pingo/releases/new), crie a tag com o
-   mesmo número (por exemplo, `v0.6.2`), arraste o `instalador\Pingo_x64-setup.exe` sem mudar o nome e publique.
+   mesmo número (por exemplo, `v0.7.0`), arraste o `instalador\Pingo_x64-setup.exe` sem mudar o nome e publique.
 
 O botão de baixar deste README passa a entregar a versão nova na hora. Em até um dia, cada Pingo instalado percebe a versão nova e oferece a atualização.
 
@@ -513,6 +769,7 @@ O botão de baixar deste README passa a entregar a versão nova na hora. Em até
 | Para | Comando |
 |---|---|
 | Testar o comportamento | `npm --prefix apps/desktop run test` |
+| Testar o servidor da visita (Node.js 22.18 ou mais novo) | `npm --prefix server run teste` |
 | Medir CPU, memória e fluidez por 55 s, com o Pingo aberto (pede Python 3) | `python apps/desktop/scripts/medir.py` |
 
 ## Mudar o personagem
@@ -553,9 +810,10 @@ npm --prefix apps/desktop run build
 ```text
 pingo/
 ├─ apps/desktop/        o programa para Windows
-│  ├─ src-tauri/src/    código em Rust: janela, comportamento, menu, voz, Pomodoro, agenda e banco
+│  ├─ src-tauri/src/    código em Rust: janela, comportamento, menu, voz, Pomodoro, agenda, banco e funções para programadores
 │  ├─ painel/           janela das listas, em TypeScript
 │  └─ scripts/          medição de desempenho e preparo do reconhecedor de fala
+├─ server/              servidor da visita, para publicar na sua conta da Cloudflare
 ├─ tools/estudio/       estúdio 3D em TypeScript, que gera as animações
 ├─ tools/digispark/     placa USB que instala o Pingo
 ├─ assets/sprites/      animações prontas, usadas pelo programa
@@ -565,6 +823,8 @@ pingo/
 
 ## Documentação
 
+- [Servidor da visita: publicar, convidar e apagar](server/README.md)
+- [Instalar com um Digispark](tools/digispark/README.md)
 - [Arquitetura, decisões e fases](docs/arquitetura.md)
 - [Como o mascote funciona por dentro](docs/arquitetura.md#mascote-fase-2)
 - [Formato das animações](docs/arquitetura.md#formato-dos-sprites)

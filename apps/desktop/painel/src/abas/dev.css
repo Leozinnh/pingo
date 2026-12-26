@@ -1,0 +1,57 @@
+/* Por cima de `pc.css`: as duas abas têm a mesma cara. */
+.dev {
+  strong { font-weight: 600; }
+  h3 { font: 600 14px/1.3 "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+  .bloco { display: grid; gap: 10px; min-width: 0; }
+  .itens + h3, .dica + h3 { margin-top: 6px; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .so-icone.certeza { width: auto; padding: 0 12px; }
+  .certeza, .certeza:hover { color: var(--texto); background: var(--vermelho); }
+
+  .pedidos { display: flex; flex-wrap: wrap; gap: 8px; }
+  .porta { align-items: center; }
+  .porta input { flex: 0 1 90px; }
+
+  .vigias { display: grid; gap: 4px; }
+  .vigias .chave { padding: 8px 12px; border-radius: 10px; }
+  .vigias .chave:hover { background: var(--por-cima); }
+  .vigias strong { display: block; }
+
+  form, .convite { display: flex; flex-wrap: wrap; gap: 8px; }
+  form input { flex: 1 1 170px; }
+  .convite input, .campo-com-nome input, textarea {
+    flex: 1 1 170px;
+    min-width: 0;
+    min-height: 38px;
+    padding: 6px 12px;
+    border: 1px solid var(--contorno);
+    border-radius: 10px;
+    background: #1d1438;
+  }
+  textarea { resize: none; }
+  .campo-com-nome { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+
+  .itens li { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 6px 4px 6px 12px; border-radius: 10px; background: var(--por-cima); }
+  .ramo { color: var(--texto-fraco); font: 12px/1.4 "Cascadia Mono", Consolas, monospace; }
+  [data-situacao="falta"] .luzinha { background: var(--amarelo); }
+  [data-situacao="certo"] .luzinha { background: var(--verde); }
+  .itens li:has(.aberto) { padding: 0; }
+  .aberto { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 7px 12px; text-align: left; background: none; .icone { flex: none; color: var(--texto-fraco); font-size: 13px; } }
+  .recentes li { padding-right: 12px; }
+
+  .conta { display: flex; align-items: center; gap: 12px; }
+  .atencao { padding: 10px 14px; border-radius: 10px; font-size: 14px; background: rgb(255 200 87 / 10%); }
+
+  details { font-size: 14px; }
+  summary { width: fit-content; padding: 4px 0; border-radius: 6px; color: var(--texto-fraco); cursor: pointer; }
+  summary:hover, details[open] summary { color: var(--texto); }
+  details > :not(summary) { margin-top: 6px; }
+  ol { margin: 0; padding: 0 0 0 20px; display: grid; gap: 5px; color: var(--texto-fraco); }
+  ol strong { color: var(--texto); }
+  .ligacao, .ligacao:hover { min-height: 0; padding: 0; border-radius: 4px; color: var(--azul); background: none; text-decoration: underline; }
+
+  .recado { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+  .recado select, .recado textarea { grid-column: 1 / -1; }
+  .conta-letras { font-variant-numeric: tabular-nums; }
+  .conta-letras.cheio { color: var(--amarelo); }
+}

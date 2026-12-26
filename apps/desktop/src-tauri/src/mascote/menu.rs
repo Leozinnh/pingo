@@ -46,6 +46,7 @@ pub enum Pagina {
     Comandos,
     Desligar,
     Brincar,
+    Dev,
     Ajustes,
 }
 
@@ -190,7 +191,8 @@ fn montar(vista: &Vista, pagina: Pagina) -> Desenho {
                 ("Gerenciador de Tarefas", "\u{E9F5}", false, Escolha::Comando(Comando::Gerenciador)),
                 ("Bloquear a tela", "\u{E72E}", false, Escolha::Comando(Comando::Bloquear)),
                 ("Abracadabra", "\u{E734}", false, Escolha::Comando(Comando::Abracadabra)),
-                ("Hackear (de mentira)", "\u{E943}", false, Escolha::Comando(Comando::Hackear)),
+                ("Hackear (de mentira)", "\u{E7F4}", false, Escolha::Comando(Comando::Hackear)),
+                ("Para quem programa…", "\u{E943}", false, Escolha::Pagina(Pagina::Dev)),
                 ("Brincar agora…", "\u{E7FC}", false, Escolha::Pagina(Pagina::Brincar)),
                 ("Desligar daqui a…", "\u{E823}", false, Escolha::Pagina(Pagina::Desligar)),
             ],
@@ -207,6 +209,18 @@ fn montar(vista: &Vista, pagina: Pagina) -> Desenho {
                 ("Tocar guitarra", "\u{E767}", false, Escolha::Comando(Comando::Guitarra)),
                 ("Tirar uma selfie", "\u{E722}", false, Escolha::Comando(Comando::Selfie)),
                 ("Fazer malabarismo", "\u{E734}", false, Escolha::Comando(Comando::Malabarismo)),
+            ],
+        ),
+        Pagina::Dev => lista(
+            "PARA QUEM PROGRAMA",
+            &[
+                ("Explicar o erro copiado", "\u{E9CE}", false, Escolha::Comando(Comando::Erro)),
+                ("Resumo para a daily", "\u{E8C8}", false, Escolha::Comando(Comando::Daily)),
+                ("O que falta commitar", "\u{E74E}", false, Escolha::Comando(Comando::Commits)),
+                ("Posso fazer deploy?", "\u{E7B5}", false, Escolha::Comando(Comando::Deploy)),
+                ("Simular deploy na sexta", "\u{E7BA}", false, Escolha::Comando(Comando::Sexta)),
+                ("Quem está na 3000?", "\u{E968}", false, Escolha::Comando(Comando::Porta { numero: 3000 })),
+                ("Abrir a aba Dev", "\u{E713}", false, Escolha::Abrir(Aba::Dev)),
             ],
         ),
         Pagina::Desligar => {
@@ -993,9 +1007,14 @@ mod testes {
 
     #[test]
     fn itens_dentro_do_painel_e_sem_se_sobrepor() {
-        for pagina in
-            [Pagina::Principal, Pagina::Comandos, Pagina::Desligar, Pagina::Brincar, Pagina::Ajustes]
-        {
+        for pagina in [
+            Pagina::Principal,
+            Pagina::Comandos,
+            Pagina::Desligar,
+            Pagina::Brincar,
+            Pagina::Dev,
+            Pagina::Ajustes,
+        ] {
             sem_se_sobrepor(montar(&Vista { novidade: true, ..vista() }, pagina));
         }
     }
@@ -1055,6 +1074,8 @@ mod testes {
         menu.tela.salvar(&pasta.join("menu-desligar.bmp"));
         menu.virar(Pagina::Brincar);
         menu.tela.salvar(&pasta.join("menu-brincar.bmp"));
+        menu.virar(Pagina::Dev);
+        menu.tela.salvar(&pasta.join("menu-dev.bmp"));
         menu.virar(Pagina::Ajustes);
         menu.tela.salvar(&pasta.join("menu-ajustes.bmp"));
         unsafe {

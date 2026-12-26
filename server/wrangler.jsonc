@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "pingo",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-01",
+  "durable_objects": {
+    "bindings": [{ "name": "CAIXAS", "class_name": "CaixaDeUmaPessoa" }]
+  },
+  // Com SQLite, que é o que o plano grátis aceita.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CaixaDeUmaPessoa"] }]
+}

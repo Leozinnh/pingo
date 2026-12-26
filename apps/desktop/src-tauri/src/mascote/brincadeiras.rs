@@ -9,7 +9,7 @@ use super::estado::{Acaso, Mundo, Pingo, mao_ate_os_pes};
 use super::fichas::{Anim, Lado};
 use super::pega_pega::{Andamento, PegaPega, VEZES};
 use super::piadas::{self, Piadas, sortear};
-use crate::ausencia::brinquedos::{Brinquedo, Placar};
+use crate::ausencia::brinquedos::{self, Brinquedo, Placar, Saida};
 use crate::pomodoro::relogio::pressa;
 
 /// Em pixels da tela.
@@ -79,6 +79,14 @@ pub trait Computador {
     /// Põe um brinquedo na tela, saindo deste ponto. Falso se a tela estiver ocupada.
     fn soltar_brinquedo(&mut self, brinquedo: Brinquedo, de: (f64, f64), chao: f64) -> bool;
     fn guardar_brinquedo(&mut self);
+    /// O que ele segurava acabou de sair da asa, e daqui em diante voa pela tela.
+    fn saiu_da_asa(&mut self, saida: Saida) {
+        brinquedos::saiu_da_asa(saida);
+    }
+    /// Ele já soltou tudo o que ia soltar.
+    fn parou_de_soltar(&mut self) {
+        brinquedos::parou_de_soltar();
+    }
     fn brinquedo_na_tela(&self) -> bool;
     /// Como foi com o último brinquedo, uma vez só. Interrompido, não há placar.
     fn placar(&mut self) -> Option<Placar>;
@@ -173,6 +181,12 @@ const JOGOS: [Tipo; 4] = [
 const LIMITE_PEDIDA: f64 = 6.0;
 /// Do chão ao bico.
 const BICO: f64 = 82.0;
+/// Quantas vezes ele molha a argola e sopra.
+const SOPROS: f64 = 3.0;
+/// Segundos que ele tem para se levantar antes de soltar o brinquedo.
+const LEVANTAR: f64 = 6.0;
+/// Segundos que ele fica parado vendo o brinquedo voar.
+const ASSISTIR: f64 = 6.0;
 
 /// Uma janela fora do lugar por culpa do Pingo.
 #[derive(Clone, Debug)]
@@ -315,6 +329,18 @@ impl Vigia {
     }
 }
 
+/// Ele está encenando o gesto que põe o brinquedo na tela.
+struct Soltando {
+    anim: Anim,
+    /// -1 se o brinquedo vai para a esquerda, onde há mais tela.
+    lado: f64,
+    /// O último quadro visto.
+    antes: Option<usize>,
+    /// Segundos que faltam para o gesto começar.
+    espera: f64,
+    soltou: bool,
+}
+
 pub struct Brincadeiras {
     ligada: bool,
     /// Segundos até a próxima brincadeira ou a próxima conferência.
@@ -327,12 +353,22 @@ pub struct Brincadeiras {
     atual: Option<Brincadeira>,
     /// Há um brinquedo na tela.
     brinquedo: bool,
+    soltando: Option<Soltando>,
     pega_pega: Option<PegaPega>,
     /// Pedida pela pessoa, e por quantos segundos ele ainda tenta começar.
     pedida: Option<(Tipo, f64)>,
     /// Os jogos que ainda não saíram, quando a pessoa pede qualquer um.
     jogos: Vec<Tipo>,
     acaso: Acaso,
+}
+
+/// Se este quadro passou desde a última olhada. A animação pode ter dado a volta.
+fn passou_por(antes: Option<usize>, agora: usize, quadro: usize) -> bool {
+    match antes {
+        None => quadro <= agora,
+        Some(antes) if antes <= agora => (antes + 1..=agora).contains(&quadro),
+        Some(antes) => quadro > antes || quadro <= agora,
+    }
 }
 
 impl Brincadeiras {
@@ -346,6 +382,7 @@ impl Brincadeiras {
             piadas: Piadas::default(),
             atual: None,
             brinquedo: false,
+            soltando: None,
             pega_pega: None,
             pedida: None,
             jogos: Vec::new(),
@@ -372,6 +409,7 @@ impl Brincadeiras {
         if self.brinquedo || self.pega_pega.take().is_some() {
             pc.guardar_brinquedo();
             self.brinquedo = false;
+            self.desistir_de_soltar(pingo);
             pingo.largar();
             self.agendar(INTERVALO);
         }
@@ -441,13 +479,21 @@ impl Brincadeiras {
                     return self.brincar_de(Tipo::Piada, pingo, pc);
                 }
                 self.brinquedo = true;
+                let lado =
+                    if cena.x > (mundo.esquerda + mundo.direita) / 2.0 { Lado::Esq } else { Lado::Dir };
                 let (anim, frases) = match brinquedo {
-                    Brinquedo::Bolhas => (Anim::Chiclete, &piadas::BOLHAS),
-                    Brinquedo::Bola => (Anim::Malabarismo, &piadas::BOLA),
-                    Brinquedo::Aviao => (Anim::Acenar, &piadas::AVIAO),
+                    Brinquedo::Bolhas => (Anim::Bolhas(lado), &piadas::BOLHAS),
+                    Brinquedo::Bola => (Anim::Bola, &piadas::BOLA),
+                    Brinquedo::Aviao => (Anim::Aviaozinho, &piadas::AVIAO),
                 };
                 pc.dizer(frases[sortear(frases, &mut self.acaso)]);
-                pingo.atuar(anim, 0.0);
+                // Para no fim de uma volta inteira, e não no meio de um sopro.
+                let ficha = anim.ficha();
+                let volta = ficha.quadros as f64 / ficha.fps;
+                let segundos = if brinquedo == Brinquedo::Bolhas { (SOPROS - 0.5) * volta } else { 0.0 };
+                pingo.atuar(anim, segundos);
+                self.soltando =
+                    Some(Soltando { anim, lado: lado.sinal(), antes: None, espera: LEVANTAR, soltou: false });
             }
             _ => {
                 pingo.ficar_quieto(pc.dizer(self.piadas.proxima(&mut self.acaso)));
@@ -461,11 +507,57 @@ impl Brincadeiras {
         pingo.ficar_quieto(pc.dizer(frases[sortear(frases, &mut self.acaso)]));
     }
 
+    /// Avisa a tela no quadro exato em que cada coisa sai da asa dele. Se ele for arrastado, levar
+    /// um soco ou parar por qualquer motivo, nada mais sai.
+    fn soltar(&mut self, dt: f64, pingo: &mut Pingo, pc: &mut impl Computador) {
+        let Some(s) = &mut self.soltando else { return };
+        let cena = pingo.cena();
+        if cena.anim == s.anim {
+            let escala = pingo.mundo().escala;
+            for p in s.anim.ficha().solta.iter().filter(|p| passou_por(s.antes, cena.quadro, p.quadro)) {
+                s.soltou = true;
+                pc.saiu_da_asa(Saida {
+                    x: cena.x + p.x * escala,
+                    y: cena.y + p.y * escala,
+                    raio: p.raio * escala,
+                    lado: s.lado,
+                });
+            }
+            s.antes = Some(cena.quadro);
+            return;
+        }
+        s.espera -= dt;
+        if s.antes.is_none() && s.espera > 0.0 && pingo.atuando() {
+            return;
+        }
+        if s.soltou {
+            pc.parou_de_soltar();
+        } else {
+            pc.guardar_brinquedo();
+        }
+        self.soltando = None;
+        if pingo.livre() {
+            pingo.ficar_quieto(ASSISTIR);
+        }
+    }
+
+    /// O brinquedo saiu da tela antes da hora: ele não fica soprando para ninguém.
+    fn desistir_de_soltar(&mut self, pingo: &mut Pingo) {
+        if let Some(s) = self.soltando.take() {
+            pingo.largar_o_ato(s.anim);
+        }
+    }
+
     /// Cuida do brinquedo ou do pega-pega em andamento. Falso se não há nenhum.
     fn jogar(&mut self, dt: f64, pingo: &mut Pingo, pc: &mut impl Computador) -> bool {
         if self.brinquedo {
             // Nesta ordem: o placar é anotado antes de o brinquedo sair da tela.
             let acabou = !pc.brinquedo_na_tela();
+            if acabou {
+                self.desistir_de_soltar(pingo);
+            } else {
+                self.soltar(dt, pingo, pc);
+            }
             if let Some(placar) = pc.placar() {
                 self.brinquedo = false;
                 self.contar_como_foi(piadas::placar(placar), pingo, pc);
@@ -987,6 +1079,9 @@ mod testes {
         /// O usuário anda isto com o mouse a cada quadro.
         empurrao: (i32, i32),
         soltos: Vec<Brinquedo>,
+        /// O que saiu da asa.
+        saidas: Vec<Saida>,
+        parou: bool,
         /// A tela não aceita brinquedos.
         cheia: bool,
         na_tela: bool,
@@ -1042,11 +1137,19 @@ mod testes {
             if !self.cheia {
                 self.soltos.push(brinquedo);
                 self.na_tela = true;
+                self.parou = false;
             }
             !self.cheia
         }
         fn guardar_brinquedo(&mut self) {
             self.na_tela = false;
+        }
+        fn saiu_da_asa(&mut self, saida: Saida) {
+            assert!(!self.parou, "nada sai depois que ele parou");
+            self.saidas.push(saida);
+        }
+        fn parou_de_soltar(&mut self) {
+            self.parou = true;
         }
         fn brinquedo_na_tela(&self) -> bool {
             self.na_tela
@@ -1098,6 +1201,8 @@ mod testes {
                 movimentos: 0,
                 empurrao: (0, 0),
                 soltos: vec![],
+                saidas: vec![],
+                parou: false,
                 cheia: false,
                 na_tela: false,
                 placar: None,
@@ -1503,7 +1608,8 @@ mod testes {
         c.b.pedir(Some(Tipo::Brinquedo(Brinquedo::Bolhas)));
         c.segundos(1.0);
         assert_eq!(c.pc.soltos, [Brinquedo::Bolhas]);
-        assert_eq!((c.p.cena().anim, c.pc.falas.len()), (Anim::Chiclete, 1));
+        assert!(matches!(c.p.cena().anim, Anim::Bolhas(_)), "{:?}", c.p.cena());
+        assert_eq!(c.pc.falas.len(), 1);
         c.segundos(10.0);
         (c.pc.placar, c.pc.na_tela) =
             (Some(Placar { brinquedo: Brinquedo::Bolhas, pontos: 12, total: 18 }), false);
@@ -1511,6 +1617,104 @@ mod testes {
         assert!(c.pc.falas[1].contains("12"), "{:?}", c.pc.falas);
         c.segundos(600.0);
         assert_eq!(c.pc.falas.len(), 2);
+    }
+
+    fn soltando(mundo: Mundo, brinquedo: Brinquedo) -> Cenario {
+        let mut c = Cenario::em(mundo, Tipo::Piada);
+        c.b.ligada = false;
+        c.b.pedir(Some(Tipo::Brinquedo(brinquedo)));
+        c.passo(DT);
+        c
+    }
+
+    #[test]
+    fn as_bolhas_saem_da_argola_so_enquanto_ele_sopra() {
+        for (escala, dt) in [(1.0, DT), (0.5, DT), (1.5, 0.1)] {
+            let mut c = soltando(Mundo { escala, ..MUNDO }, Brinquedo::Bolhas);
+            let Anim::Bolhas(lado) = c.p.cena().anim else { panic!("{:?}", c.p.cena()) };
+            assert_eq!(lado == Lado::Esq, c.p.cena().x > 960.0, "para onde há mais tela");
+            let solta = &Anim::Bolhas(lado).ficha().solta;
+            let mut parou_em = None;
+            for _ in 0..(16.0 / dt) as usize {
+                let antes = c.pc.saidas.len();
+                c.passo(dt);
+                let cena = c.p.cena();
+                for s in &c.pc.saidas[antes..] {
+                    assert_eq!(cena.anim, Anim::Bolhas(lado), "só sai bolha com a argola na boca");
+                    let perto = solta.iter().any(|p| {
+                        let onde = (cena.x + p.x * escala, cena.y + p.y * escala);
+                        // Um tique longo pula quadros, nunca mais do que cabe nele.
+                        let atraso = cena.quadro as f64 - p.quadro as f64;
+                        (0.0..=dt * 20.0 + 1.0).contains(&atraso)
+                            && f64::hypot(s.x - onde.0, s.y - onde.1) < 0.01
+                            && s.raio == p.raio * escala
+                    });
+                    assert!(perto, "{s:?} em {cena:?}");
+                    assert_eq!(s.lado, lado.sinal());
+                }
+                if c.pc.parou && parou_em.is_none() {
+                    parou_em = Some(cena.anim);
+                }
+            }
+            assert_eq!(c.pc.saidas.len(), 18, "escala {escala}, tique de {dt:.3} s");
+            assert!(parou_em.is_some_and(|a| a != Anim::Bolhas(lado)), "{parou_em:?}");
+        }
+    }
+
+    #[test]
+    fn a_bola_e_o_aviaozinho_saem_uma_vez_so() {
+        for (brinquedo, anim) in [(Brinquedo::Bola, Anim::Bola), (Brinquedo::Aviao, Anim::Aviaozinho)] {
+            let mut c = soltando(MUNDO, brinquedo);
+            c.ate("sair da asa", |c| !c.pc.saidas.is_empty());
+            let (cena, quadro) = (c.p.cena(), anim.ficha().solta[0].quadro);
+            assert_eq!((cena.anim, cena.quadro), (anim, quadro));
+            c.ate("parar", |c| c.pc.parou);
+            // Fica no lugar, vendo o brinquedo voar.
+            let x = c.p.cena().x;
+            c.segundos(4.0);
+            assert_eq!((c.pc.saidas.len(), c.p.cena().x), (1, x), "{brinquedo:?}");
+        }
+    }
+
+    #[test]
+    fn sentado_ele_se_levanta_antes_de_soprar() {
+        let mut c = Cenario::novo(Tipo::Piada);
+        c.b.ligada = false;
+        c.p.escolheu_modo(Modo::Cantinho);
+        c.ate("sentar", |c| c.p.sentado() && c.p.sossegado());
+        c.b.pedir(Some(Tipo::Brinquedo(Brinquedo::Bolhas)));
+        c.ate("soprar", |c| c.pc.saidas.len() == 18);
+        assert!(c.pc.na_tela);
+    }
+
+    #[test]
+    fn arrastado_ele_para_de_soltar() {
+        // No meio dos sopros, as bolhas que já saíram ficam.
+        let mut c = soltando(MUNDO, Brinquedo::Bolhas);
+        c.ate("soprar", |c| c.pc.saidas.len() == 8);
+        let cena = c.p.cena();
+        c.p.apertou(cena.x, cena.y - 40.0);
+        c.p.arrastou(700.0, 300.0);
+        c.segundos(8.0);
+        assert_eq!((c.pc.saidas.len(), c.pc.parou, c.pc.na_tela), (8, true, true));
+        // Antes do primeiro, não há o que ver.
+        let mut c = soltando(MUNDO, Brinquedo::Bola);
+        c.segundos(0.5);
+        c.p.apertou(cena.x, cena.y - 40.0);
+        c.p.arrastou(700.0, 300.0);
+        c.segundos(4.0);
+        assert_eq!((c.pc.saidas.len(), c.pc.na_tela), (0, false));
+    }
+
+    #[test]
+    fn quando_o_brinquedo_some_ele_nao_continua_soprando() {
+        let mut c = soltando(MUNDO, Brinquedo::Bolhas);
+        c.ate("soprar", |c| c.pc.saidas.len() == 3);
+        c.pc.na_tela = false;
+        c.segundos(0.2);
+        assert!(!matches!(c.p.cena().anim, Anim::Bolhas(_)), "{:?}", c.p.cena());
+        c.segundos(5.0);
+        assert_eq!(c.pc.saidas.len(), 3);
     }
 
     #[test]

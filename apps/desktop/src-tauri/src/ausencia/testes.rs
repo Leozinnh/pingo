@@ -1,6 +1,7 @@
 use windows::Win32::Foundation::RECT;
 
 use super::*;
+use crate::dev::surto::Detalhe;
 use papel::{Papel, Ret};
 
 fn monitor(l: i32, a: i32, escala: f64) -> Monitor {
@@ -106,17 +107,48 @@ fn no_fim_a_tv_e_o_aquario_devolvem_a_tela() {
     }
 }
 
+/// As cenas que mostram um texto escolhido na hora.
+fn com_dizeres(m: &Monitor, sorte: u64) -> Vec<(&'static str, Box<dyn Cena>)> {
+    let dizeres = crate::dev::sexta::dizeres(Some("npm run deploy"), (5, 17, 45));
+    let chao = lugar(m).a - 48.0 * lugar(m).e;
+    let mut lista: Vec<(&'static str, Box<dyn Cena>)> = vec![
+        ("panico", Box::new(panico::Panico::novo(lugar(m), Sorte(sorte), &dizeres))),
+        (
+            "visita",
+            Box::new(visita::Visita::nova(lugar(m), chao, "Ana", "Bora almoçar? O deploy pode esperar!")),
+        ),
+    ];
+    for surto in crate::dev::surto::TODOS {
+        let detalhe = Detalhe { nome: "npm run build".into(), projeto: "loja".into(), quanto: 187 };
+        let dizeres = surto.dizeres(&detalhe, (5, 3, 12));
+        let nome = format!("surto-{surto:?}").to_lowercase().leak();
+        lista.push((nome, Box::new(panico::Panico::novo(lugar(m), Sorte(sorte), &dizeres))));
+    }
+    lista
+}
+
 /// Epilepsia fotossensível: nenhuma parte grande da tela pode clarear e escurecer mais de 3
 /// vezes em um segundo.
 #[test]
 fn nada_pisca() {
-    const LADO: usize = 8;
     let m = monitor(640, 360, 0.4);
     let mut lista: Vec<(&str, Box<dyn Cena>)> =
         CENAS.iter().map(|(nome, criar)| (*nome, criar(lugar(&m), Sorte(11)))).collect();
     lista.push(("festa", Box::new(festa::Festa::nova(lugar(&m), Sorte(11), 12.0))));
+    conferir_piscadas(&m, lista);
+}
+
+/// Separado do outro para os dois rodarem ao mesmo tempo.
+#[test]
+fn nenhum_surto_pisca() {
+    let m = monitor(640, 360, 0.4);
+    conferir_piscadas(&m, com_dizeres(&m, 11));
+}
+
+fn conferir_piscadas(m: &Monitor, lista: Vec<(&str, Box<dyn Cena>)>) {
+    const LADO: usize = 8;
     for (nome, mut cena) in lista {
-        let mut palco = Palco::sem_janela(&m).unwrap();
+        let mut palco = Palco::sem_janela(m).unwrap();
         // Para cada pedaço da tela: o último extremo de luz, o sentido e quando inverteu.
         let mut pedacos = vec![(0.5f64, 0i32, Vec::<f64>::new()); LADO * LADO];
         tocar(cena.as_mut(), &mut palco, |t, palco| {
@@ -173,6 +205,10 @@ fn fotos_da_ausencia() {
     let mut lista: Vec<(&str, Box<dyn Cena>)> =
         CENAS.iter().map(|(nome, criar)| (*nome, criar(lugar(&m), Sorte(3)))).collect();
     lista.push(("festa", Box::new(festa::Festa::nova(lugar(&m), Sorte(3), 9.0))));
+    lista.extend(com_dizeres(&m, 3));
+    if let Ok(so) = std::env::var("PINGO_CENA") {
+        lista.retain(|(nome, _)| so.split(',').any(|s| s == *nome));
+    }
     for (nome, mut cena) in lista {
         let mut palco = Palco::sem_janela(&m).unwrap();
         let mut proxima = 1.0;
@@ -183,7 +219,11 @@ fn fotos_da_ausencia() {
             if t < proxima {
                 return;
             }
-            proxima += if ["tv", "festa"].contains(&nome) { 2.0 } else { 4.0 };
+            proxima += if ["tv", "festa", "panico", "visita"].contains(&nome) || nome.starts_with("surto") {
+                2.0
+            } else {
+                4.0
+            };
             let mut foto = mascote::Tela::nova(1920, 1080).unwrap();
             let mut sujos: Vec<Ret> = Vec::new();
             let pixels = foto.pixels().as_chunks_mut::<4>().0;
