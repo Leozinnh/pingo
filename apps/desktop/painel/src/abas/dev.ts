@@ -38,7 +38,7 @@ const VIGIAS: [Vigia, string, string][] = [
   ["terminou", "Terminou!", "Aviso quando um build, teste ou instalação demorada acaba, e se deu certo"],
   ["commits", "Commit esquecido", "Lembro do que ficou sem commit ou sem push"],
   ["segredos", "Chave à mostra", "Aviso se uma senha ou chave de API for entrar em um commit"],
-  ["sexta", "Pânico na sexta", "Entro em pânico com um deploy na sexta-feira. Não impeço nada"],
+  ["sexta", "Pânico na sexta", "Entro em pânico com deploy ou PR na sexta-feira. Não impeço nada"],
   ["surtos", "Surtos em tela cheia", "Faço um escândalo com force push, conflito, erro repetido e outros dramas"],
   ["github", "Vigia do GitHub", "Aviso quando pedem a sua revisão ou o CI quebra. Precisa do token, mais abaixo"],
   ["visita", "Visitas", "Deixo o Pingo de um amigo aparecer aqui com um recado"],

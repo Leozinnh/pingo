@@ -446,6 +446,8 @@ fn aconteceu(
                 || tarefa.tipo == Tipo::Push && tarefas::push_para_o_ar(&tarefa.nome) == Some(true);
             if ajustes.sexta && vai_para_o_ar {
                 sexta::deploy(pingo, &tarefa.nome);
+            } else if ajustes.sexta && tarefa.tipo == Tipo::PR {
+                sexta::pr(pingo, &tarefa.nome);
             }
         }
         Aconteceu::Acabou { tarefa, fim, segundos } => {

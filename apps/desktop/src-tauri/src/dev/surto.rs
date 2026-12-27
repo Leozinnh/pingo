@@ -392,7 +392,7 @@ impl Tropecos {
     /// Um comando acabou: isto merece um surto?
     pub fn contar(&mut self, tipo: Tipo, nome: &str, fim: Fim, segundos: f64) -> Option<(Surto, u32)> {
         match (fim, tipo) {
-            (_, Tipo::Push) | (Fim::Parado, _) => None,
+            (_, Tipo::Push | Tipo::PR) | (Fim::Parado, _) => None,
             (Fim::Errado, _) => {
                 let vezes = self.0.entry(nome.into()).or_default();
                 *vezes += 1;

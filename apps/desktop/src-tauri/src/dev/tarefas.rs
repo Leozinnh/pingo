@@ -10,6 +10,8 @@ pub enum Tipo {
     Deploy,
     /// `git push`, para o ramo que a linha de comando disser.
     Push,
+    /// Abrir um pull request (ou merge request): `gh pr create`, `glab mr create`.
+    PR,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -20,7 +22,7 @@ pub struct Tarefa {
 }
 
 /// Os programas que valem a pena olhar. Os outros nem são abertos.
-const PROGRAMAS: [&str; 43] = [
+const PROGRAMAS: [&str; 44] = [
     "node",
     "bun",
     "deno",
@@ -46,6 +48,7 @@ const PROGRAMAS: [&str; 43] = [
     "docker",
     "git",
     "gh",
+    "glab",
     "kubectl",
     "helm",
     "terraform",
@@ -324,8 +327,15 @@ fn ferramenta_com(ferramenta: &str, partes: &[&str]) -> Option<Tarefa> {
             _ if ["gh-pages", "surge"].contains(&ferramenta) => tarefa(Tipo::Deploy, ferramenta),
             _ => None,
         },
-        "gh" => (primeira == Some("release") && segunda == Some("create"))
-            .then(|| Tarefa { tipo: Tipo::Deploy, nome: "gh release create".into() }),
+        "gh" => match (primeira, segunda) {
+            (Some("release"), Some("create")) => {
+                tarefa(Tipo::Deploy, "gh release create")
+            }
+            (Some("pr"), Some("create")) => tarefa(Tipo::PR, "gh pr create"),
+            _ => None,
+        },
+        "glab" => (primeira == Some("mr") && segunda == Some("create"))
+            .then(|| Tarefa { tipo: Tipo::PR, nome: "glab mr create".into() }),
         "kubectl" => matches!(primeira, Some("apply" | "rollout" | "set" | "replace"))
             .then(|| Tarefa { tipo: Tipo::Deploy, nome: format!("kubectl {}", primeira.unwrap_or("")) }),
         "helm" => matches!(primeira, Some("upgrade" | "install"))
@@ -420,6 +430,9 @@ mod testes {
             ("kubectl", "kubectl -n prod apply -f k8s.yaml".into(), Tipo::Deploy, "kubectl apply"),
             ("git", "git push origin main".into(), Tipo::Push, "git push origin main"),
             ("git", "git -C D:/loja push".into(), Tipo::Push, "git push"),
+            ("gh", "gh release create v1.0".into(), Tipo::Deploy, "gh release create"),
+            ("gh", "gh pr create --fill".into(), Tipo::PR, "gh pr create"),
+            ("glab", "glab mr create --fill".into(), Tipo::PR, "glab mr create"),
         ] {
             assert_eq!(tipo(programa, &linha), Some((esperado, nome.into())), "{linha}");
         }
@@ -449,6 +462,9 @@ mod testes {
             ("git", "git push origin --delete velho"),
             ("vercel", "vercel logs"),
             ("docker", "docker run nginx"),
+            ("gh", "gh pr list"),
+            ("gh", "gh pr view 12"),
+            ("glab", "glab mr list"),
         ] {
             assert_eq!(tipo(programa, linha), None, "{linha}");
         }

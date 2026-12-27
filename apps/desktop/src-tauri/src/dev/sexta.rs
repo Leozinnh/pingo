@@ -53,6 +53,23 @@ pub fn deploy(pingo: Controle, nome: &str) -> bool {
     true
 }
 
+/// A pessoa abriu um PR agora. Na sexta, um susto mais leve que o do deploy: ninguém revisa hoje.
+pub fn pr(pingo: Controle, nome: &str) -> bool {
+    if !e_sexta() || !surto::tomar_folego(FOLEGO) {
+        return false;
+    }
+    let nome = nome.to_string();
+    std::thread::spawn(move || {
+        let dizeres = dizeres_pr(&nome, relogio(agenda::agora()));
+        surto::encenar(pingo, &dizeres, Fala::Sexta, Anim::Incendio);
+        pingo.responder(
+            "PR aberto na SEXTA. Quem revisa isso hoje? Vai dormir aberto até segunda. Eu avisei."
+                .into(),
+        );
+    });
+    true
+}
+
 /// O show, também para mostrar aos amigos em qualquer dia.
 pub fn encenar(pingo: Controle, nome: Option<&str>) {
     let agora = relogio(agenda::agora());
@@ -94,6 +111,29 @@ pub fn dizeres(nome: Option<&str>, (dia, hora, minuto): (i64, i64, i64)) -> Dize
         titulo: "HOJE É SEXTA!".into(),
         frases,
         faixa: "  NÃO FAÇA DEPLOY NA SEXTA   •   PERIGO   •".into(),
+    }
+}
+
+/// O surto para um PR aberto na sexta: o mesmo estilo, outra ladainha.
+fn dizeres_pr(nome: &str, (dia, hora, minuto): (i64, i64, i64)) -> Dizeres {
+    let nome: String = nome.chars().take(40).collect();
+    let mut frases = vec![format!("VOCÊ ABRIU \u{201c}{nome}\u{201d}"), "NUMA SEXTA-FEIRA!!!".into()];
+    if dia == 5 && hora >= 12 {
+        frases.push(format!("ÀS {hora}:{minuto:02} DA TARDE!"));
+    }
+    for frase in [
+        "QUEM VAI REVISAR HOJE?",
+        "VAI FICAR PARADO ATÉ SEGUNDA…",
+        "NINGUÉM APROVA SEXTA À TARDE.",
+        "DEIXA PRA SEGUNDA, VAI.",
+    ] {
+        frases.push(frase.into());
+    }
+    Dizeres {
+        estilo: &ESTILO,
+        titulo: "PR NA SEXTA?!".into(),
+        frases,
+        faixa: "  PR DE SEXTA DORME ATÉ SEGUNDA   •   SEM REVISÃO   •".into(),
     }
 }
 
@@ -156,5 +196,14 @@ mod testes {
         assert!(d.frases[0].contains("git push origin main"));
         assert!(d.frases.contains(&"ÀS 17:05 DA TARDE!".to_string()));
         assert!(!dizeres(None, (2, 17, 5)).frases.iter().any(|f| f.starts_with("ÀS")));
+    }
+
+    #[test]
+    fn o_pr_de_sexta_tem_seu_proprio_susto() {
+        let d = dizeres_pr("gh pr create", (5, 16, 30));
+        assert_eq!(d.titulo, "PR NA SEXTA?!");
+        assert!(d.frases[0].contains("gh pr create"));
+        assert!(d.frases.iter().any(|f| f.contains("REVISAR")));
+        assert!(d.frases.contains(&"ÀS 16:30 DA TARDE!".to_string()));
     }
 }

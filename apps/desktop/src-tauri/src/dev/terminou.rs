@@ -119,7 +119,8 @@ pub fn recado(tarefa: &Tarefa, fim: Fim, segundos: f64) -> Option<String> {
     let (nome, tempo) = (curto(&tarefa.nome), duracao(segundos));
     match (fim, tarefa.tipo) {
         // O Push rápido demais e o parado de propósito não são novidade para ninguém.
-        (_, Tipo::Push) | (Fim::Parado, _) => None,
+        // O PR já teve seu aviso na hora de abrir: ao terminar, nada a dizer.
+        (_, Tipo::Push | Tipo::PR) | (Fim::Parado, _) => None,
         (Fim::Certo, _) if segundos < DEMORADO => None,
         (Fim::Errado, _) if segundos < ERRO => None,
         (Fim::Certo, Tipo::Teste) => Some(format!("Tudo verde! \u{201c}{nome}\u{201d} passou em {tempo}.")),
