@@ -90,6 +90,18 @@ test("desejos e notas", () => {
   espera("Ei Pingo, anote no bloco de notas ideia de nome para o projeto.", "notas", { texto: "Ideia de nome para o projeto" });
 });
 
+test("notas que viram post-it", () => {
+  const joao = { texto: "Ligar para o João" };
+  espera("Ei Pingo, anote na tela: ligar para o João.", "notas", { ...joao, lugar: "tela" });
+  espera("Ei Pingo, anota aí na tela ligar para o João amanhã às 3 da tarde.", "notas", { lugar: "tela" });
+  espera("Ei Pingo, coloca na área de trabalho: ligar para o João.", "notas", { ...joao, lugar: "area" });
+  espera("Ei Pingo, faz um post-it: ligar para o João.", "notas", { ...joao, lugar: "tela" });
+  espera("Ei Pingo, anota ligar para o João num post it.", "notas", { ...joao, lugar: "tela" });
+  espera("Ei Pingo, anota ligar para o João.", "notas", { ...joao, lugar: "app", cor: "amarelo" });
+  espera("Ei Pingo, me lembra de passar um pano na tela.", "tarefas", { texto: "Passar um pano na tela" });
+  espera("Ei Pingo, anota tela nova para o celular.", "notas", { texto: "Tela nova para o celular", lugar: "app" });
+});
+
 test("sem um pedido claro, nada é anotado", () => {
   for (const frase of [
     "", "Ei Pingo.", "Ei, Pingo! Por favor.", "E aí ele falou que não vinha.", "Você viu o jogo de ontem?",

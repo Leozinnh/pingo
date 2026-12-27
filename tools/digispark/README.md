@@ -4,7 +4,11 @@ Um [Digispark](https://github.com/digistump/DigistumpArduino) (a plaquinha USB c
 conectado, ele abre o Executar do Windows e digita um comando que baixa e instala a **última versão** do Pingo publicada
 no GitHub. A placa guarda só o comando, então não precisa ser gravada de novo a cada versão.
 
-Antes de instalar, a tela mostra o que vai mudar e espera um **Enter** de quem está no computador. O Pingo começa assim:
+O PowerShell abre **oculto** (`powershell -w hidden`), então **nenhuma janela preta aparece**. Plugar a placa já é a
+confirmação, então pelo Digispark a instalação é **silenciosa e sem perguntas**: ele instala sozinho e o próprio Pingo
+abrindo na tela é o aviso de que terminou. Se der errado (sem internet, por exemplo), o script grava um registro em
+`%TEMP%\pingo-instalar.log` e mostra uma caixinha do Windows dizendo onde baixar à mão — nunca uma janela preta. O Pingo
+começa assim:
 
 | Ajuste | Como fica |
 |---|---|
@@ -59,10 +63,19 @@ O programa vem pronto para o teclado brasileiro (ABNT2). Para o americano, tire 
 ## Usar
 
 1. Deixe o Caps Lock desligado, conecte a placa e não mexa no teclado por uns 10 segundos.
-2. Leia a tela e aperte **Enter**.
-3. Quando o LED piscar, ela já digitou e pode ser tirada. Conectada de novo, ela digita de novo.
+2. A instalação roda sozinha, sem janela nenhuma. Quando o Pingo aparecer na tela, terminou.
+3. Quando o LED piscar, a placa já digitou e pode ser tirada. Conectada de novo, ela digita de novo.
 
 Use só em computadores seus ou com a permissão do dono, principalmente os da empresa.
+
+### Na mão, sem a placa
+
+O mesmo script funciona colado num PowerShell. Como aí a janela está visível, ele mostra tudo o que vai fazer e
+espera um **Enter** antes de instalar:
+
+```powershell
+iex (irm https://raw.githubusercontent.com/Leozinnh/pingo/main/tools/digispark/instalar.ps1)
+```
 
 ## Se não funcionar
 

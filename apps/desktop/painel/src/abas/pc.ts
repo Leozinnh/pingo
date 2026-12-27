@@ -32,7 +32,7 @@ interface Espaco {
   raiz: string;
   pasta: { caminho: string; bytes: number; itens: ItemDoDisco[]; resto: number } | null;
 }
-type Roupa = "auto" | "nenhuma" | "natal" | "junina" | "aniversario";
+type Roupa = "auto" | "nenhuma" | "natal" | "ano-novo" | "carnaval" | "pascoa" | "junina" | "programador" | "halloween" | "aniversario";
 interface Epoca { roupa: Roupa; aniversario: { dia: number; mes: number } | null; vestindo: Roupa }
 
 const PASSO = 2000;
@@ -288,7 +288,10 @@ function acima(caminho: string, raiz: string): string {
 
 function montarRoupa() {
   const nomes: [Roupa, string][] = [
-    ["auto", "Conforme a época"], ["natal", "Natal"], ["junina", "Festa junina"], ["aniversario", "Aniversário"], ["nenhuma", "Nenhuma"],
+    ["auto", "Conforme a época"],
+    ["ano-novo", "Ano Novo"], ["carnaval", "Carnaval"], ["pascoa", "Páscoa"], ["junina", "Festa junina"],
+    ["programador", "Dia do Programador"], ["halloween", "Halloween"], ["natal", "Natal"],
+    ["aniversario", "Aniversário"], ["nenhuma", "Nenhuma"],
   ];
   const opcoes = nomes.map(([roupa, nome]) =>
     el("label", {}, el("input", { type: "radio", name: "roupa", value: roupa, onchange: () => void pedir("epoca_vestir", { roupa }) }), el("span", { textContent: nome })));
@@ -326,7 +329,7 @@ function montarRoupa() {
     tela: el("section", {},
       el("h2", { textContent: "Roupa do Pingo" }),
       el("div", { className: "roupas", role: "radiogroup", ariaLabel: "Roupa do Pingo" }, ...opcoes),
-      el("p", { className: "dica", textContent: "Sozinho, ele põe o gorro de 1º de dezembro a 6 de janeiro, o chapéu de palha em junho e o de festa no seu aniversário." }),
+      el("p", { className: "dica", textContent: "Sozinho, ele segue o calendário: gorro de Natal em dezembro e cartola de Ano Novo na virada, fantasia no Carnaval, orelhas de coelho na Páscoa, chapéu de palha em junho, capa no Dia do Programador, abóbora no Halloween e chapéu de festa no seu aniversário." }),
       el("div", { className: "aniversario" }, el("span", { textContent: "Meu aniversário" }), dia, mes, esquecer),
       erro),
     olhar: async () => mostrar(await invoke<Epoca>("epoca")),

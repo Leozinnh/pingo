@@ -1,6 +1,8 @@
 import { luz } from "../casca";
-import { botaoDeIcone, el, icone } from "../dom";
-import { aoMudar, apagar, carregado, gravar, novoId, salvar, todos, type Nota } from "../listas/dados";
+import { botaoDeIcone, el, icone, type NomeDoIcone } from "../dom";
+import {
+  aoMudar, apagar, carregado, gravar, novoId, salvarNota, todos, type CorDaNota, type LugarDaNota, type Nota,
+} from "../listas/dados";
 import { hoje, nomeDoDia, simplificar } from "../listas/leitura";
 import { vazio } from "../listas/partes";
 
@@ -8,6 +10,16 @@ export const titulo = "Notas";
 
 /** Milissegundos sem digitar até gravar. */
 const PAUSA = 400;
+
+const LUGARES: Record<LugarDaNota, { nome: string; curto: string; desenho: NomeDoIcone; explica: string }> = {
+  app: { nome: "Só no app", curto: "", desenho: "notas", explica: "A nota fica guardada aqui" },
+  area: {
+    nome: "Área de trabalho", curto: "Área de trabalho", desenho: "computador",
+    explica: "Vira um post-it na área de trabalho, atrás das janelas",
+  },
+  tela: { nome: "Fixa na tela", curto: "Na tela", desenho: "fixar", explica: "Vira um post-it sempre por cima das janelas" },
+};
+const CORES: CorDaNota[] = ["amarelo", "rosa", "verde", "azul", "laranja", "roxo"];
 
 // Ficam entre uma visita à aba e outra.
 let aberta: string | null = null;
@@ -41,11 +53,18 @@ export function montar(onde: HTMLElement): () => void {
   });
   const situacao = el("span", { className: "situacao", role: "status" });
   const fixar = botaoDeIcone("fixar", "Fixar no topo", () => {
-    if (!nota) return;
-    guardar();
-    nota = { ...nota, fixada: nota.fixada ? 0 : 1 };
-    if (nota.texto) salvar("notas", nota);
-    mostrarFixada();
+    if (nota) trocar({ fixada: nota.fixada ? 0 : 1 });
+  });
+  const lugares = (Object.keys(LUGARES) as LugarDaNota[]).map((lugar) => {
+    const { nome, desenho, explica } = LUGARES[lugar];
+    const botao = el("button", { type: "button", title: explica, onclick: () => trocar({ lugar }) }, icone(desenho), nome);
+    return { lugar, botao };
+  });
+  const cores = CORES.map((cor) => {
+    const rotulo = `Papel ${cor}`;
+    const botao = el("button", { type: "button", title: rotulo, ariaLabel: rotulo, onclick: () => trocar({ cor }) });
+    botao.dataset.cor = cor;
+    return { cor, botao };
   });
   const folha = el(
     "div",
@@ -57,6 +76,12 @@ export function montar(onde: HTMLElement): () => void {
       situacao,
       fixar,
       botaoDeIcone("lixo", "Apagar esta nota", () => nota && jogarFora(nota)),
+    ),
+    el(
+      "div",
+      { className: "postit" },
+      el("div", { className: "lugares", role: "group", ariaLabel: "Onde a nota fica" }, ...lugares.map((l) => l.botao)),
+      el("div", { className: "cores", role: "group", ariaLabel: "Cor do papel" }, ...cores.map((c) => c.botao)),
     ),
     texto,
   );
@@ -80,22 +105,72 @@ export function montar(onde: HTMLElement): () => void {
     semFolha,
   );
 
-  function mostrarFixada() {
-    fixar.ariaPressed = String(!!nota?.fixada);
-    fixar.title = fixar.ariaLabel = nota?.fixada ? "Soltar do topo" : "Fixar no topo";
+  function mostrarEscolhas() {
+    if (!nota) return;
+    fixar.ariaPressed = String(!!nota.fixada);
+    fixar.title = fixar.ariaLabel = nota.fixada ? "Soltar do topo da lista" : "Fixar no topo da lista";
+    for (const { lugar, botao } of lugares) botao.ariaPressed = String(lugar === nota.lugar);
+    for (const { cor, botao } of cores) botao.ariaPressed = String(cor === nota.cor);
+    folha.dataset.cor = nota.cor;
+  }
+  const guardada = (n: Nota) => todos("notas").some((x) => x.id === n.id);
+
+  function trocar(mudanca: Partial<Pick<Nota, "fixada" | "lugar" | "cor">>) {
+    if (!nota) return;
+    guardar();
+    const antes = nota;
+    nota = { ...nota, ...mudanca };
+    // Em branco, só vale a pena guardar se ela for para a tela: lá também dá para escrever.
+    if (guardada(nota) || nota.lugar !== "app") salvarNota(antes, nota);
+    mostrarEscolhas();
   }
 
-  /** Grava o que está no editor. Em branco não grava: a versão anterior continua no disco. */
+  /**
+   * Grava o que está no editor. Em branco não grava, e a versão anterior continua no disco; menos com
+   * post-it, que mostra o que está aqui.
+   */
   function guardar() {
     clearTimeout(relogio);
-    if (nota && texto.value.trim() && texto.value !== nota.texto) {
+    if (nota && texto.value !== nota.texto && (texto.value.trim() || nota.lugar !== "app")) {
+      const antes = nota;
       nota = { ...nota, texto: texto.value, alterado_em: Date.now() };
-      salvar("notas", nota);
+      salvarNota(antes, nota);
     }
     const { nota: gravada } = { nota };
     void gravar().then((foi) => {
       if (nota === gravada) situacao.textContent = !foi ? "Não salva" : nota?.texto ? "Salva" : "";
     });
+  }
+
+  /** A nota aberta mudou fora do editor: no post-it dela ou por voz. */
+  function acompanhar() {
+    if (!nota) return;
+    const agora = todos("notas").find((n) => n.id === nota!.id);
+    if (agora === nota || (!agora && !nota.texto && nota.lugar === "app")) return;
+    if (texto.value !== nota.texto && (agora || texto.value.trim())) {
+      // Há letras ainda não gravadas. Gravadas, o banco junta e avisa de novo.
+      if (agora) guardar();
+      return;
+    }
+    if (!agora) {
+      nota = null;
+      aberta = null;
+      return;
+    }
+    if (agora.texto !== texto.value) trazer(agora.texto);
+    nota = agora;
+    mostrarEscolhas();
+  }
+  /** Troca o texto do editor sem tirar o cursor de onde a pessoa está escrevendo. */
+  function trazer(novo: string) {
+    const velho = texto.value;
+    let igual = 0;
+    while (igual < velho.length && velho[igual] === novo[igual]) igual++;
+    const levar = (posicao: number) => (posicao <= igual ? posicao : Math.max(igual, posicao + novo.length - velho.length));
+    const [de, ate, rolagem] = [levar(texto.selectionStart), levar(texto.selectionEnd), texto.scrollTop];
+    texto.value = novo;
+    texto.setSelectionRange(de, ate);
+    texto.scrollTop = rolagem;
   }
 
   function abrir(escolhida: Nota) {
@@ -104,25 +179,25 @@ export function montar(onde: HTMLElement): () => void {
     aberta = nota.id;
     texto.value = nota.texto;
     situacao.textContent = "";
-    mostrarFixada();
+    mostrarEscolhas();
     desenhar();
     texto.focus();
     texto.setSelectionRange(texto.value.length, texto.value.length);
   }
   const nova = (inicio = "") => {
-    abrir({ id: novoId(), texto: "", fixada: 0, alterado_em: Date.now() });
+    abrir({ id: novoId(), texto: "", fixada: 0, lugar: "app", cor: "amarelo", alterado_em: Date.now() });
     texto.value = inicio;
     guardar();
   };
 
-  /** Deixa a nota do editor. Se a pessoa apagou todo o texto, a nota vai junto. */
+  /** Deixa a nota do editor. Se a pessoa apagou todo o texto, a nota vai junto, a não ser que tenha post-it. */
   function largar() {
     if (!nota) return;
     guardar();
     const deixada = nota;
     nota = null;
     aberta = null;
-    if (deixada.texto && !texto.value.trim()) apagar("notas", [deixada], "Nota em branco apagada");
+    if (deixada.lugar === "app" && !texto.value.trim() && guardada(deixada)) apagar("notas", [deixada], "Nota em branco apagada");
   }
   function fechar() {
     const deixada = nota?.id;
@@ -138,14 +213,14 @@ export function montar(onde: HTMLElement): () => void {
       nota = null;
       aberta = null;
     }
-    if (alvo.texto) apagar("notas", [alvo], "Nota apagada");
+    if (guardada(alvo)) apagar("notas", [alvo], "Nota apagada");
     desenhar();
     (lista.querySelector<HTMLElement>("button") ?? procura).focus();
   }
 
   function cartao(n: Nota, procurado: string) {
     const linhas = n.texto.trim().split("\n");
-    const nome = linhas[0]!.slice(0, 200);
+    const nome = linhas[0]!.slice(0, 200) || "Nota em branco";
     let resto = linhas.slice(1).join(" ").replace(/\s+/g, " ").trim();
     const achado = procurado ? simplificar(resto).indexOf(procurado) : -1;
     // Mostra o pedaço em que a busca bateu, mesmo que esteja no meio de uma nota longa.
@@ -158,8 +233,11 @@ export function montar(onde: HTMLElement): () => void {
       n.fixada === 1 && icone("fixar"),
       el("span", { className: "quando", textContent: quando }),
       el("span", { className: "previa" }, ...realcar(resto.slice(0, 160), procurado)),
+      n.lugar !== "app" &&
+        el("span", { className: "onde", title: LUGARES[n.lugar].explica }, icone(LUGARES[n.lugar].desenho), LUGARES[n.lugar].curto),
     );
     botao.dataset.id = n.id;
+    botao.dataset.cor = n.cor;
     botao.ariaCurrent = String(n.id === nota?.id);
     return el("li", {}, botao);
   }
@@ -200,7 +278,10 @@ export function montar(onde: HTMLElement): () => void {
     procura.focus();
   }
 
-  const parar = aoMudar(desenhar);
+  const parar = aoMudar(() => {
+    acompanhar();
+    desenhar();
+  });
   const ouvir = new AbortController();
   const { signal } = ouvir;
   addEventListener("blur", guardar, { signal });

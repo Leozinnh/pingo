@@ -45,8 +45,8 @@
 </table>
 
 <p align="center">
-  <img src="docs/imagens/roupas.webp" alt="Pingo com gorro de Natal, com chapéu de palha e lenço de festa junina, e com chapéu de aniversário entre confetes" width="720"><br>
-  <sub>Natal, festa junina e o seu aniversário: ele troca de roupa sozinho na data.</sub>
+  <img src="docs/imagens/roupas.webp" alt="Oito roupas do Pingo: fantasia de Réveillon, gorro de Natal, cocar e máscara de Carnaval, orelhas de coelho da Páscoa, chapéu de palha de festa junina, crachá de programador, chapéu de bruxa de Halloween e chapéu de aniversário" width="720"><br>
+  <sub>São oito roupas, e ele troca sozinho na data certa: Réveillon, Natal, Carnaval, Páscoa, festa junina, Dia do Programador, Halloween e o seu aniversário.</sub>
 </p>
 
 ## O que ele já faz
@@ -79,8 +79,9 @@
   volta da cabeça.
 - **Passeia entre os monitores:** passa andando de um para o outro e, se um for mais alto ou mais baixo, pula.
 - **Some em tela cheia:** com vídeo, jogo ou apresentação no monitor em que está, ele sai da frente e depois volta.
-- **Brinca, se você quiser:** solta bolhas, joga bola, lança aviãozinho, corre de você, foge com o ponteiro do mouse e
-  conta quase 200 piadas. Vem desligado. [Veja as brincadeiras](#brincadeiras).
+- **Brinca, se você quiser:** solta bolhas, joga bola, lança aviãozinho, corre de você, pesca e chuta o ponteiro do
+  mouse, surfa e pula numa janela, dá uma cabeçada nela e conta quase 200 piadas. Vem desligado.
+  [Veja as brincadeiras](#brincadeiras).
 - **Inventa o que fazer:** acena, dança, se espreguiça, espirra, toca guitarra, faz malabarismo, tira selfie, estoura
   chiclete e come pizza.
 - **Cuida do computador:** avisa quando a memória, o disco ou o processador ficam acima de 90%, e quando sobram menos de
@@ -88,7 +89,8 @@
 - **Vigia seus sites:** avisa se um sair do ar e quando ele voltar. [Veja a aba PC](#aba-pc).
 - **Mostra o que ocupa espaço** no disco, pasta por pasta, sem apagar nada.
 - **Guarda os últimos textos copiados**, menos os que parecem senha. Vem desligado.
-- **Se veste para a festa:** gorro no Natal, chapéu de palha em junho e chapéu de festa no seu aniversário.
+- **Se veste para a festa:** tem oito roupas e troca sozinho na data, do gorro de Natal ao chapéu de aniversário,
+  passando por Réveillon, Carnaval, Páscoa, festa junina, Dia do Programador e Halloween. [Veja todas](#aba-pc).
 - **Faz comandos úteis:** "ei Pingo, limpa meu cache". Vem desligado. [Veja quais são](#comandos).
 - **E comandos de zoeira:** "ei Pingo, abracadabra" e "ei Pingo, hackeie". [Veja o que acontece](#comandos-de-zoeira).
 - **Tem um menu com a cara dele**, com o botão direito nele ou pelo ícone ao lado do relógio:
@@ -121,9 +123,32 @@ digitar, que ele entende:
 - **Tarefas:** as de hoje e as atrasadas primeiro, com prazo e prioridade. Arraste para mudar a ordem ou o dia.
 - **Compras:** várias listas, como Mercado e Farmácia, e um botão para limpar o que já foi comprado.
 - **Desejos:** preço, link, quanto você quer e o total.
-- **Notas:** salvas enquanto você digita, com busca e as mais importantes no topo.
+- **Notas:** salvas enquanto você digita, com busca e as mais importantes no topo. Cada uma pode virar um
+  [post-it na tela](#notas-e-post-its), em seis cores.
 
 Apagou ou concluiu sem querer? **Ctrl+Z** desfaz. Tudo funciona só com o teclado, e **F1** mostra os atalhos.
+
+#### Notas e post-its
+
+<p align="center">
+  <img src="docs/imagens/postits.webp" alt="Seis post-its coloridos do Pingo, em amarelo, rosa, verde, azul, laranja e roxo, com recados escritos à mão e a barrinha de cores e de fixar que aparece ao passar o mouse" width="640">
+</p>
+
+Toda nota começa guardada só no app. Quando quiser, abra a nota e escolha, nos botões acima do texto, onde ela fica:
+
+| Onde | O que acontece |
+|---|---|
+| **Só no app** | fica guardada na aba Notas, como sempre |
+| **Área de trabalho** | vira um post-it atrás das janelas, junto dos ícones; some quando você abre um programa por cima e reaparece ao mostrar a área de trabalho |
+| **Fixa na tela** | vira um post-it sempre por cima de tudo, à mão o tempo todo |
+
+- **Seis cores de papel:** amarelo, rosa, verde, azul, laranja e roxo.
+- **Arraste** o post-it para onde quiser e **puxe o canto** para mudar o tamanho. Ele lembra do lugar e do tamanho na
+  próxima vez que abrir.
+- O texto é o mesmo em todo lugar: escreva no painel ou no próprio post-it, que os dois andam juntos na hora. A primeira
+  linha vira o título.
+- O post-it fixo na tela **sai da frente** de vídeos, jogos e apresentações em tela cheia, e volta depois.
+- É uma nota de verdade, não um lembrete: o texto fica no [arquivo das listas](#onde-ficam-os-dados), sem senha, por favor.
 
 ### Ei Pingo
 
@@ -202,15 +227,24 @@ avisa. Quando o site volta, avisa também. Se a internet que caiu foi a sua, ele
 **O que ocupa espaço** soma o disco que você escolher e mostra as maiores pastas. Clique para entrar em uma delas ou abri-la no
 Explorador de Arquivos. **Ele só olha: não há botão de apagar.**
 
-**Roupa do Pingo** segue o calendário, ou a roupa que você escolher:
+**Roupa do Pingo** segue o calendário, com oito roupas, ou a que você escolher (inclusive nenhuma):
 
-| Roupa | Quando ele põe sozinho |
+| Roupa | Quando ele veste sozinho |
 |---|---|
-| Gorro de Natal | de 1º de dezembro a 6 de janeiro |
-| Chapéu de palha e lenço xadrez | em junho |
-| Chapéu de festa | no seu aniversário |
+| Fantasia de Réveillon, com estrelas, fogos e uma taça de espumante | de 28 de dezembro a 2 de janeiro |
+| Gorro vermelho de Natal | de 1º a 27 de dezembro |
+| Cocar de plumas e máscara de Carnaval | nos dias de Carnaval, da sexta-feira à Quarta-feira de Cinzas |
+| Orelhas de coelho da Páscoa | da Quinta-feira Santa ao domingo de Páscoa |
+| Chapéu de palha e lenço xadrez de festa junina | em junho |
+| Crachá de programador e o patinho de borracha | no Dia do Programador (13 de setembro, ou 12 em ano bissexto) |
+| Chapéu de bruxa e uma abóbora de Halloween | de 25 a 31 de outubro |
+| Chapéu de aniversário | no dia que você marcar |
 
-Ele também dá Feliz Natal, brinca na noite de São João e dá os parabéns no seu dia.
+As datas de Carnaval e Páscoa mudam a cada ano, e ele faz essa conta sozinho. O Dia do Programador é sempre o 256º dia
+do ano. Se duas caírem no mesmo dia, o seu aniversário ganha de todas.
+
+Em cada festa ele comemora uma vez: dá Feliz Natal e Feliz Ano Novo, brinca na noite de São João, deseja Feliz Páscoa,
+Feliz Halloween e Feliz Dia do Programador, canta o Carnaval e dá os parabéns no seu dia.
 
 Por voz, com o [Ei Pingo](#ei-pingo) ligado: "meus sites estão no ar?" e "meu aniversário é dia 5 de maio".
 
@@ -443,19 +477,41 @@ segundos. Para brincar na hora, mesmo com isso desligado, use **Comandos > Brinc
 | "Ei Pingo, joga bola" | rebata com o mouse e não deixe cair três vezes |
 | "Ei Pingo, joga um aviãozinho" | pegue o avião de papel, que desvia de você |
 | "Ei Pingo, pega-pega" | ele foge do mouse; pegue três vezes |
+| "Ei Pingo, pesca o ponteiro" | joga a linha, fisga o ponteiro do mouse e o puxa para o lado dele |
+| "Ei Pingo, chuta o ponteiro" | dá um chute no ponteiro, que sai quicando pela tela |
+| "Ei Pingo, surfa numa janela" | sobe numa janela aberta e surfa nela de um lado para o outro |
+| "Ei Pingo, pula numa janela" | usa uma janela de cama elástica, que afunda e devolve o pulo |
+| "Ei Pingo, dá uma cabeçada" | corre e bate de cabeça na lateral de uma janela, que balança |
 | "Ei Pingo, toca guitarra", "tira uma selfie" ou "faz malabarismo" | ele se apresenta |
 
-Sozinho, ele também foge com o ponteiro do mouse e empurra a janela, que depois devolve. Mexa o mouse com firmeza para ele
-soltar. Se você começar a digitar, a brincadeira acaba. Ele não clica, não digita e não lê o que está nas janelas.
+As últimas cinco mexem no ponteiro ou nas janelas; sem nenhuma janela por perto, ou se o ponteiro estiver escondido, ele
+conta uma piada no lugar. Para arrastar a janela, ele só pede ao Windows que a mova: nada é clicado, digitado nem lido
+dentro dela. Mexa o mouse com firmeza, ou comece a digitar, que ele larga tudo, devolve a janela ao lugar e para.
 
 ### Quando você sai
 
-Com 12 minutos sem ninguém usar o computador, o Pingo se diverte com a tela, uma brincadeira diferente a cada vez: varre tudo
-até apagar, finge que queimou pixels e trincou o monitor, tropeça no fio e deixa a tela preta, desenha com giz, enche a tela de
-água e peixes, faz nevar ou pendura enfeites e bandeirinhas.
+Com 12 minutos sem ninguém usar o computador, o Pingo se diverte com a tela, uma cena diferente a cada vez:
 
-- **É só um desenho por cima.** Suas janelas continuam lá, e ele some na hora em que você mexe no mouse ou no teclado.
+<p align="center">
+  <img src="docs/imagens/ocioso.webp" alt="Seis cenas da bagunça do Pingo com a tela parada: ele varre a tela com um rodo, o monitor com pixels queimados e trincado, desenhos a giz num quadro-negro, um aquário com peixes, neve caindo com um boneco de neve e bandeirinhas e luzes de festa" width="720">
+</p>
+
+- **varre a tela** com um rodo até apagar tudo;
+- finge que **queimou os pixels e trincou o monitor**;
+- **tropeça no fio** e deixa a tela preta;
+- **desenha com giz** por cima do que está aberto;
+- enche a tela de **água e peixes**, como um aquário;
+- faz **nevar**, com a neve se juntando embaixo;
+- pendura **enfeites e bandeirinhas** de festa.
+
+Detalhes:
+
+- **É só um desenho por cima.** Suas janelas continuam lá, nada é apagado de verdade, e ele some na hora em que você mexe
+  no mouse ou no teclado.
+- **Nada se repete à toa:** ele sorteia as cenas e só repete uma depois de todas terem passado; ao reiniciar o computador,
+  o sorteio recomeça. Nada pisca, para não cansar a vista: o que brilha muda devagar.
 - Não aparece com vídeo, jogo ou apresentação em tela cheia, em chamadas, no descanso do Pomodoro ou com a tela bloqueada.
+  Se ninguém voltar por duas horas, ele sossega até você voltar.
 - Desligue em **Bagunça quando eu saio**, nos ajustes do menu.
 
 ### Comandos

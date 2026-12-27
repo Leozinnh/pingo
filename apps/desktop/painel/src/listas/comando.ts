@@ -5,7 +5,7 @@
  *
  * Na dúvida não anota nada: um registro inventado atrapalha mais que repetir a frase.
  */
-import type { Compra, Compromisso, Desejo, ListaDeCompras, Nota, Tarefa } from "./dados";
+import type { Compra, Compromisso, Desejo, ListaDeCompras, LugarDaNota, Nota, Tarefa } from "./dados";
 import {
   AVISO, diaParaConferir, diaPorExtenso, escreverHora, escreverPreco, escreverQuantidade, lerCompra, lerCompromisso, lerDesejo,
   lerTarefa, maiuscula, simplificar, somarDias, type Momento,
@@ -242,6 +242,17 @@ const COISAS: [padrao: string, destino: Destino][] = [
   ["desejos?", "desejos"],
   ["(?:notas?|anotac(?:ao|oes))", "notas"],
 ];
+/**
+ * "anote na tela: ligar para o João". Só logo depois do verbo: em "me lembra de passar um pano na tela",
+ * a tela é outra. Já "post-it" não deixa dúvida em lugar nenhum.
+ */
+const POSTIT = "(?:post?|pos)[ -]?it[es]?";
+const NO_POSTIT: [padrao: RegExp, lugar: LugarDaNota][] = [
+  [regra(`^(?:(?:um |n?um |em um |no )?(?:${POSTIT}) )?na area de trabalho(?: d[oe] (?:computador|pc|windows))?${FIM}`), "area"],
+  [regra(`^(?:(?:um |n?um |em um |no )?(?:${POSTIT}) )?(?:fix[oa] )?na tela(?: d[oe] (?:computador|pc))?${FIM}`), "tela"],
+  [regra(`^(?:um |num |em um |no )(?:nov[oa] )?${POSTIT}(?: (?:de|para|pra|que|dizendo|escrito))?${FIM}`), "tela"],
+  [regra(`${INICIO}(?:num |em um |no )${POSTIT}$`), "tela"],
+];
 
 const NUMEROS: Record<string, string> = {
   um: "1", uma: "1", dois: "2", duas: "2", tres: "3", quatro: "4", cinco: "5", seis: "6", sete: "7", oito: "8", nove: "9",
@@ -308,7 +319,7 @@ export function entender(
     jeito = qual;
     break;
   }
-  const onde = jeito === "comprar" ? null : acharLugar(texto, listas);
+  const onde = jeito === "comprar" ? null : acharPostit(texto, jeito) ?? acharLugar(texto, listas);
   if (onde) texto = juntar(texto, onde);
   // "adicione na lista de tarefas para programar um site"
   while (tirar(/^(?:(?:que|para|pra|o seguinte|a seguinte|assim|ai|um item|o item|uma tarefa|a tarefa)(?![\p{L}\p{N}])|[ ,.:;-])[ ,.:;-]*/u));
@@ -382,8 +393,12 @@ export function entender(
       return { tipo: destino, registros: [registro], linhas: emLinhas(registro.texto, preco) };
     }
     case "notas": {
-      const registro: Nota = { id: novoId(), texto: maiuscula(texto), fixada: 0, alterado_em: Date.now() };
-      return { tipo: destino, registros: [registro], linhas: emLinhas(registro.texto, "") };
+      const lugar = onde?.postit ?? "app";
+      const registro: Nota = {
+        id: novoId(), texto: maiuscula(texto), fixada: 0, lugar, cor: "amarelo", alterado_em: Date.now(),
+      };
+      const detalhe = { app: "", area: "Na área de trabalho", tela: "Fixa na tela" }[lugar];
+      return { tipo: destino, registros: [registro], linhas: emLinhas(registro.texto, detalhe) };
     }
     default:
       return tarefa(texto);
@@ -409,8 +424,20 @@ function juntar(texto: string, { de, ate }: Pedaco): string {
   return `${antes} ${depois}`.trim();
 }
 
+type Onde = Pedaco & { destino: Destino; lista?: ListaDeCompras; postit?: LugarDaNota };
+
+function acharPostit(texto: string, jeito: string | null): Onde | null {
+  if (jeito !== "anotar" && jeito !== "outro") return null;
+  const simples = simplificar(texto).replace(/[ .!?]+$/, "");
+  for (const [padrao, postit] of NO_POSTIT) {
+    const achado = padrao.exec(simples);
+    if (achado) return { de: achado.index, ate: achado.index + achado[0].length, destino: "notas", postit };
+  }
+  return null;
+}
+
 /** Onde anotar, se a frase disser. No começo dela vale mais que no fim. */
-function acharLugar(texto: string, listas: ListaDeCompras[]): (Pedaco & { destino: Destino; lista?: ListaDeCompras }) | null {
+function acharLugar(texto: string, listas: ListaDeCompras[]): Onde | null {
   const simples = simplificar(texto);
   const daPessoa = listas.map((lista) => {
     const nome = simplificar(lista.nome).replace(/[^\p{L}\p{N} ]/gu, ".");
@@ -421,7 +448,7 @@ function acharLugar(texto: string, listas: ListaDeCompras[]): (Pedaco & { destin
     ...daPessoa,
   ];
   const procurar = (montar: (padrao: string) => string, onde: typeof lugares) => {
-    let melhor: (Pedaco & { destino: Destino; lista?: ListaDeCompras }) | null = null;
+    let melhor: Onde | null = null;
     for (const { padrao, ...resto } of onde) {
       const achado = regra(montar(padrao)).exec(simples);
       if (!achado) continue;

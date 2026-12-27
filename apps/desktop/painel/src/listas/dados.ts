@@ -50,9 +50,15 @@ export interface Desejo extends Registro {
   ordem: number;
   realizado_em: number | null;
 }
+/** Só no app, ou também em um post-it: na área de trabalho, atrás das janelas, ou por cima de tudo. */
+export type LugarDaNota = "app" | "area" | "tela";
+export type CorDaNota = "amarelo" | "rosa" | "verde" | "azul" | "laranja" | "roxo";
 export interface Nota extends Registro {
   texto: string;
+  /** No topo da lista. */
   fixada: 0 | 1;
+  lugar: LugarDaNota;
+  cor: CorDaNota;
   alterado_em: number;
 }
 
@@ -109,10 +115,12 @@ export async function carregar() {
 }
 
 /**
- * O Pingo anotou, concluiu ou desfez algo que a pessoa pediu por voz com o painel aberto. Os `velhos`
- * mudaram no banco: esquecidos aqui, a leitura traz como ficaram, ou nada, se foram apagados.
+ * O Pingo anotou, concluiu ou desfez algo que a pessoa pediu por voz com o painel aberto, ou ela mexeu
+ * em um post-it. Os `velhos` mudaram no banco: esquecidos aqui, a leitura traz como ficaram, ou nada,
+ * se foram apagados.
  */
 export async function chegaram({ velhos }: { velhos: string[] }) {
+  await gravar();
   for (const tipo of Object.keys(tabelas) as Tipo[]) for (const id of velhos) mapa(tipo).delete(id);
   await carregar();
 }
@@ -154,6 +162,16 @@ function pedir(comando: string, dados: Record<string, unknown>) {
 export function salvar<T extends Tipo>(tipo: T, ...registros: Tabelas[T][]) {
   for (const registro of registros) mapa(tipo).set(registro.id, registro);
   pedir("salvar", { tipo, registros });
+}
+
+/**
+ * Salva uma nota. O post-it dela pode ter mudado no meio-tempo: com o `antes`, a versão de que a pessoa
+ * partiu aqui, o banco junta as duas em vez de ficar só com esta.
+ */
+export function salvarNota(antes: Nota, depois: Nota) {
+  const base = mapa("notas").has(depois.id) ? antes : undefined;
+  mapa("notas").set(depois.id, depois);
+  pedir("salvar", { tipo: "notas", registros: [{ ...depois, base }] });
 }
 
 /** Apaga e oferece desfazer. */

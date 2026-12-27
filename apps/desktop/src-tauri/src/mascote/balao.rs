@@ -9,7 +9,8 @@ use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, S
 use windows::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, ANTIALIASED_QUALITY, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
     CreateCompatibleDC, CreateDIBSection, CreateFontIndirectW, DIB_RGB_COLORS, DT_CALCRECT, DT_CENTER,
-    DT_NOPREFIX, DT_WORDBREAK, DeleteDC, DeleteObject, DrawTextW, FW_MEDIUM, HBITMAP, HDC, HFONT, HGDIOBJ,
+    DT_LEFT, DT_NOPREFIX, DT_WORDBREAK, DeleteDC, DeleteObject, DrawTextW, FW_MEDIUM, HBITMAP, HDC, HFONT,
+    HGDIOBJ,
     LOGFONTW, MONITOR_DEFAULTTONEAREST, MonitorFromPoint, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -24,17 +25,22 @@ use windows::core::{Result, w};
 // Medidas a 100% de escala do monitor. O tamanho do Pingo não conta: a letra é para ler.
 const LETRA: f64 = 16.0;
 const LARGURA_DO_TEXTO: f64 = 250.0;
-const MARGEM: (f64, f64) = (15.0, 10.0);
-const CANTO: f64 = 14.0;
-const PONTA: f64 = 11.0;
-const SOMBRA: f64 = 10.0;
+const MARGEM: (f64, f64) = (18.0, 13.0);
+const CANTO: f64 = 16.0;
+const PONTA: f64 = 12.0;
+const SOMBRA: f64 = 13.0;
 /// Entre a ponta do balão e a cabeça do Pingo.
 const FOLGA: f64 = 2.0;
+/// Grossura da borda roxa, a 100%.
+const LINHA: f64 = 2.0;
 
-// Em RGB.
-const FUNDO: [f64; 3] = [255.0, 255.0, 255.0];
-const BORDA: [f64; 3] = [196.0, 181.0, 253.0];
-const TEXTO: [f64; 3] = [36.0, 30.0, 66.0];
+// Em RGB. O fundo é a barriga do Pingo num leve degradê; a borda, o roxo do moletom.
+const FUNDO_ALTO: [f64; 3] = [251.0, 250.0, 255.0];
+const FUNDO_BAIXO: [f64; 3] = [237.0, 231.0, 252.0];
+const BORDA: [f64; 3] = [150.0, 112.0, 236.0];
+const TEXTO: [f64; 3] = [29.0, 33.0, 69.0];
+/// A sombra puxa para o roxo do Pingo, não para o cinza.
+const SOMBRA_COR: [f64; 3] = [82.0, 60.0, 140.0];
 
 /// Segundos para aparecer e para sumir.
 const APARECER: f64 = 0.18;
@@ -206,7 +212,7 @@ fn escrever(texto: &str, escala: f64) -> Result<Escrito> {
     for (para, de) in fonte.lfFaceName.iter_mut().zip("Segoe UI".encode_utf16()) {
         *para = de;
     }
-    let formato = DT_CENTER | DT_WORDBREAK | DT_NOPREFIX;
+    let base = DT_WORDBREAK | DT_NOPREFIX;
     unsafe {
         let fonte: HFONT = CreateFontIndirectW(&fonte);
         let desenhar = |papel: &Papel, r: &mut RECT, letras: &mut [u16], formato| {
@@ -219,8 +225,11 @@ fn escrever(texto: &str, escala: f64) -> Result<Escrito> {
         // Primeiro mede, depois desenha em uma imagem do tamanho certo.
         let escrito = (|| {
             let mut r = RECT { right: (LARGURA_DO_TEXTO * escala) as i32, ..Default::default() };
-            desenhar(&Papel::novo(1, 1)?, &mut r, &mut letras, formato | DT_CALCRECT);
+            desenhar(&Papel::novo(1, 1)?, &mut r, &mut letras, DT_CENTER | base | DT_CALCRECT);
             let (largura, altura) = (r.right.max(1) as usize, r.bottom.max(1) as usize);
+            // Uma linha só fica centralizada; o texto comprido lê melhor alinhado à esquerda.
+            let uma_linha = altura as f64 <= LETRA * escala * 1.8;
+            let formato = if uma_linha { DT_CENTER } else { DT_LEFT } | base;
             let mut papel = Papel::novo(largura, altura)?;
             desenhar(&papel, &mut r, &mut letras, formato);
             let tinta = papel.pixels().iter().map(|p| p[1]).collect();
@@ -384,7 +393,7 @@ fn pintar(pixels: &mut [[u8; 4]], largura: usize, escrito: &Escrito, ponta: Opti
         let lado = ((x - ponta as f64).abs() + desce * 0.8 - PONTA * escala * 0.8) * 0.78;
         caixa.min(lado.max(-desce - 6.0 * escala))
     };
-    let linha = 1.5 * escala;
+    let linha = LINHA * escala;
     let texto =
         ((largura - escrito.largura) / 2, ((sombra + base - escrito.altura as f64) / 2.0).round() as usize);
     for (i, pixel) in pixels.iter_mut().enumerate() {
@@ -393,18 +402,23 @@ fn pintar(pixels: &mut [[u8; 4]], largura: usize, escrito: &Escrito, ponta: Opti
         let d = distancia(x, y);
         let dentro = (0.5 - d).clamp(0.0, 1.0);
         let miolo = (0.5 - d - linha).clamp(0.0, 1.0);
-        let longe = (distancia(x, y - 2.0 * escala).max(0.0) / (sombra - 2.0 * escala)).min(1.0);
-        let escuro = 0.20 * (1.0 - longe).powi(2) * (1.0 - dentro);
+        // A sombra cai um pouco para baixo, como a de um balão flutuando.
+        let longe = (distancia(x, y - 3.0 * escala).max(0.0) / (sombra - 3.0 * escala)).min(1.0);
+        let escuro = 0.22 * (1.0 - longe).powi(2) * (1.0 - dentro);
+        // Degradê de cima (claro) para baixo (lilás), pela altura do corpo.
+        let g = ((y - sombra) / (base - sombra)).clamp(0.0, 1.0);
         let (tx, ty) = (coluna.wrapping_sub(texto.0), fila.wrapping_sub(texto.1));
         let tinta = if tx < escrito.largura && ty < escrito.altura {
             escrito.tinta[ty * escrito.largura + tx] as f64 / 255.0
         } else {
             0.0
         };
-        // `TEXTO`, `FUNDO` e `BORDA` estão em RGB e o pixel em BGR.
+        // Tudo em RGB e o pixel em BGR. Dentro: borda → fundo → texto. Fora: a sombra roxa.
         for (canal, c) in [(0, 2), (1, 1), (2, 0)] {
-            let fundo = BORDA[c] + (FUNDO[c] - BORDA[c]) * miolo;
-            pixel[canal] = ((fundo + (TEXTO[c] - fundo) * tinta) * dentro).round() as u8;
+            let fundo = FUNDO_ALTO[c] + (FUNDO_BAIXO[c] - FUNDO_ALTO[c]) * g;
+            let corpo = BORDA[c] + (fundo - BORDA[c]) * miolo;
+            let corpo = corpo + (TEXTO[c] - corpo) * tinta;
+            pixel[canal] = (corpo * dentro + SOMBRA_COR[c] * escuro).round() as u8;
         }
         pixel[3] = ((dentro + escuro) * 255.0).round() as u8;
     }
@@ -448,9 +462,14 @@ mod testes {
         let (largura, altura) = tamanho(&longo, 1.0);
         let mut pixels = vec![[0; 4]; largura * altura];
         pintar(&mut pixels, largura, &longo, Some(largura as i32 / 2), 1.0);
+        // Pré-multiplicado por alpha: nenhum canal de cor passa do alpha.
         assert!(pixels.iter().all(|p| p[..3].iter().all(|c| *c <= p[3])));
+        // O canto de cima é transparente (nem balão, nem sombra).
         assert_eq!(pixels[0][3], 0);
-        assert_eq!(pixels[altura / 2 * largura + 18], [255; 4]);
+        // Logo depois da borda, à esquerda do texto, o fundo é opaco e bem claro.
+        let fundo = pixels[altura / 2 * largura + 18];
+        assert_eq!(fundo[3], 255, "o fundo do balão deve ser opaco: {fundo:?}");
+        assert!(fundo[..3].iter().all(|c| *c >= 225), "o fundo deve ser claro: {fundo:?}");
     }
 
     #[test]
@@ -458,5 +477,72 @@ mod testes {
         assert_eq!(tempo_de_leitura("Oi!"), 3.0);
         assert!(tempo_de_leitura(&"a".repeat(90)) > 7.0);
         assert_eq!(tempo_de_leitura(&"a".repeat(5000)), 14.0);
+    }
+
+    /// Desenha o balão em alguns exemplos e grava BMPs em `PINGO_FOTOS` para conferir à vista.
+    #[test]
+    #[ignore = "gera imagens para olhar, não é verificação automática"]
+    fn retrato() {
+        use std::io::Write;
+        let pasta = std::env::var_os("PINGO_FOTOS")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::env::temp_dir().join("pingo-balao"));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let exemplos = [
+            ("curto", "Oi! Tudo pronto?", true),
+            ("medio", "Comece pela mais chata. O resto do dia fica fácil.", true),
+            (
+                "longo",
+                "Não é bug, é surpresa. Já deu git pull hoje? Deixa eu ver o que tem aqui dentro, pode ser rápido.",
+                true,
+            ),
+            ("sem_ponta", "Sem espaço em cima: o balão vem sem rabicho.", false),
+        ];
+        for (nome, texto, com_ponta) in exemplos {
+            let escrito = escrever(texto, 1.0).unwrap();
+            let (largura, altura) = tamanho(&escrito, 1.0);
+            let mut pixels = vec![[0u8; 4]; largura * altura];
+            let ponta = com_ponta.then_some(largura as i32 / 2);
+            pintar(&mut pixels, largura, &escrito, ponta, 1.0);
+            let bmp = bmp_sobre_fundo(&pixels, largura, altura, [224, 228, 240]);
+            let caminho = pasta.join(format!("balao-{nome}.bmp"));
+            std::fs::File::create(&caminho).unwrap().write_all(&bmp).unwrap();
+            println!("salvei {} ({largura}x{altura})", caminho.display());
+        }
+    }
+
+    /// Junta o balão pré-multiplicado sobre um fundo opaco e devolve um BMP de 24 bits.
+    fn bmp_sobre_fundo(pixels: &[[u8; 4]], largura: usize, altura: usize, fundo: [u8; 3]) -> Vec<u8> {
+        let pad = (4 - (largura * 3) % 4) % 4;
+        let dados = (largura * 3 + pad) * altura;
+        let mut bmp = Vec::with_capacity(54 + dados);
+        bmp.extend_from_slice(b"BM");
+        bmp.extend_from_slice(&((54 + dados) as u32).to_le_bytes());
+        bmp.extend_from_slice(&0u32.to_le_bytes());
+        bmp.extend_from_slice(&54u32.to_le_bytes());
+        bmp.extend_from_slice(&40u32.to_le_bytes());
+        bmp.extend_from_slice(&(largura as i32).to_le_bytes());
+        bmp.extend_from_slice(&(altura as i32).to_le_bytes());
+        bmp.extend_from_slice(&1u16.to_le_bytes());
+        bmp.extend_from_slice(&24u16.to_le_bytes());
+        bmp.extend_from_slice(&0u32.to_le_bytes());
+        bmp.extend_from_slice(&(dados as u32).to_le_bytes());
+        bmp.extend_from_slice(&2835i32.to_le_bytes());
+        bmp.extend_from_slice(&2835i32.to_le_bytes());
+        bmp.extend_from_slice(&0u32.to_le_bytes());
+        bmp.extend_from_slice(&0u32.to_le_bytes());
+        // BMP vai de baixo para cima; os pixels estão BGR e pré-multiplicados.
+        for fila in (0..altura).rev() {
+            for coluna in 0..largura {
+                let p = pixels[fila * largura + coluna];
+                let fora = 1.0 - p[3] as f64 / 255.0;
+                for canal in 0..3 {
+                    let v = p[canal] as f64 + fundo[2 - canal] as f64 * fora;
+                    bmp.push(v.round().min(255.0) as u8);
+                }
+            }
+            bmp.resize(bmp.len() + pad, 0);
+        }
+        bmp
     }
 }

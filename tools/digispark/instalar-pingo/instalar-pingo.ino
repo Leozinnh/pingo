@@ -1,8 +1,10 @@
 // Digispark (ATtiny85) que instala a última versão do Pingo.
 //
 // Ao ser conectado, ele abre o "Executar" do Windows e digita um comando que baixa e roda o
-// `instalar.ps1` desta pasta. O script mostra o que vai fazer e só continua se a pessoa
-// apertar Enter. Como gravar: veja o README desta pasta.
+// `instalar.ps1` desta pasta. O PowerShell abre OCULTO (powershell -w hidden), então nenhuma
+// janela preta aparece. Como plugar a placa já é a confirmação, o script instala sozinho e
+// calado: o próprio Pingo abrindo é o aviso de "pronto", e um erro vira só uma caixinha do
+// Windows. Como gravar: veja o README desta pasta.
 
 // Computador com teclado americano? Tire as barras da linha abaixo.
 // #define TECLADO_AMERICANO
@@ -13,8 +15,10 @@
 // O LED fica no pino 1 na maioria das placas, e no 0 nas mais antigas.
 #define LED 1
 
+// O -w hidden abre o PowerShell sem janela; o script percebe que a janela está oculta e instala
+// em silêncio. Só usa letras, dígitos e os sinais que o teclas.h sabe digitar (sem $ ; =).
 const char COMANDO[] PROGMEM =
-  "powershell -nop iex(irm https://raw.githubusercontent.com/Leozinnh/pingo/main/tools/digispark/instalar.ps1)";
+  "powershell -w hidden -nop iex(irm https://raw.githubusercontent.com/Leozinnh/pingo/main/tools/digispark/instalar.ps1)";
 
 void digitar(const char *texto) {
   for (char letra; (letra = pgm_read_byte(texto)); texto++) {

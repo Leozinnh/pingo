@@ -271,9 +271,15 @@
   .indice { display: flex; flex-direction: column; min-height: 0; height: 100%; }
   .entrada { flex: none; }
   .cartoes { flex: 1; overflow: auto; margin: 10px -8px 0; padding: 2px; list-style: none; }
+  [data-cor="amarelo"] { --papel: #fff1a1; --cola: #f7d95c; --tinta: #3b3112; }
+  [data-cor="rosa"] { --papel: #ffc9de; --cola: #f79dc0; --tinta: #4a1730; }
+  [data-cor="verde"] { --papel: #cdf2b6; --cola: #a2dc82; --tinta: #1e3a14; }
+  [data-cor="azul"] { --papel: #bfe6fb; --cola: #8ccbef; --tinta: #0f3147; }
+  [data-cor="laranja"] { --papel: #ffd2a1; --cola: #fbb066; --tinta: #4a2606; }
+  [data-cor="roxo"] { --papel: #dccbff; --cola: #b797f7; --tinta: #2c1560; }
   .cartao {
     display: grid;
-    grid-template-columns: 1fr auto auto;
+    grid-template-columns: auto 1fr auto auto;
     align-items: baseline;
     gap: 1px 8px;
     width: 100%;
@@ -284,10 +290,29 @@
     background: none;
     content-visibility: auto;
     contain-intrinsic-size: auto 60px;
+    /* Um papelzinho da cor da nota. */
+    &::before {
+      content: "";
+      align-self: center;
+      width: 13px;
+      height: 13px;
+      margin-right: 2px;
+      border-radius: 2px 2px 5px;
+      background: linear-gradient(var(--cola) 4px, var(--papel) 0);
+    }
     strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .icone { font-size: 12px; color: var(--amarelo); }
-    .quando { grid-column: 3; color: var(--texto-fraco); font-size: 13px; }
-    .previa { grid-column: 1 / -1; min-height: 1.4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texto-fraco); }
+    .quando { grid-column: 4; color: var(--texto-fraco); font-size: 13px; }
+    .previa { grid-column: 2; min-height: 1.4em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texto-fraco); }
+    .onde {
+      grid-column: 3 / -1;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--texto-fraco);
+      font-size: 13px;
+      .icone { color: inherit; }
+    }
   }
   .cartao:hover { background: var(--por-cima); }
   .cartao:focus-visible { outline-offset: -2px; }
@@ -298,6 +323,35 @@
   .ferramentas { display: flex; align-items: center; gap: 4px; padding-bottom: 8px; }
   .situacao { flex: 1; padding: 0 6px; color: var(--texto-fraco); font-size: 13px; }
   [aria-pressed="true"] { color: var(--amarelo); }
+  .postit { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding-bottom: 10px; }
+  .lugares { display: flex; padding: 3px; border-radius: 11px; background: var(--fundo-baixo); }
+  .lugares button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border: 0;
+    border-radius: 8px;
+    color: var(--texto-fraco);
+    background: none;
+    font-size: 14px;
+    white-space: nowrap;
+    .icone { font-size: 12px; }
+  }
+  .lugares button:hover { color: var(--texto); }
+  .lugares button[aria-pressed="true"] { color: var(--texto); font-weight: 600; background: var(--roxo); }
+  .cores { display: flex; gap: 2px; }
+  .cores button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; }
+  .cores button::before {
+    content: "";
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: linear-gradient(var(--papel), var(--cola));
+    transition: scale 0.12s;
+  }
+  .cores button:hover::before { scale: 1.15; }
+  .cores button[aria-pressed="true"]::before { outline: 2px solid var(--texto); outline-offset: 2px; }
   textarea {
     flex: 1;
     width: 100%;
@@ -312,6 +366,8 @@
    
   }
   textarea:focus { border-color: var(--azul); box-shadow: 0 0 0 1px var(--azul); }
+  /* A faixa de cola do post-it, na cor escolhida. */
+  .folha textarea { padding-top: 18px; background: linear-gradient(var(--cola) 6px, var(--fundo-baixo) 0); }
   .sem-folha { display: none; }
 }
 .listas.notas.com-nota .indice { display: none; }
