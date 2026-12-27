@@ -52,6 +52,73 @@ pub const JANELA: [&str; 13] = [
     "Afastei para varrer embaixo. De nada.",
 ];
 
+/// Depois da cabeçada na janela.
+pub const CABECADA: [&str; 8] = [
+    "Achei que era porta automática.",
+    "Essa janela é temperada, hein?",
+    "Quem botou uma janela aqui?!",
+    "Tô bem! Quantos ponteiros você está vendo?",
+    "Teste de colisão: aprovado. O pinguim, nem tanto.",
+    "Arrombamento cancelado. A janela venceu.",
+    "Cabeça dura contra vidro duro: deu empate.",
+    "Agora eu entendi por que se chama Windows.",
+];
+
+/// Depois de pular em cima da janela.
+pub const CAMA_ELASTICA: [&str; 8] = [
+    "Pinguim voa, sim! Por meio segundo.",
+    "Melhor colchão da casa. Pode voltar a usar.",
+    "Dez pulos por um peixe. Fiado, só amanhã.",
+    "Essa janela tem ótimas molas!",
+    "Cheguei a ver o topo da tela. Tem poeira lá.",
+    "Nota dez no pouso. Nota do júri: eu.",
+    "Afundou um pouco, mas já coloquei no lugar.",
+    "Quem precisa de asa quando tem mola?",
+];
+
+/// Depois de surfar na janela.
+pub const SURFE: [&str; 8] = [
+    "Onda perfeita! Pena que era o seu trabalho.",
+    "Agora sim eu sei surfar na internet.",
+    "Aloha! Guarda essa janela para a próxima onda.",
+    "Mar calmo de novo. Pode voltar a usar.",
+    "Peguei um tubo! Quer dizer, uma aba.",
+    "Prancha guardada, janela no lugar.",
+    "Campeão mundial de surfe em janela. Só eu me inscrevi.",
+    "Nem molhou os arquivos, juro.",
+];
+
+/// Depois de pescar o ponteiro.
+pub const PESCARIA: [&str; 8] = [
+    "Fisguei! Era magrinho, devolvi para o mar.",
+    "O maior ponteiro que eu já pesquei. Era deste tamanho!",
+    "Seta não tem gosto de peixe. Eu conferi.",
+    "Pesca e solta: aqui a gente respeita os ponteiros.",
+    "Usei um clique como isca. Funcionou.",
+    "História de pescador: ele tinha dois metros.",
+    "Pensei que fosse sardinha. Desculpa aí.",
+    "Hoje o mar estava para ponteiro.",
+];
+
+/// Depois de chutar o ponteiro.
+pub const CHUTE: [&str; 8] = [
+    "Golaço! E o goleiro nem viu.",
+    "Chutei para fora? Era só para dentro da tela!",
+    "Bola no lugar. Quer dizer, ponteiro.",
+    "Bateu na trave, no teto e no chão. Vale três pontos?",
+    "O juiz mandou devolver. Está aí.",
+    "Camisa 10 do gelo: Pingo!",
+    "Embaixadinha eu não prometo, mas chute é comigo.",
+    "Foi de bico. Em todos os sentidos.",
+];
+
+/// Quando a pessoa pega o ponteiro no ar.
+pub const DEFENDEU: &str = "Defendeu! Que goleiro!";
+/// Quando pedem uma travessura e não há com o que fazer.
+pub const SEM_JANELA: &str =
+    "Preciso de uma janela solta na tela. As maximizadas não deixam espaço para mim!";
+pub const SEM_PONTEIRO: &str = "Daqui eu não alcanço o ponteiro. Traz ele mais para o meio da tela?";
+
 /// Quando a janela em que ele estava é sacudida até ele cair.
 pub const DERRUBADO: [&str; 10] = [
     "Terremoto!",

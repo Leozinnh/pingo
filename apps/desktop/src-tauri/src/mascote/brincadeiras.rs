@@ -9,7 +9,9 @@ use super::estado::{Acaso, Mundo, Pingo, mao_ate_os_pes};
 use super::fichas::{Anim, Lado};
 use super::pega_pega::{Andamento, PegaPega, VEZES};
 use super::piadas::{self, Piadas, sortear};
+use super::travessuras::{Arte, TRAVESSURAS, Travessura};
 use crate::ausencia::brinquedos::{self, Brinquedo, Placar, Saida};
+use crate::ausencia::travessura::{self as enfeites, Enfeite};
 use crate::pomodoro::relogio::pressa;
 
 /// Em pixels da tela.
@@ -90,6 +92,24 @@ pub trait Computador {
     fn brinquedo_na_tela(&self) -> bool;
     /// Como foi com o último brinquedo, uma vez só. Interrompido, não há placar.
     fn placar(&mut self) -> Option<Placar>;
+    /// Prepara a tela para os enfeites de uma travessura que começa neste ponto. Falso se ela
+    /// estiver ocupada.
+    fn abrir_enfeites(&mut self, onde: (f64, f64)) -> bool {
+        enfeites::abrir(onde)
+    }
+    fn enfeitar(&mut self, enfeite: Enfeite) {
+        enfeites::mostrar(enfeite);
+    }
+    /// Não vem mais nenhum: a tela fecha quando os últimos sumirem.
+    fn encerrar_enfeites(&mut self) {
+        enfeites::encerrar();
+    }
+    fn guardar_enfeites(&mut self) {
+        enfeites::guardar();
+    }
+    fn enfeites_na_tela(&self) -> bool {
+        enfeites::na_tela()
+    }
 }
 
 /// Segundos entre uma brincadeira e outra.
@@ -111,7 +131,7 @@ const SOSSEGO: f64 = 3.0;
 /// Depois disto não há ninguém olhando.
 const AUSENTE: f64 = 180.0;
 /// Segundos sem mouse nem teclado, já a caminho, para poder agarrar.
-const SOSSEGO_PERTO: f64 = 1.0;
+pub(super) const SOSSEGO_PERTO: f64 = 1.0;
 
 /// O menor pulo que vale a pena.
 const PULO_MINIMO: f64 = 20.0;
@@ -137,12 +157,12 @@ const PESO_NA_JANELA: f64 = 60.0;
 /// Não vale a pena empurrar menos que isto.
 const EMPURRAO_MINIMO: f64 = 40.0;
 /// Segundos para a janela voltar ao lugar.
-const VOLTA: f64 = 0.6;
+pub(super) const VOLTA: f64 = 0.6;
 
 /// Da frente do corpo, de lado, até o meio dos pés.
-const FRENTE: f64 = 42.0;
+pub(super) const FRENTE: f64 = 42.0;
 /// Do chão até onde ele empurra uma janela e carrega o ponteiro.
-const PEITO: f64 = 65.0;
+pub(super) const PEITO: f64 = 65.0;
 
 /// O mouse andando mais rápido que isto (pixels em um piscar de olhos) solta o Pingo.
 const FIRME: f64 = 40.0;
@@ -154,9 +174,9 @@ const PASSEIO_MAXIMO: f64 = 160.0;
 const TOLERANCIA: f64 = 24.0;
 
 /// Segundos que cada parte pode durar antes de ele desistir.
-const LIMITE_CAMINHO: f64 = 12.0;
+pub(super) const LIMITE_CAMINHO: f64 = 12.0;
 const LIMITE_PULO: f64 = 3.0;
-const LIMITE_COMENTARIO: f64 = 20.0;
+pub(super) const LIMITE_COMENTARIO: f64 = 20.0;
 /// Uma janela minimizada no meio da brincadeira é devolvida se reaparecer até aqui.
 const LIMITE_GUARDADA: f64 = 600.0;
 
@@ -168,9 +188,10 @@ pub enum Tipo {
     Janela,
     Brinquedo(Brinquedo),
     PegaPega,
+    Travessura(Travessura),
 }
 
-/// As que a pessoa pode pedir. Nenhuma mexe no ponteiro nem nas janelas.
+/// Os jogos para a pessoa brincar junto. Nenhum mexe no ponteiro nem nas janelas.
 const JOGOS: [Tipo; 4] = [
     Tipo::Brinquedo(Brinquedo::Bolhas),
     Tipo::Brinquedo(Brinquedo::Bola),
@@ -190,7 +211,7 @@ const ASSISTIR: f64 = 6.0;
 
 /// Uma janela fora do lugar por culpa do Pingo.
 #[derive(Clone, Debug)]
-struct Emprestada {
+pub(super) struct Emprestada {
     id: isize,
     original: Retangulo,
     maximizada: bool,
@@ -199,7 +220,7 @@ struct Emprestada {
 }
 
 impl Emprestada {
-    fn nova(vista: &Vista) -> Emprestada {
+    pub(super) fn nova(vista: &Vista) -> Emprestada {
         let original = vista.inteira;
         let pedidos = vec![(original.esquerda, original.topo)];
         Emprestada { id: vista.id, original, maximizada: vista.maximizada, pedidos }
@@ -216,7 +237,7 @@ impl Emprestada {
             || !self.pedidos.iter().any(|p| perto(p.0, agora.esquerda) && perto(p.1, agora.topo))
     }
 
-    fn levar(&mut self, dx: i32, dy: i32, pc: &mut impl Computador) {
+    pub(super) fn levar(&mut self, dx: i32, dy: i32, pc: &mut impl Computador) {
         let canto = (self.original.esquerda + dx, self.original.topo + dy);
         if self.pedidos.last() != Some(&canto) {
             self.pedidos.push(canto);
@@ -228,8 +249,56 @@ impl Emprestada {
         pc.janela(self.id, self.maximizada)
     }
 
-    fn fora_do_lugar(&self) -> bool {
+    pub(super) fn fora_do_lugar(&self) -> bool {
         self.pedidos.last() != self.pedidos.first()
+    }
+
+    /// Quanto ela está longe do lugar.
+    pub(super) fn desvio(&self) -> (i32, i32) {
+        let (x, y) = self.pedidos[self.pedidos.len() - 1];
+        (x - self.original.esquerda, y - self.original.topo)
+    }
+
+    /// Alguém a fechou, moveu, minimizou ou travou.
+    pub(super) fn saiu_do_controle(&self, pc: &impl Computador) -> bool {
+        match self.agora(pc) {
+            Agora::Livre(agora) => self.mexida(&agora),
+            _ => true,
+        }
+    }
+
+    /// Leva-a de volta aos poucos; ela saiu de `de` há `passou` segundos. Verdadeiro quando não há
+    /// mais nada a fazer.
+    pub(super) fn devolver(&mut self, de: (i32, i32), passou: f64, pc: &mut impl Computador) -> bool {
+        match self.agora(pc) {
+            Agora::Livre(agora) if self.mexida(&agora) => true,
+            // No meio de um clique a janela não pode sair de baixo do mouse.
+            Agora::Livre(_) if pc.botao_apertado() => false,
+            Agora::Livre(_) => {
+                let resta = 1.0 - suave(passou / VOLTA);
+                let parte = |d: i32| (d as f64 * resta).round() as i32;
+                self.levar(parte(de.0), parte(de.1), pc);
+                passou >= VOLTA
+            }
+            Agora::Travada(agora) => {
+                // O pedido fica na fila e vale quando o programa voltar a responder.
+                if !self.mexida(&agora) {
+                    self.levar(0, 0, pc);
+                }
+                true
+            }
+            Agora::Guardada => passou > LIMITE_GUARDADA,
+            Agora::Fora => true,
+        }
+    }
+
+    /// De volta ao lugar na hora, se ninguém mais mexeu nela.
+    pub(super) fn devolver_ja(&mut self, pc: &mut impl Computador) {
+        if let Agora::Livre(agora) | Agora::Travada(agora) = self.agora(pc)
+            && !self.mexida(&agora)
+        {
+            self.levar(0, 0, pc);
+        }
     }
 }
 
@@ -285,7 +354,7 @@ struct Brincadeira {
 
 /// Percebe o que o usuário faz com o mouse e o teclado durante a brincadeira.
 pub struct Vigia {
-    mouse: (i32, i32),
+    pub(super) mouse: (i32, i32),
     uso: u32,
     /// Quanto o mouse andou no último piscar de olhos.
     forca: f64,
@@ -295,8 +364,8 @@ pub struct Vigia {
 
 pub struct Notou {
     /// Quanto o usuário andou com o mouse desde a última olhada.
-    andou: (i32, i32),
-    firme: bool,
+    pub(super) andou: (i32, i32),
+    pub(super) firme: bool,
     /// Clicou, digitou, ou abriu algo em tela cheia.
     pub ocupado: bool,
 }
@@ -355,8 +424,11 @@ pub struct Brincadeiras {
     brinquedo: bool,
     soltando: Option<Soltando>,
     pega_pega: Option<PegaPega>,
+    travessura: Option<Arte>,
     /// Pedida pela pessoa, e por quantos segundos ele ainda tenta começar.
     pedida: Option<(Tipo, f64)>,
+    /// A pessoa não disse qual: se uma não der, vale outra.
+    qualquer: bool,
     /// Os jogos que ainda não saíram, quando a pessoa pede qualquer um.
     jogos: Vec<Tipo>,
     acaso: Acaso,
@@ -384,13 +456,18 @@ impl Brincadeiras {
             brinquedo: false,
             soltando: None,
             pega_pega: None,
+            travessura: None,
             pedida: None,
+            qualquer: false,
             jogos: Vec::new(),
             acaso: Acaso(semente | 1),
         };
         nova.agendar(PRIMEIRO_INTERVALO);
         // Começa por uma travessura: quem deixou ligado não quer só piada.
-        (nova.proxima, nova.saco) = (Tipo::Ponteiro, vec![Tipo::Janela, JOGOS[0], JOGOS[1]]);
+        (nova.proxima, nova.saco) = (Tipo::Ponteiro, vec![Tipo::Janela, JOGOS[0]]);
+        nova.saco.extend(
+            [Travessura::Chute, Travessura::Pescaria, Travessura::CamaElastica].map(Tipo::Travessura),
+        );
         nova
     }
 
@@ -400,6 +477,8 @@ impl Brincadeiras {
             // Avisa logo que está valendo e como se soltar.
             (self.proxima, self.falta) = (Tipo::Oi, 0.0);
         }
+        // O que pode sair em `pedir` depende disto.
+        self.jogos.clear();
         self.ligada = ligada;
     }
 
@@ -413,23 +492,28 @@ impl Brincadeiras {
             pingo.largar();
             self.agendar(INTERVALO);
         }
+        if let Some(travessura) = self.travessura.take() {
+            travessura.parar(pingo, pc);
+            self.agendar(INTERVALO);
+        }
         let Some(mut atual) = self.atual.take() else { return };
         pingo.largar();
-        if let Some(janela) = &mut atual.janela
-            && let Agora::Livre(agora) | Agora::Travada(agora) = janela.agora(pc)
-            && !janela.mexida(&agora)
-        {
-            janela.levar(0, 0, pc);
+        if let Some(janela) = &mut atual.janela {
+            janela.devolver_ja(pc);
         }
         self.agendar(INTERVALO);
     }
 
-    /// A pessoa pediu esta, ou um jogo qualquer. Vale mesmo com as brincadeiras desligadas, e
-    /// começa assim que ele estiver em pé e quieto.
+    /// A pessoa pediu esta, ou uma qualquer. Vale mesmo com as brincadeiras desligadas, mas aí só as
+    /// pedidas pelo nome mexem no ponteiro e nas janelas. Começa assim que ele estiver em pé e quieto.
     pub fn pedir(&mut self, tipo: Option<Tipo>) {
+        self.qualquer = tipo.is_none();
         let tipo = tipo.unwrap_or_else(|| {
             if self.jogos.is_empty() {
                 self.jogos = JOGOS.to_vec();
+                if self.ligada {
+                    self.jogos.extend(TRAVESSURAS.map(Tipo::Travessura));
+                }
             }
             let i = sortear(&self.jogos, &mut self.acaso);
             self.jogos.swap_remove(i)
@@ -449,16 +533,18 @@ impl Brincadeiras {
         if pc.brinquedo_na_tela() {
             // O anterior ainda está sendo guardado.
             pc.guardar_brinquedo();
+        } else if pc.enfeites_na_tela() {
+            pc.guardar_enfeites();
         } else if self.brincar_de(tipo, pingo, pc) {
             self.pedida = None;
         }
         true
     }
 
-    /// Falso se ele ainda está se levantando.
+    /// Falso se ele ainda está se levantando, ou esperando a pessoa soltar o mouse.
     fn brincar_de(&mut self, tipo: Tipo, pingo: &mut Pingo, pc: &mut impl Computador) -> bool {
         match tipo {
-            Tipo::PegaPega if !pingo.livre() => {
+            Tipo::PegaPega | Tipo::Travessura(_) if !pingo.livre() => {
                 if pingo.sentado() {
                     pingo.preparar();
                 } else {
@@ -471,6 +557,26 @@ impl Brincadeiras {
                 pingo.marcar_lugar();
                 self.pega_pega = Some(PegaPega::novo(pc));
                 self.dizer_uma(&piadas::PEGA_PEGA, pingo, pc);
+            }
+            Tipo::Travessura(_) if pc.botao_apertado() => return false,
+            Tipo::Travessura(qual) => {
+                if pc.ocupado() {
+                    return self.brincar_de(Tipo::Piada, pingo, pc);
+                }
+                let Some(mut arte) = Arte::planejar(qual, true, pingo, &mut self.acaso, pc) else {
+                    if self.qualquer {
+                        self.pedir(None);
+                        return false;
+                    }
+                    let da_janela = !matches!(qual, Travessura::Pescaria | Travessura::Chute);
+                    let frase = if da_janela { piadas::SEM_JANELA } else { piadas::SEM_PONTEIRO };
+                    pingo.ficar_quieto(pc.dizer(frase));
+                    return true;
+                };
+                if !arte.comecar(pingo, pc) {
+                    return self.brincar_de(Tipo::Piada, pingo, pc);
+                }
+                self.travessura = Some(arte);
             }
             Tipo::Brinquedo(brinquedo) => {
                 let (cena, mundo) = (pingo.cena(), *pingo.mundo());
@@ -608,6 +714,14 @@ impl Brincadeiras {
             }
             return;
         }
+        if let Some(mut arte) = self.travessura.take() {
+            if arte.tique(dt, pingo, pc) {
+                self.travessura = Some(arte);
+            } else {
+                self.agendar(if arte.pegou { INTERVALO } else { NOVA_TENTATIVA });
+            }
+            return;
+        }
         pingo.travesso(self.ligada);
         if !self.ligada {
             return;
@@ -651,6 +765,22 @@ impl Brincadeiras {
             self.atual = Some(nova);
             return;
         }
+        if let (Tipo::Travessura(qual), 1..) = (self.proxima, self.paciencia) {
+            self.paciencia -= 1;
+            let serve_outra = self.paciencia < PACIENCIA - TEIMOSIA;
+            let outras = TRAVESSURAS.into_iter().filter(|&t| serve_outra && t != qual);
+            let nova = std::iter::once(qual)
+                .chain(outras)
+                .find_map(|qual| Arte::planejar(qual, false, pingo, &mut self.acaso, pc));
+            let Some(mut nova) = nova else { return };
+            if !pingo.livre() {
+                return pingo.preparar();
+            }
+            if nova.comecar(pingo, pc) {
+                self.travessura = Some(nova);
+            }
+            return;
+        }
         if self.proxima == Tipo::Oi {
             pingo.ficar_quieto(pc.dizer(piadas::OI));
             self.agendar(DEPOIS_DO_OI);
@@ -669,6 +799,7 @@ impl Brincadeiras {
         if self.saco.is_empty() {
             self.saco = vec![Tipo::Piada, Tipo::Ponteiro, Tipo::Janela];
             self.saco.extend(JOGOS);
+            self.saco.extend(TRAVESSURAS.map(Tipo::Travessura));
         }
         let i = sortear(&self.saco, &mut self.acaso);
         self.proxima = self.saco.swap_remove(i);
@@ -702,7 +833,8 @@ impl Brincadeira {
         }
         let escala = pingo.mundo().escala;
         let notou = self.vigia.olhar(dt, escala, pc);
-        if notou.ocupado || !pingo.brincando() || self.janela_saiu_do_controle(pc) {
+        if notou.ocupado || !pingo.brincando() || self.janela.as_ref().is_some_and(|j| j.saiu_do_controle(pc))
+        {
             return self.desistir(pingo, pc);
         }
         if matches!(self.fase, Fase::Puxando | Fase::Fugindo { .. }) {
@@ -847,14 +979,6 @@ impl Brincadeira {
         true
     }
 
-    /// Alguém fechou, moveu, minimizou ou travou a janela dele.
-    fn janela_saiu_do_controle(&self, pc: &impl Computador) -> bool {
-        self.janela.as_ref().is_some_and(|janela| match janela.agora(pc) {
-            Agora::Livre(agora) => janela.mexida(&agora),
-            _ => true,
-        })
-    }
-
     /// O usuário se soltou.
     fn soltar(&mut self, pingo: &mut Pingo, pc: &mut impl Computador) -> bool {
         self.comentario = Some(self.ao_soltar);
@@ -871,8 +995,7 @@ impl Brincadeira {
         pingo.largar();
         match &self.janela {
             Some(janela) if janela.fora_do_lugar() => {
-                let (x, y) = janela.pedidos[janela.pedidos.len() - 1];
-                let de = (x - janela.original.esquerda, y - janela.original.topo);
+                let de = janela.desvio();
                 self.mudar(Fase::Devolvendo { de });
                 self.devolver(de, pc)
             }
@@ -885,27 +1008,7 @@ impl Brincadeira {
 
     fn devolver(&mut self, de: (i32, i32), pc: &mut impl Computador) -> bool {
         let Some(janela) = &mut self.janela else { return false };
-        let voltou = match janela.agora(pc) {
-            Agora::Livre(agora) if janela.mexida(&agora) => true,
-            // No meio de um clique a janela não pode sair de baixo do mouse.
-            Agora::Livre(_) if pc.botao_apertado() => return true,
-            Agora::Livre(_) => {
-                let resta = 1.0 - suave(self.passou / VOLTA);
-                let parte = |d: i32| (d as f64 * resta).round() as i32;
-                janela.levar(parte(de.0), parte(de.1), pc);
-                self.passou >= VOLTA
-            }
-            Agora::Travada(agora) => {
-                // O pedido fica na fila e vale quando o programa voltar a responder.
-                if !janela.mexida(&agora) {
-                    janela.levar(0, 0, pc);
-                }
-                true
-            }
-            Agora::Guardada => self.passou > LIMITE_GUARDADA,
-            Agora::Fora => true,
-        };
-        if !voltou {
+        if !janela.devolver(de, self.passou, pc) {
             return true;
         }
         self.mudar(Fase::Comentando);
@@ -928,19 +1031,19 @@ impl Brincadeira {
 }
 
 /// A mão chega neste ponto pulando do chão?
-fn ao_alcance(x: f64, y: f64, mundo: &Mundo) -> bool {
+pub(super) fn ao_alcance(x: f64, y: f64, mundo: &Mundo) -> bool {
     let pes = y + mao_ate_os_pes().1 * mundo.escala;
     x >= mundo.esquerda && x < mundo.direita && y >= mundo.topo && pes <= mundo.chao + 0.5
 }
 
 /// Os pés cabem em `x`?
-fn da_para_ir(x: f64, pingo: &Pingo) -> bool {
+pub(super) fn da_para_ir(x: f64, pingo: &Pingo) -> bool {
     let (min, max) = pingo.alcance();
     (min..=max).contains(&x)
 }
 
 /// Quanto dá para andar de `x` até a lateral da tela.
-fn espaco(x: f64, lado: Lado, pingo: &Pingo) -> f64 {
+pub(super) fn espaco(x: f64, lado: Lado, pingo: &Pingo) -> f64 {
     let (min, max) = pingo.alcance();
     if lado == Lado::Dir { (max - x).max(0.0) } else { (x - min).max(0.0) }
 }
@@ -1033,7 +1136,7 @@ fn escolher_janela(janelas: &[Vista], pingo: &Pingo) -> Option<(Vista, Jeito, (f
     melhor.map(|(_, vista, jeito, pega)| (vista, jeito, pega))
 }
 
-fn suave(t: f64) -> f64 {
+pub(super) fn suave(t: f64) -> f64 {
     let t = t.clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
@@ -1086,6 +1189,8 @@ mod testes {
         cheia: bool,
         na_tela: bool,
         placar: Option<Placar>,
+        enfeites: Vec<Enfeite>,
+        com_enfeites: bool,
     }
 
     impl Computador for Falso {
@@ -1157,6 +1262,22 @@ mod testes {
         fn placar(&mut self) -> Option<Placar> {
             self.placar.take()
         }
+        fn abrir_enfeites(&mut self, _: (f64, f64)) -> bool {
+            self.com_enfeites = !self.cheia;
+            !self.cheia
+        }
+        fn enfeitar(&mut self, enfeite: Enfeite) {
+            self.enfeites.push(enfeite);
+        }
+        fn encerrar_enfeites(&mut self) {
+            self.com_enfeites = false;
+        }
+        fn guardar_enfeites(&mut self) {
+            self.com_enfeites = false;
+        }
+        fn enfeites_na_tela(&self) -> bool {
+            self.com_enfeites
+        }
     }
 
     fn em(r: Retangulo, x: i32, y: i32) -> Retangulo {
@@ -1206,6 +1327,8 @@ mod testes {
                 cheia: false,
                 na_tela: false,
                 placar: None,
+                enfeites: vec![],
+                com_enfeites: false,
             };
             Cenario { b, p, pc }
         }
@@ -1796,5 +1919,272 @@ mod testes {
         assert!(curva.iter().all(|v| (0.0..=1.0).contains(v)));
         assert!(curva.windows(2).any(|c| c[1] < c[0]), "ele deveria perder terreno às vezes");
         assert!(curva.windows(2).all(|c| (c[1] - c[0]).abs() < 0.01));
+    }
+
+    /// Uma janela solta com a lateral na altura do peito dele e lugar para ele em cima.
+    const ALTA: Retangulo = Retangulo { esquerda: 600, topo: 400, direita: 1300, base: 1000 };
+
+    /// Com o que cada uma mexe, e as frases dela.
+    fn sobre(qual: Travessura) -> (bool, &'static [&'static str]) {
+        match qual {
+            Travessura::Cabecada => (true, &piadas::CABECADA),
+            Travessura::CamaElastica => (true, &piadas::CAMA_ELASTICA),
+            Travessura::Surfe => (true, &piadas::SURFE),
+            Travessura::Pescaria => (false, &piadas::PESCARIA),
+            Travessura::Chute => (false, &piadas::CHUTE),
+        }
+    }
+
+    impl Cenario {
+        /// Com o ponteiro longe da janela, para um não atrapalhar o outro.
+        fn com_travessura(mundo: Mundo, qual: Travessura) -> Cenario {
+            let mut c = Cenario::em(mundo, Tipo::Travessura(qual));
+            c.pc.janelas.push(vista(1, ALTA));
+            c.pc.mouse = (400, 600);
+            c
+        }
+
+        /// Até a janela ou o ponteiro estar bem longe do lugar.
+        fn ate_mexer(&mut self) {
+            let (janela, mouse) = (self.onde(), self.pc.mouse);
+            self.ate("mexer", |c| {
+                let (a, m) = (c.onde(), c.pc.mouse);
+                (a.esquerda - janela.esquerda).abs() + (a.topo - janela.topo).abs() > 12
+                    || (m.0 - mouse.0).abs() + (m.1 - mouse.1).abs() > 60
+            });
+            assert!(self.b.travessura.as_ref().is_some_and(|t| t.pegou));
+        }
+    }
+
+    #[test]
+    fn cada_travessura_mexe_so_no_que_e_dela_e_devolve_tudo() {
+        for fps in [30.0, 40.0, 60.0, 144.0] {
+            for qual in TRAVESSURAS {
+                let mut c = Cenario::com_travessura(MUNDO, qual);
+                let (na_janela, frases) = sobre(qual);
+                let (mut longe, mut antes) = ((0, 0), (ALTA, (400, 600), c.p.cena()));
+                for passo in 0.. {
+                    c.passo(1.0 / fps);
+                    let (r, m, cena) = (c.onde(), c.pc.mouse, c.p.cena());
+                    longe.0 = longe.0.max((r.esquerda - ALTA.esquerda).abs().max((r.topo - ALTA.topo).abs()));
+                    longe.1 = longe.1.max((m.0 - 400).abs().max((m.1 - 600).abs()));
+                    // Nada dá saltos: nem a janela, nem o ponteiro, nem ele.
+                    let anda = |a: (f64, f64), b: (f64, f64)| f64::hypot(a.0 - b.0, a.1 - b.1) * fps;
+                    let canto = |r: Retangulo| (r.esquerda as f64, r.topo as f64);
+                    let janela = anda(canto(r), canto(antes.0));
+                    assert!(janela < 1000.0, "{qual:?} a {fps}: a janela andou a {janela}");
+                    let mouse = anda((m.0 as f64, m.1 as f64), (antes.1.0 as f64, antes.1.1 as f64));
+                    assert!(mouse < 2800.0, "{qual:?} a {fps}: o ponteiro andou a {mouse}");
+                    let corpo = anda((cena.x, cena.y), (antes.2.x, antes.2.y));
+                    assert!(corpo < 2800.0, "{qual:?} a {fps}: ele andou a {corpo}");
+                    antes = (r, m, cena);
+                    if c.b.travessura.is_none() && passo > 5 {
+                        break;
+                    }
+                    assert!((passo as f64) < 30.0 * fps, "{qual:?} não acaba");
+                }
+                assert_eq!((c.onde(), c.pc.mouse), (ALTA, (400, 600)), "{qual:?} a {fps}");
+                assert!(if na_janela {
+                    longe.0 >= 25 && longe.1 == 0
+                } else {
+                    longe.1 > 200 && longe.0 == 0
+                });
+                assert!(longe.0 <= 100, "{qual:?} levou a janela a {}", longe.0);
+                assert!(c.pc.falas.len() == 1 && frases.contains(&&*c.pc.falas[0]), "{:?}", c.pc.falas);
+                assert!(!c.pc.enfeites.is_empty() && !c.pc.com_enfeites);
+                let parado = c.pc.movimentos;
+                c.segundos(60.0);
+                assert_eq!(c.pc.movimentos, parado, "o intervalo é de minutos");
+            }
+        }
+    }
+
+    #[test]
+    fn a_pessoa_acaba_com_a_travessura_na_hora() {
+        type Muda = fn(&mut Falso);
+        let casos: [(&str, Muda); 4] = [
+            ("mexeu firme", |pc| pc.empurrao = (15, 9)),
+            ("clicou", |pc| pc.botao = true),
+            ("digitou", |pc| pc.uso = pc.relogio),
+            ("abriu um jogo", |pc| pc.ocupado = true),
+        ];
+        for qual in TRAVESSURAS {
+            for (nome, muda) in casos {
+                let mut c = Cenario::com_travessura(MUNDO, qual);
+                c.ate_mexer();
+                let demora = if nome == "abriu um jogo" { CONFERENCIA + 0.1 } else { 0.1 };
+                for _ in 0..(demora / DT) as usize {
+                    muda(&mut c.pc);
+                    c.passo(DT);
+                }
+                assert!(!c.p.brincando() && !c.pc.com_enfeites, "{qual:?}: {nome}");
+                (c.pc.empurrao, c.pc.botao) = ((0, 0), false);
+                let (na_janela, mouse) = (sobre(qual).0, c.pc.mouse);
+                c.segundos(1.0);
+                assert_eq!(c.onde(), ALTA, "{qual:?}: {nome}");
+                match nome {
+                    // Digitando, ele volta sozinho. Se a pessoa o pegou, ninguém mexe mais nele.
+                    "digitou" if !na_janela => assert_eq!(c.pc.mouse, (400, 600), "{qual:?}"),
+                    _ => assert_eq!(c.pc.mouse, mouse, "{qual:?}: {nome}"),
+                }
+                // Antes de comentar ele se refaz do tombo.
+                c.segundos(8.0);
+                assert_eq!(c.pc.falas.len(), (nome == "mexeu firme") as usize);
+            }
+        }
+    }
+
+    #[test]
+    fn parar_a_travessura_poe_tudo_no_lugar_na_hora() {
+        for qual in TRAVESSURAS {
+            let mut c = Cenario::com_travessura(MUNDO, qual);
+            c.ate_mexer();
+            c.b.parar(&mut c.p, &mut c.pc);
+            assert_eq!((c.onde(), c.pc.mouse), (ALTA, (400, 600)), "{qual:?}");
+            assert!(!c.p.brincando() && !c.pc.com_enfeites && c.b.travessura.is_none());
+        }
+    }
+
+    #[test]
+    fn a_janela_que_a_pessoa_leva_ou_fecha_nao_volta() {
+        for qual in [Travessura::Cabecada, Travessura::CamaElastica, Travessura::Surfe] {
+            let mut c = Cenario::com_travessura(MUNDO, qual);
+            c.ate_mexer();
+            c.pc.levar_janela(1, 50, 60);
+            c.segundos(3.0);
+            assert_eq!((c.onde().esquerda, c.onde().topo), (50, 60), "{qual:?}");
+            for agora in [Agora::Fora, Agora::Travada(ALTA), Agora::Guardada] {
+                let mut c = Cenario::com_travessura(MUNDO, qual);
+                c.ate_mexer();
+                c.pc.agora = Some(agora);
+                c.segundos(0.1);
+                assert!(!c.p.brincando(), "{qual:?}: {agora:?}");
+                c.pc.agora = None;
+                if agora == Agora::Guardada {
+                    c.segundos(1.0);
+                    assert_eq!(c.onde(), ALTA, "reapareceu e voltou ao lugar");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn nenhuma_travessura_serve_em_janela_maximizada_incomum_ou_coberta() {
+        for qual in [Travessura::Cabecada, Travessura::CamaElastica, Travessura::Surfe] {
+            type Muda = fn(&mut Vec<Vista>);
+            let casos: [Muda; 4] = [
+                |j| j[0].maximizada = true,
+                |j| j[0].comum = false,
+                |j| {
+                    let na_frente = Retangulo { esquerda: 0, topo: 0, direita: 1920, base: 1032 };
+                    j.insert(0, Vista { comum: false, ..vista(2, na_frente) });
+                },
+                |j| j.clear(),
+            ];
+            for muda in casos {
+                let mut c = Cenario::com_travessura(MUNDO, qual);
+                muda(&mut c.pc.janelas);
+                c.b.pedir(Some(Tipo::Travessura(qual)));
+                c.segundos(5.0);
+                assert_eq!(c.pc.falas, [piadas::SEM_JANELA], "{qual:?}");
+                assert_eq!(c.pc.movimentos, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn a_travessura_pedida_vale_com_as_brincadeiras_desligadas() {
+        for qual in TRAVESSURAS {
+            for modo in [Modo::Passear, Modo::Parado, Modo::Cantinho] {
+                let mut c = Cenario::com_travessura(MUNDO, qual);
+                c.b.ligada = false;
+                c.p.escolheu_modo(modo);
+                c.segundos(30.0);
+                assert_eq!(c.pc.movimentos, 0);
+                c.b.pedir(Some(Tipo::Travessura(qual)));
+                c.ate_mexer();
+                c.ate("acabar", |c| c.b.travessura.is_none());
+                assert_eq!((c.onde(), c.pc.mouse), (ALTA, (400, 600)), "{qual:?}, {modo:?}");
+                let movimentos = c.pc.movimentos;
+                c.segundos(900.0);
+                assert_eq!(c.pc.movimentos, movimentos, "desligado, só quando pedem");
+            }
+        }
+    }
+
+    #[test]
+    fn desligado_uma_brincadeira_qualquer_nao_mexe_em_nada() {
+        let mut c = Cenario::com_travessura(MUNDO, Travessura::Chute);
+        c.b.ligada = false;
+        for _ in 0..12 {
+            c.b.pedir(None);
+            assert!(!matches!(c.b.pedida, Some((Tipo::Travessura(_), _))));
+        }
+        // Ligado, sem janela que sirva, a que não dá vira outra que dá.
+        c.b.ligar(true, &mut c.p, &mut c.pc);
+        c.pc.janelas.clear();
+        for _ in 0..12 {
+            c.b.pedir(None);
+            c.ate("começar", |c| c.b.pedida.is_none());
+            assert!(!c.pc.falas.iter().any(|f| f == piadas::SEM_JANELA));
+        }
+    }
+
+    #[test]
+    fn as_travessuras_funcionam_em_outras_telas() {
+        let pequena = Mundo { direita: 1366.0, chao: 728.0, fundo: 768.0, ..MUNDO };
+        let grande =
+            Mundo { esquerda: -2560.0, direita: 0.0, chao: 1368.0, fundo: 1440.0, escala: 1.5, ..MUNDO };
+        let janela = |x, y, l, a| Retangulo { esquerda: x, topo: y, direita: x + l, base: y + a };
+        for (mundo, r, mouse) in [
+            (pequena, janela(300, 300, 700, 400), (200, 300)),
+            (grande, janela(-1900, 600, 1100, 750), (-2200, 500)),
+            // O ponteiro perto do chão, dos lados e do topo.
+            (MUNDO, ALTA, (150, 1000)),
+            (MUNDO, ALTA, (1700, 960)),
+            (MUNDO, ALTA, (960, 20)),
+        ] {
+            for qual in TRAVESSURAS {
+                let mut c = Cenario::em(mundo, Tipo::Travessura(qual));
+                c.pc.janelas.push(vista(1, r));
+                c.pc.mouse = mouse;
+                c.ate("mexer", |c| c.b.travessura.as_ref().is_some_and(|t| t.pegou));
+                c.ate("acabar", |c| c.b.travessura.is_none());
+                assert_eq!((c.onde(), c.pc.mouse), (r, mouse), "{qual:?}");
+                assert!(sobre(qual).1.contains(&&*c.pc.falas[0]), "{qual:?}: {:?}", c.pc.falas);
+            }
+        }
+    }
+
+    #[test]
+    fn o_ponteiro_chutado_nao_sai_da_tela_e_da_para_defender() {
+        let mut c = Cenario::com_travessura(MUNDO, Travessura::Chute);
+        c.ate("chutar", |c| c.pc.enfeites.iter().any(|e| matches!(e, Enfeite::Batida(_))));
+        let mut quicadas = 0;
+        let antes = c.pc.enfeites.len();
+        for _ in 0..60 * 2 {
+            c.passo(DT);
+            let (x, y) = c.pc.mouse;
+            assert!((0..1920).contains(&x) && (0..1032).contains(&y));
+        }
+        quicadas += c.pc.enfeites[antes..].iter().filter(|e| matches!(e, Enfeite::Estrelas(_))).count();
+        assert!(quicadas >= 2, "quicou {quicadas} vezes");
+        c.pc.empurrao = (20, 20);
+        c.segundos(0.1);
+        c.pc.empurrao = (0, 0);
+        c.ate("comentar", |c| !c.pc.falas.is_empty());
+        assert_eq!(c.pc.falas, [piadas::DEFENDEU]);
+    }
+
+    #[test]
+    fn se_o_ponteiro_vai_embora_antes_ninguem_o_puxa_de_volta() {
+        for qual in [Travessura::Pescaria, Travessura::Chute] {
+            let mut c = Cenario::com_travessura(MUNDO, qual);
+            c.ate("chegar perto", |c| c.b.travessura.is_some());
+            c.pc.mouse = (1500, 300);
+            c.pc.uso = c.pc.relogio;
+            c.segundos(6.0);
+            assert_eq!((c.pc.mouse, c.pc.movimentos), ((1500, 300), 0), "{qual:?}");
+        }
     }
 }

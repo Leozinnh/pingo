@@ -254,11 +254,39 @@ function criarGestos(p: Pingo) {
     folhaDePapel([0, 22, 0, k * 2, -13, 0, 0, -15, -9], 0xa9c3ea);
   }
 
-  const pecas = [potinho, varinha, bolha, ...bochechas, bolaDePraia, aviaozinho, ...nuvens, ...notas, lupa, besouro, pedestal, foguete, mesa, extintor, pizza, celular, clarao, guitarra, ...peixes, chiclete, lustro, meleca];
+  // ---------- vara de pescar ----------
+  // a origem é o cabo, onde ele segura; a vara sobe em gomos, que entortam com o peso
+  const vara = grupo(p.corpo);
+  por(vara, capsula(3, 22), madeira, [0, -4, 0]);
+  por(vara, toro(3, 1), vermelho, [0, 9, 0], [1, 1, 1], [PI / 2, 0, 0]);
+  const gomosDaVara: THREE.Group[] = [];
+  for (let i = 0; i < 7; i++) {
+    const g = grupo(gomosDaVara[i - 1] ?? vara, 0, i ? 16 : 8, 0), r = 2.3 - i * 0.24;
+    por(g, new THREE.CylinderGeometry(r - 0.2, r, 16.4, 16), i % 2 ? amarelo : mat(0xff7a2b, 0.35, brilho), [0, 8.2, 0]);
+    gomosDaVara.push(g);
+  }
+  const pontaDaVara = por(gomosDaVara[6], toro(2, 0.7), aco, [0, 17.4, 0]);
+  const molinete = grupo(vara, 0, 3, 5);
+  por(molinete, new THREE.CylinderGeometry(6, 6, 6, 32), aco, [0, 0, 2], [1, 1, 1], [0, 0, PI / 2]);
+  const manivela = grupo(molinete, 6, 0, 2);
+  por(manivela, capsula(1.1, 9), preto, [0, 4, 0]);
+  por(manivela, esfera, vermelho, [2.4, 9, 0], [2.6, 2.6, 2.6]);
+
+  // ---------- prancha ----------
+  const prancha = grupo(p.giro);
+  por(prancha, esfera, mat(0x19b8ff, 0.2, { clearcoat: 1 }), [0, 0, 0], [68, 4, 21]);
+  por(prancha, esfera, amarelo, [0, 0.5, 0], [66, 4, 9]);
+  por(prancha, esfera, vermelho, [0, 0.9, 0], [64, 4, 3]);
+
+  /** Não tem forma: só marca onde o pé acerta. */
+  const acerto = grupo(p.giro, 4, 15, 62);
+
+  const pecas = [vara, prancha, potinho, varinha, bolha, ...bochechas, bolaDePraia, aviaozinho, acerto, ...nuvens, ...notas, lupa, besouro, pedestal, foguete, mesa, extintor, pizza, celular, clarao, guitarra, ...peixes, chiclete, lustro, meleca];
   return {
     nuvens, notas, lupa, besouro, patas, pedestal, botao, foguete, jato, mesa, casco, visor, fogo, extintor, pizza, fatias,
     celular, clarao, guitarra, peixes, chiclete, lustro, meleca, pecas,
     potinho, espuma, varinha, pelicula, bolha, bochechas, bolaDePraia, aviaozinho,
+    vara, gomosDaVara, pontaDaVara, manivela, prancha, acerto,
   };
 }
 
@@ -741,6 +769,96 @@ function incendio(p: Pingo, u: number) {
   aplicar(p, pose);
 }
 
+const QUADROS_PESCA = 40;
+
+/**
+ * Pega a vara (0 a 6), arma e arremessa (7 a 17), descansa (18 a 21) e puxa a linha (22 a 39).
+ * O app escolhe o quadro: a puxada recomeça até o peixe chegar, e a vara é guardada de trás para a frente.
+ */
+function pesca(p: Pingo, u: number) {
+  const pose = neutra(p), g = gestos(p), q = u * (QUADROS_PESCA - 1);
+  const k = smoothstep(q, 0, 5), arma = smoothstep(q, 6, 12) * (1 - smoothstep(q, 13, 15)), lanca = smoothstep(q, 13, 16) * (1 - smoothstep(q, 17, 21));
+  const puxa = Math.max(0, q - 21) / 18, c = q >= 21 ? 0.5 - 0.5 * Math.cos(puxa * DUAS) : 0; // o tranco: vai e volta
+  const recolhe = q >= 21 ? 1 : 0;
+  mostrar(g.vara, estouro(q / 5), misturar([8, 60, 42], [6, 66 + 26 * arma, 46 - 14 * arma + 4 * lanca], k));
+  g.vara.rotation.set(0.42 - 1.35 * arma + 0.26 * lanca - 0.42 * c, 0, 0);
+  const entorta = -0.55 * smoothstep(q, 11.5, 14) * (1 - smoothstep(q, 15, 17)) + 0.3 * lanca * (1 - smoothstep(q, 17, 19)) + 0.95 * c + 0.12 * recolhe;
+  g.gomosDaVara.forEach((o, i) => { o.rotation.x = (entorta * (i + 1)) / 24; });
+  g.manivela.rotation.x = puxa * DUAS * 3;
+  const cabo = g.vara.position, gira = puxa * DUAS * 3;
+  pose.maos[1] = misturar(SOLTAS[1], [cabo.x + 5, cabo.y - 9, cabo.z - 6], k);
+  pose.maos[0] = misturar(SOLTAS[0], recolhe ? [cabo.x - 9, cabo.y + 1 + Math.cos(gira) * 5, cabo.z + 1 + Math.sin(gira) * 5] : [cabo.x - 7, cabo.y - 3, cabo.z - 4], k);
+  p.corpo.rotation.x = -0.12 * arma + 0.2 * lanca - 0.24 * c;
+  p.corpo.position.y = -3 * c;
+  p.raiz.position.z = -5 * c;
+  p.cabeca.rotation.x = 0.1 * c - 0.06 * lanca;
+  p.topete.rotation.x = 0.2 * arma - 0.25 * lanca + 0.12 * c;
+  LADOS.forEach((l, i) => {
+    // finca os pés, um na frente do outro
+    pose.pes[i] = [l * 15, TORNOZELO + (i ? 4 * lanca : 0), (i ? 11 : -9) * k];
+    pose.giroPes[i] = [i ? -0.3 * c : 0.2 * lanca, l * 0.14, 0];
+    if (i && c) pose.pes[i][1] += 3 * c;
+  });
+  p.mandibula.rotation.x = 0.5 * lanca + 0.3 * c;
+  sobrancelhas(p, 1.6 * lanca - 1.4 * c, 0.42 * Math.max(arma, c));
+  p.olhos.forEach(o => { o.aberto.scale.setScalar(1 + 0.12 * Math.max(arma, lanca)); });
+  if (c > 0.72) espremidos(p);
+  aplicar(p, pose);
+}
+
+const QUADROS_CHUTE = 30, ACERTA = 13;
+
+/** Toma distância com a perna, chuta de bico e fica pulando num pé só. */
+function chute(p: Pingo, u: number) {
+  const pose = neutra(p), g = gestos(p), q = u * (QUADROS_CHUTE - 1);
+  const k = trecho(u, 0, 1, 0.14), arma = smoothstep(q, 1, 9) * (1 - smoothstep(q, 10, ACERTA)), bate = smoothstep(q, 10, ACERTA) * (1 - smoothstep(q, 18, 27));
+  const passa = smoothstep(q, ACERTA, 16) * (1 - smoothstep(q, 18, 27));
+  g.acerto.visible = true;
+  // a perna de trás vai lá atrás, acerta embaixo e sobe com a força que sobrou
+  pose.pes[1] = [lerp(14, 7, bate), TORNOZELO + 19 * arma + 5 * bate + 27 * passa, -34 * arma + 46 * bate + 4 * passa];
+  pose.giroPes[1] = [0.95 * arma - 0.35 * bate - 0.55 * passa, 0.1, 0];
+  const pulinho = Math.abs(Math.sin(smoothstep(q, ACERTA, 24) * PI * 2)) * 7;
+  p.raiz.position.y = pulinho;
+  pose.pes[0] = [-11, TORNOZELO, 2]; pose.giroPes[0] = [pulinho * 0.03, -0.14, 0];
+  p.corpo.rotation.set(0.2 * arma - 0.24 * bate, 0.3 * arma - 0.34 * bate, 0.05 * k);
+  p.corpo.position.y = -4 * arma;
+  // os braços fazem o contrário das pernas
+  pose.maos[0] = misturar(SOLTAS[0], [-54, 70 + 12 * bate, 30 * arma - 26 * bate], k);
+  pose.maos[1] = misturar(SOLTAS[1], [56, 76 + 14 * bate, -26 * arma + 28 * bate], k);
+  p.cabeca.rotation.set(0.24 * arma - 0.2 * passa, -0.2 * arma + 0.2 * bate, 0);
+  p.topete.rotation.x = -0.2 * arma + 0.25 * bate;
+  p.mandibula.rotation.x = 0.2 * arma + 0.62 * bate;
+  sobrancelhas(p, 2.4 * passa - 1.2 * arma, 0.42 * arma);
+  p.olhos.forEach(o => { o.aberto.position.y = 1.2 * passa - 1.4 * arma; });
+  if (q > 10 && q < 15) espremidos(p); else if (q > 18 && q < 27) felizes(p);
+  aplicar(p, pose);
+}
+
+/** De lado em cima da prancha, joelhos dobrados e asas abertas, tentando não cair. */
+function surfe(p: Pingo, u: number) {
+  const pose = neutra(p), g = gestos(p);
+  const s = onda(u), d = onda(u, 2, 0.1);
+  mostrar(g.prancha, 1, [0, 4.4, 4]);
+  g.prancha.rotation.z = -s * 0.05;
+  p.raiz.position.y = 6;
+  p.corpo.position.set(s * 5, -10 + d * 2, 0);
+  p.corpo.rotation.set(0.07, 0, -s * 0.15);
+  p.cabeca.rotation.set(-0.05, s * 0.28, s * 0.12);
+  p.topete.rotation.z = s * 0.14;
+  p.topete.scale.y = 1.05 + d * 0.06;
+  LADOS.forEach((l, i) => {
+    pose.quadris[i] = [l * 14 + s * 4, 24 + d * 1.5, 0];
+    pose.pes[i] = [l * 29, TORNOZELO - l * s * 1.4, 3];
+    pose.giroPes[i] = [0, l * 0.5, -s * 0.05];
+    // de um lado sobe, do outro desce, com um tremidinho de quem se equilibra
+    pose.maos[i] = [l * 61 + s * 4, 76 + l * s * 17 + onda(u, 5, i * 0.3) * 2, 8 + d * 4];
+    p.sobrancelhas[i].position.y = 17.6 + d * 0.6;
+  });
+  p.mandibula.rotation.x = 0.48 + d * 0.1;
+  if (s > 0.35) felizes(p); else p.olhos.forEach(o => { o.aberto.scale.setScalar(1.1); });
+  aplicar(p, pose);
+}
+
 const solto = (pose: Animacao['pose'], quadros: number, fps: number, giro = 0.15): Animacao =>
   ({ pose, quadros, fps, repete: false, giro, doisLados: false, qualidade: 0.8 });
 
@@ -759,6 +877,13 @@ export const GESTOS: Record<string, Animacao> = {
   },
   bola: { ...solto(bola, QUADROS_ARREMESSO, 24, 0), qualidade: 0.72, solta: { quadros: [SAI_A_BOLA], peca: p => ({ o: gestos(p).bolaDePraia, raio: 1 }) } },
   aviaozinho: { ...solto(aviaozinho, QUADROS_ARREMESSO, 24), qualidade: 0.72, solta: { quadros: [SAI_O_AVIAO], peca: p => ({ o: gestos(p).aviaozinho, raio: 22 }) } },
+  pesca: {
+    ...solto(pesca, QUADROS_PESCA, 24, 0.8), doisLados: true, qualidade: 0.72,
+    // a linha sai da ponta da vara em todos os quadros
+    solta: { quadros: Array.from({ length: QUADROS_PESCA - 1 }, (_, i) => i + 1), peca: p => ({ o: gestos(p).pontaDaVara, raio: 1 }) },
+  },
+  chute: { ...solto(chute, QUADROS_CHUTE, 30, 0.85), qualidade: 0.72, solta: { quadros: [ACERTA], peca: p => ({ o: gestos(p).acerto, raio: 9 }) } },
+  surfe: { ...solto(surfe, 36, 24, 0.2), repete: true, qualidade: 0.72 },
   pizza: solto(pizza, 80, 22),
   lupa: solto(lupa, 80, 22),
   deploy: solto(deploy, 80, 24),

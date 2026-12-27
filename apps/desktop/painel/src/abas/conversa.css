@@ -20,7 +20,7 @@
     margin: 6px 0 16px;
     padding: 11px 15px;
     border-radius: 16px;
-    color: #241640;
+    color: #1d2145;
     background: var(--texto);
     text-wrap: pretty;
     overflow-wrap: anywhere;
@@ -39,7 +39,7 @@
   .chave {
     margin: 0;
     padding: 12px 14px;
-    border: 1px solid rgb(183 170 222 / 28%);
+    border: 1px solid rgb(169 177 216 / 28%);
     border-radius: 12px;
   }
   .chave:not(.sem):hover { border-color: var(--contorno); }
@@ -48,7 +48,7 @@
   .chave.sem [role="switch"] { cursor: default; opacity: 0.45; }
   .chave strong { display: block; font-weight: 600; }
   .chave small { display: block; color: var(--texto-fraco); font-size: 13px; }
-  .chave:has(:checked) small { color: #d3c9f0; }
+  .chave:has(:checked) small { color: var(--texto); }
 
   .bloco { display: grid; gap: 8px; }
   form, .guardada { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -69,7 +69,7 @@
   button:hover { background: rgb(255 255 255 / 18%); }
   button:disabled { opacity: 0.5; cursor: default; }
   .principal { background: var(--roxo); }
-  .principal:hover { background: #8b4ff5; }
+  .principal:hover { background: #8f5cf6; }
   .perigo { color: var(--alerta); }
 
   .problema { color: var(--alerta); }

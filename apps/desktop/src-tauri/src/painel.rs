@@ -21,10 +21,10 @@ use crate::listas::Listas;
 
 pub const NOME: &str = "painel";
 /// `--fundo-alto` e `--contorno`, de `painel/src/tema.css`.
-const FUNDO: Color = Color(0x31, 0x20, 0x59, 0xff);
-const CONTORNO: Color = Color(0x76, 0x52, 0xce, 0xff);
-const LARGURA: f64 = 460.0;
-const ALTURA: f64 = 680.0;
+const FUNDO: Color = Color(0x17, 0x1b, 0x38, 0xff);
+const CONTORNO: Color = Color(0x4d, 0x57, 0x96, 0xff);
+const LARGURA: f64 = 500.0;
+const ALTURA: f64 = 720.0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Aba {
@@ -161,7 +161,7 @@ fn mostrar(programa: &AppHandle, aba: Aba) -> tauri::Result<()> {
         .theme(Some(Theme::Dark))
         // Sem isto a janela pisca em branco antes de a página aparecer.
         .background_color(FUNDO)
-        .min_inner_size(380.0, 400.0)
+        .min_inner_size(400.0, 400.0)
         .visible(false);
     if let Some(pasta) = &painel.navegador {
         nova = nova.data_directory(pasta.clone());

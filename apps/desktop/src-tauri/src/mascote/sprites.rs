@@ -85,6 +85,10 @@ fn arquivos(anim: Anim) -> (&'static [u8], &'static [u8]) {
         Anim::Lupa => par!("lupa"),
         Anim::Deploy => par!("deploy"),
         Anim::Incendio => par!("incendio"),
+        Anim::Pesca(Lado::Esq) => par!("pesca-esq"),
+        Anim::Pesca(Lado::Dir) => par!("pesca-dir"),
+        Anim::Chute => par!("chute"),
+        Anim::Surfe => par!("surfe"),
     }
 }
 

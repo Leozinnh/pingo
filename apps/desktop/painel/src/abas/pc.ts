@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { avisar } from "../avisos";
 import { botaoDeIcone, el, icone } from "../dom";
 import { MESES } from "../listas/leitura";
+import { falar } from "../palco";
 import "./pc.css";
 
 export const titulo = "PC";
@@ -57,7 +58,7 @@ function parte<T>(desenhar: (dados: T) => void) {
 
 export function montar(onde: HTMLElement): () => void {
   let saiu = false;
-  const secoes = [montarCopiados(), montarSites(), montarEspaco(), montarRoupa()];
+  const secoes = [montarEspaco(), montarCopiados(), montarSites(), montarRoupa()];
   onde.append(el("div", { className: "pc" }, ...secoes.map((s) => s.tela)));
 
   async function olhar() {
@@ -104,7 +105,7 @@ function montarCopiados() {
     limpar.hidden = !itens.length;
     const fora = ignorados && `${ignorados === 1 ? "Um texto parecia" : `${ignorados} textos pareciam`} senha, e não ${ignorados === 1 ? "guardei" : "os guardei"}.`;
     dica.textContent = !sim
-      ? "Guardo os 20 últimos, só enquanto estou aberto. Nada vai para o disco nem para a internet, e o que parece senha fica de fora."
+      ? "Guardo os 20 últimos na memória, só enquanto estou aberto. O que parece senha fica de fora."
       : [!itens.length && "Copie um texto em qualquer programa e ele aparece aqui.", fora].filter(Boolean).join(" ");
     dica.hidden = !dica.textContent;
   });
@@ -164,7 +165,7 @@ function montarSites() {
     lista.hidden = conferir.hidden = !sites.length;
     dica.textContent = sites.length
       ? "Confiro a cada 5 minutos e aviso se um cair e quando ele voltar."
-      : "Coloque um site seu. Se ele sair do ar, eu aviso, e aviso de novo quando voltar.";
+      : "Aviso quando o site cair e quando ele voltar.";
   });
 
   async function pedir(comando: string, dados?: Record<string, unknown>): Promise<boolean> {
@@ -191,6 +192,9 @@ function montarSites() {
   };
 }
 
+/** O Windows começa a sofrer com menos de 10% livres. */
+const nivel = ({ livre, total }: Disco) => (livre / total < 0.1 ? "cheio" : livre / total < 0.2 ? "quase" : "folgado");
+
 function montarEspaco() {
   let caminho: string | null = null;
   const discos = el("div", { className: "discos" });
@@ -201,11 +205,15 @@ function montarEspaco() {
     discos.replaceChildren(...todos.map((d) => {
       const barra = el("span", { className: "barra" });
       barra.style.setProperty("--cheio", String(1 - d.livre / d.total));
-      return el("button", { type: "button", className: "disco", onclick: () => void medir(d.raiz) },
+      const cartao = el("button", { type: "button", className: "disco", onclick: () => void medir(d.raiz) },
         el("strong", { textContent: `Disco ${d.raiz.slice(0, 2)}` }),
         el("small", { textContent: `${tamanho(d.livre)} livres de ${tamanho(d.total)}` }),
         barra);
+      cartao.dataset.nivel = nivel(d);
+      return cartao;
     }));
+    const pior = todos.filter((d) => nivel(d) === "cheio").sort((a, b) => a.livre / a.total - b.livre / b.total)[0];
+    if (pior) falar(`O disco ${pior.raiz.slice(0, 2)} está quase cheio. Clique nele e eu mostro o que pesa.`);
   });
 
   const mostrar = parte<Espaco>((e) => {
@@ -215,7 +223,7 @@ function montarEspaco() {
         el("p", { className: "medindo" }, `Somando ${e.raiz.slice(0, 2)} `, el("strong", { textContent: tamanho(e.bytes) }), ` em ${numero.format(e.arquivos)} arquivos`),
         el("button", { type: "button", textContent: "Parar", onclick: () => void fazer("espaco_parar") }));
     }
-    if (!pasta) return resultado.replaceChildren(el("p", { className: "dica", textContent: "Clique em um disco para ver as maiores pastas. Leva de segundos a alguns minutos, e eu só olho: não apago nada." }));
+    if (!pasta) return resultado.replaceChildren(el("p", { className: "dica", textContent: "Clique em um disco para ver as maiores pastas. Eu só olho: não apago nada." }));
     const raiz = pasta.caminho === e.raiz;
     const maior = pasta.itens[0]?.bytes || 1;
     resultado.replaceChildren(

@@ -104,6 +104,10 @@
 
 ### Listas do dia a dia
 
+<p align="center">
+  <img src="docs/imagens/painel.webp" alt="O painel do Pingo em três abas, Tarefas, Agenda e PC, com a barra lateral roxa e o Pingo em pé no alto, dizendo uma frase" width="100%">
+</p>
+
 Aperte **Ctrl+Alt+P** em qualquer programa, ou clique no Pingo com o botão direito e escolha **Minhas listas**. Comece a
 digitar, que ele entende:
 
@@ -183,7 +187,7 @@ que vencem e as atrasadas. Se não houver nada, ele diz que o dia está livre.
 
 ### Aba PC
 
-Abra pelo menu do botão direito, em **Ajustes > Sites, espaço e roupa…**, ou na última aba das listas.
+Abra pelo menu do botão direito, em **Ajustes > Sites, espaço e roupa…**, ou na aba **PC** das listas.
 
 **Copiados recentes** guarda os 20 últimos textos que você copiou. Clique em um e ele volta para a área de transferência,
 pronto para colar. Vem desligado.
@@ -313,12 +317,12 @@ A sexta-feira fez sucesso, e ele se empolgou. Cada um tem as suas cores, as suas
 | Uma senha ou chave vai entrar no commit | **TEM SENHA AÍ!** "Tira! Tira! Tira!" |
 | Você roda um build ou teste entre 2h e 5h | **VAI DORMIR!** "Seu travesseiro abriu um chamado." |
 | O `npm install` levou mais de 2 minutos | **BAIXOU A INTERNET!** "Precisava mesmo do is-odd?" |
-| É sexta, passou das 18h | **SEXTOU!!!** "O que quebrou, quebrou." |
+| É sexta, passou das 16:30 | **SEXTOU!!!** "O que quebrou, quebrou." |
 
 - **Depois da cena vem a parte útil:** o comando para desistir do merge, onde achar o commit que sumiu, como pedir a
   explicação do erro.
 - **Ele não impede nada** e não mexe no seu projeto. Cada surto dura uns 10 segundos; uma tecla ou um clique encerra.
-- Há um descanso de 10 minutos entre um e outro (menos para o force push e a senha). "Vai dormir" aparece uma vez por
+- Há um descanso de 10 minutos entre um e outro (menos para o force push, a senha e o FUNCIONOU!!!, que pode vir logo depois do DE NOVO?!). "Vai dormir" aparece uma vez por
   noite, e "Sextou", uma vez por sexta. Em um jogo, vídeo ou apresentação em tela cheia, ele se segura.
 - Os comandos do Git ele percebe em alguns segundos, nos projetos que aparecem na aba **Dev**.
 - Quer só ver? **Ensaiar um surto**, na aba **Dev**, tem um botão para cada. Para desligar todos: **Surtos em tela
@@ -417,8 +421,8 @@ Cada novidade é avisada uma vez, e a lista completa fica na aba **Dev**.
 O Pingo de um amigo entra andando na sua tela, para, mostra um recado e vai embora acenando. Você manda o seu do mesmo
 jeito, pela aba **Dev**.
 
-1. Uma pessoa do grupo publica o [servidor da visita](server/README.md) na própria conta grátis da Cloudflare. São três
-   comandos.
+1. Uma pessoa do grupo publica o [servidor da visita](server/README.md): na [hospedagem que ela já tem](server/php/README.md),
+   com PHP, ou na conta grátis da Cloudflare.
 2. Ela cria um convite para cada amigo. Cada convite vale por 7 dias e para uma pessoa só.
 3. O amigo cola o convite na aba **Dev** dele. Pronto, os dois já podem se visitar.
 
@@ -769,7 +773,7 @@ O botão de baixar deste README passa a entregar a versão nova na hora. Em até
 | Para | Comando |
 |---|---|
 | Testar o comportamento | `npm --prefix apps/desktop run test` |
-| Testar o servidor da visita (Node.js 22.18 ou mais novo) | `npm --prefix server run teste` |
+| Testar o servidor da visita (Node.js 22.18 ou mais novo; a parte em PHP só roda se o computador tiver um) | `npm --prefix server run teste` |
 | Medir CPU, memória e fluidez por 55 s, com o Pingo aberto (pede Python 3) | `python apps/desktop/scripts/medir.py` |
 
 ## Mudar o personagem
@@ -813,7 +817,7 @@ pingo/
 │  ├─ src-tauri/src/    código em Rust: janela, comportamento, menu, voz, Pomodoro, agenda, banco e funções para programadores
 │  ├─ painel/           janela das listas, em TypeScript
 │  └─ scripts/          medição de desempenho e preparo do reconhecedor de fala
-├─ server/              servidor da visita, para publicar na sua conta da Cloudflare
+├─ server/              servidor da visita, para a sua hospedagem com PHP ou a sua conta da Cloudflare
 ├─ tools/estudio/       estúdio 3D em TypeScript, que gera as animações
 ├─ tools/digispark/     placa USB que instala o Pingo
 ├─ assets/sprites/      animações prontas, usadas pelo programa
@@ -823,7 +827,8 @@ pingo/
 
 ## Documentação
 
-- [Servidor da visita: publicar, convidar e apagar](server/README.md)
+- [Servidor da visita: escolher onde publicar, convidar e apagar](server/README.md)
+- [Servidor da visita na sua hospedagem, com PHP](server/php/README.md)
 - [Instalar com um Digispark](tools/digispark/README.md)
 - [Arquitetura, decisões e fases](docs/arquitetura.md)
 - [Como o mascote funciona por dentro](docs/arquitetura.md#mascote-fase-2)

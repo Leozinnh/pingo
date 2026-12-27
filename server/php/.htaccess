@@ -1,0 +1,29 @@
+# Só o index.php atende. Todo o resto desta pasta (ajustes, banco, este arquivo) fica fechado.
+# Se o site inteiro der "erro 500" depois de enviar isto, apague a linha de baixo: a hospedagem não a aceita.
+Options -Indexes
+DirectoryIndex index.php
+
+# Barra qualquer nome com ponto, menos o index.php, e o registro de erros do cPanel.
+<FilesMatch "^(?!index\.php$).*\.|^error_log$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+# O Apache esconde este cabeçalho do PHP, e é nele que vem a chave de cada pessoa.
+<IfModule mod_setenvif.c>
+  SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+  # O certificado do HTTPS é renovado por aqui.
+  RewriteRule ^\.well-known/ - [L]
+  RewriteRule ^index\.php(/|$) - [L]
+  RewriteRule ^ index.php [L]
+</IfModule>

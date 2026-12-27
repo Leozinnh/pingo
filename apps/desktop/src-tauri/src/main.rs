@@ -20,6 +20,7 @@ mod novidade;
 mod ouvido;
 mod painel;
 mod pomodoro;
+mod postit;
 mod rede;
 mod saude;
 mod sites;
@@ -166,15 +167,16 @@ fn main() {
             ausencia::iniciar(pingo, move || ["chamando", "descanso"].contains(&pomodoro.retrato().fase))?;
             bandeja::criar(app, pingo)?;
             atalho::iniciar(app.handle());
+            postit::iniciar(app.handle().clone(), dados.join("pingo.db"));
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o Pingo")
-        .run(|_, evento| {
+        .run(|_, evento| match evento {
             // Fechar o painel não fecha o Pingo. `code` só vem preenchido em `exit`.
-            if let RunEvent::ExitRequested { code: None, api, .. } = evento {
-                api.prevent_exit();
-            }
+            RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+            RunEvent::Exit => postit::guardar(),
+            _ => {}
         });
 }
 

@@ -13,6 +13,7 @@ mod letreiro;
 mod palco;
 mod panico;
 mod papel;
+pub mod travessura;
 mod visita;
 
 use std::sync::Mutex;

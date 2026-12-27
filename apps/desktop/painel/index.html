@@ -8,15 +8,22 @@
     <link rel="stylesheet" href="/src/listas.css">
   </head>
   <body>
-    <nav id="abas" role="tablist" aria-label="Partes do painel"></nav>
-    <div id="luz" aria-hidden="true"></div>
-    <div id="falha" role="alert" hidden></div>
-    <main id="conteudo" role="tabpanel"></main>
-    <div id="avisos" aria-live="polite"></div>
-    <footer>
-      <p id="dica"></p>
-      <button id="abrir-ajuda" type="button" title="F1">Atalhos</button>
-    </footer>
+    <div id="moletom">
+      <div id="cordoes" aria-hidden="true"></div>
+      <nav id="abas" role="tablist" aria-label="Partes do painel" aria-orientation="vertical"></nav>
+      <button id="abrir-ajuda" type="button" title="Atalhos do teclado (F1)"></button>
+    </div>
+    <div id="tela">
+      <header id="palco">
+        <p id="fala" role="status"></p>
+        <img id="pingo" alt="">
+      </header>
+      <div id="luz" aria-hidden="true"></div>
+      <div id="falha" role="alert" hidden></div>
+      <main id="conteudo" role="tabpanel"></main>
+      <div id="avisos" aria-live="polite"></div>
+      <footer><p id="dica"></p></footer>
+    </div>
     <dialog id="ajuda" aria-labelledby="titulo-da-ajuda"></dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -51,7 +51,7 @@ pub fn ler_convite(texto: &str) -> Option<(String, String)> {
     Some((arrumar(servidor)?, convite.into()))
 }
 
-/// O endereço do servidor, sempre em `https` e sem nada depois do nome.
+/// O endereço do servidor, sempre em `https`. Pode ser uma pasta de um site, como `site.com.br/pingo`.
 pub fn arrumar(digitado: &str) -> Option<String> {
     let digitado = digitado.trim().trim_end_matches('/');
     let com = if digitado.contains("://") { digitado.into() } else { format!("https://{digitado}") };
@@ -60,9 +60,14 @@ pub fn arrumar(digitado: &str) -> Option<String> {
     let certo = (url.scheme() == "https" || de_teste)
         && url.host_str().is_some_and(|s| s.contains('.'))
         && url.username().is_empty()
-        && url.path() == "/"
-        && url.query().is_none();
-    certo.then(|| url.origin().ascii_serialization())
+        && url.query().is_none()
+        && url.fragment().is_none();
+    let pasta = url.path().trim_end_matches('/');
+    let simples = |parte: &str| {
+        !parte.is_empty() && parte.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.~".contains(&b))
+    };
+    (certo && pasta.split('/').skip(1).all(simples))
+        .then(|| format!("{}{pasta}", url.origin().ascii_serialization()))
 }
 
 /// Letras que mudam a ordem do texto ou pulam linha não passam.
@@ -177,10 +182,38 @@ mod testes {
         let certo = Some(("https://pingo.leo.workers.dev".into(), "abcdefgh1234.zyxwvuts99".into()));
         assert_eq!(ler_convite(" pingo.leo.workers.dev/abcdefgh1234.zyxwvuts99 "), certo);
         assert_eq!(ler_convite("https://pingo.leo.workers.dev/abcdefgh1234.zyxwvuts99/"), certo);
+        let na_pasta = Some(("https://a.b/x/index.php".into(), "abcdefgh1234.zyxwvuts99".into()));
+        assert_eq!(ler_convite("a.b/x/index.php/abcdefgh1234.zyxwvuts99"), na_pasta);
         for errado in
-            ["", "oi", "http://a.b/abcdefgh1234.zyxwvuts99", "a.b/x/abcdefgh1234.zyxwvuts99", "a.b/abc.def"]
+            ["", "oi", "http://a.b/abcdefgh1234.zyxwvuts99", "a.b/x?/abcdefgh1234.zyxwvuts99", "a.b/abc.def"]
         {
             assert_eq!(ler_convite(errado), None, "{errado}");
+        }
+    }
+
+    #[test]
+    fn o_servidor_pode_ser_uma_pasta_do_site() {
+        for (digitado, certo) in [
+            (" pingo.leo.workers.dev/ ", "https://pingo.leo.workers.dev"),
+            ("https://Site.com.br/Pingo/", "https://site.com.br/Pingo"),
+            ("site.com.br/~leo/pingo/index.php", "https://site.com.br/~leo/pingo/index.php"),
+            ("site.com.br:8443/pingo", "https://site.com.br:8443/pingo"),
+            ("site.com.br/a/../pingo", "https://site.com.br/pingo"),
+        ] {
+            assert_eq!(arrumar(digitado).as_deref(), Some(certo), "{digitado}");
+        }
+        for errado in [
+            "http://site.com.br/pingo",
+            "ftp://site.com.br/pingo",
+            "site.com.br/pingo?a=b",
+            "site.com.br/pingo#a",
+            "site.com.br/a//b",
+            "site.com.br/a%2Fb",
+            "site.com.br/a b",
+            "leo:senha@site.com.br/pingo",
+            "site/pingo",
+        ] {
+            assert_eq!(arrumar(errado), None, "{errado}");
         }
     }
 
@@ -193,26 +226,52 @@ mod testes {
     /// Dois Pingos e o servidor de verdade, com a memória no lugar da Cloudflare.
     #[test]
     fn um_visita_o_outro() {
-        let servidor = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../server/testes/local.ts");
+        com_servidor("local.ts", |porta| conversa(&format!("http://127.0.0.1:{porta}")));
+    }
+
+    /// O mesmo, com o servidor em PHP em uma pasta do site. Só roda onde houver PHP.
+    #[test]
+    fn um_visita_o_outro_pelo_php() {
+        com_servidor("local-php.ts", |endereco| {
+            assert!(endereco.ends_with("/pingo"), "{endereco}");
+            assert_eq!(arrumar(endereco).as_deref(), Some(endereco));
+            conversa(endereco);
+        });
+    }
+
+    /// Liga um dos servidores de teste e entrega a linha que ele escreve. Sem Node ou PHP, não faz nada.
+    fn com_servidor(qual: &str, usar: impl FnOnce(&str)) {
+        let servidor = format!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../server/testes/{}"), qual);
         let Ok(mut filho) = Command::new("node")
-            .args(["--no-warnings", servidor])
+            .args(["--no-warnings", &servidor])
+            .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .creation_flags(0x0800_0000)
             .spawn()
         else {
             return;
         };
-        let mut porta = String::new();
-        BufReader::new(filho.stdout.take().unwrap()).read_line(&mut porta).unwrap();
-        let endereco = format!("http://127.0.0.1:{}", porta.trim());
+        let mut linha = String::new();
+        BufReader::new(filho.stdout.take().unwrap()).read_line(&mut linha).unwrap();
+        if !linha.trim().is_empty() {
+            usar(linha.trim());
+        }
+        // Com a entrada fechada, o do PHP desliga o que abriu e sai. O outro não abriu nada.
+        drop(filho.stdin.take());
+        if qual == "local.ts" {
+            filho.kill().unwrap();
+        }
+        filho.wait().unwrap();
+    }
 
-        assert!(entrar(&endereco, "Penetra", "errada", "").is_err());
-        let (mut leo, do_leo) = entrar(&endereco, "Leo", "senha-de-teste", "").unwrap();
+    fn conversa(endereco: &str) {
+        assert!(entrar(endereco, "Penetra", "errada", "").is_err());
+        let (mut leo, do_leo) = entrar(endereco, "Leo", "senha-de-teste", "").unwrap();
         let convite = leo.convidar(&do_leo).unwrap();
-        let convite = convite.rsplit_once('/').unwrap().1;
-        let (mut ana, da_ana) = entrar(&endereco, "Ana", "", convite).unwrap();
+        let (_, convite) = ler_convite(&format!("http://{}", convite.trim_start_matches("http://"))).unwrap();
+        let (mut ana, da_ana) = entrar(endereco, "Ana", "", &convite).unwrap();
         assert_eq!(ana.amigos[0].nome, "Leo");
-        assert!(entrar(&endereco, "Outro", "", convite).is_err(), "cada convite vale uma vez");
+        assert!(entrar(endereco, "Outro", "", &convite).is_err(), "cada convite vale uma vez");
 
         ana.visitar(&da_ana, &leo.id, "Bora almoçar? \"já\" <b>").unwrap();
         let chegaram = leo.caixa(&do_leo).unwrap();
@@ -229,7 +288,5 @@ mod testes {
         assert!(ana.caixa(&da_ana).unwrap().is_empty() && ana.amigos.is_empty());
         ana.sair(&da_ana).unwrap();
         assert!(ana.caixa(&da_ana).is_err());
-        filho.kill().unwrap();
-        filho.wait().unwrap();
     }
 }

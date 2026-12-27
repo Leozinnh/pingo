@@ -1,4 +1,4 @@
-//! As roupas de época: gorro de Natal, chapéu de palha e chapéu de festa.
+//! As roupas de época: uma para cada festa do ano, mais a do aniversário e a do Dia do Programador.
 //!
 //! São folhas à parte, só com o que muda em cada quadro, e entram na hora de abrir a animação: depois
 //! disso, o Pingo vestido custa o mesmo que sem roupa. Feitas com `npm run roupas`, em `tools/estudio`.
@@ -19,6 +19,11 @@ pub enum Roupa {
     Natal = 1,
     Junina = 2,
     Aniversario = 3,
+    AnoNovo = 4,
+    Carnaval = 5,
+    Pascoa = 6,
+    Halloween = 7,
+    Programador = 8,
 }
 
 /// O que a roupa muda em uma animação. As medidas são em 100%, a partir do canto do quadro sem roupa.
@@ -47,13 +52,27 @@ macro_rules! arquivos {
 }
 
 impl Roupa {
-    pub const TODAS: [Roupa; 3] = [Roupa::Natal, Roupa::Junina, Roupa::Aniversario];
+    pub const TODAS: [Roupa; 8] = [
+        Roupa::Natal,
+        Roupa::Junina,
+        Roupa::Aniversario,
+        Roupa::AnoNovo,
+        Roupa::Carnaval,
+        Roupa::Pascoa,
+        Roupa::Halloween,
+        Roupa::Programador,
+    ];
 
     fn arquivos(self) -> (&'static Indice, &'static [u8]) {
         match self {
             Roupa::Natal => arquivos!("natal"),
             Roupa::Junina => arquivos!("junina"),
             Roupa::Aniversario => arquivos!("aniversario"),
+            Roupa::AnoNovo => arquivos!("ano-novo"),
+            Roupa::Carnaval => arquivos!("carnaval"),
+            Roupa::Pascoa => arquivos!("pascoa"),
+            Roupa::Halloween => arquivos!("halloween"),
+            Roupa::Programador => arquivos!("programador"),
         }
     }
 

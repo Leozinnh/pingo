@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "teste": "node --test testes/*.test.ts",
+    "teste:php": "node --test testes/php.test.ts",
     "local": "node testes/local.ts 8787",
+    "local:php": "node testes/local-php.ts",
     "senha": "npx wrangler@4 secret put SENHA_DO_SERVIDOR",
     "publicar": "npx wrangler@4 deploy"
   }

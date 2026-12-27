@@ -29,6 +29,12 @@ pub(super) enum Passo {
     Fugindo {
         velocidade: f64,
     },
+    /// Em uma pose que o roteiro de `travessuras` escolhe a cada instante.
+    Encenando {
+        anim: Anim,
+        /// A imagem dela já está aberta: enquanto não está, a tela mostra a pose anterior.
+        aberta: bool,
+    },
 }
 
 /// Quantas vezes mais rápido que no passeio.
@@ -58,6 +64,12 @@ fn balanco(passou: f64) -> (f64, (f64, f64)) {
     (PRIMEIRO as f64 + i, (entre(a.0, b.0), entre(a.1, b.1)))
 }
 
+/// O quadro de `Anim::Cair` em que a mão levantada está onde `mao_ate_os_pes` diz.
+pub fn quadro_da_mao() -> f64 {
+    // Meio quadro a mais: `cena` arredonda para baixo.
+    balanco(0.0).0 + 0.5
+}
+
 /// Da ponta da mão levantada até os pés, a 100% de escala.
 pub fn mao_ate_os_pes() -> (f64, f64) {
     let (_, mao) = balanco(0.0);
@@ -70,6 +82,7 @@ impl Passo {
             Passo::Correndo { .. } | Passo::Empurrando | Passo::Fugindo { .. } => Anim::Andar(lado),
             Passo::Esperando => Anim::Parado(lado),
             Passo::Pulando { .. } | Passo::Pendurado { .. } => Anim::Cair,
+            Passo::Encenando { anim, .. } => anim,
         }
     }
 }
@@ -191,6 +204,33 @@ impl Pingo {
         }
     }
 
+    /// Fica nesta pose e neste lugar, na hora, até a próxima chamada.
+    pub fn posar(&mut self, anim: Anim, quadro: f64, (x, y): (f64, f64), lado: Lado) {
+        let aberta =
+            matches!(self.estado, Estado::Brincando(Passo::Encenando { anim: a, aberta: true }) if a == anim);
+        self.trocar_de_pose(Estado::Brincando(Passo::Encenando { anim, aberta }), quadro);
+        (self.x, self.y, self.lado) = (x, y.min(self.mundo.chao), lado);
+    }
+
+    /// A pose pedida em `posar` já aparece na tela.
+    pub fn posou(&self) -> bool {
+        !matches!(self.estado, Estado::Brincando(Passo::Encenando { aberta: false, .. }))
+    }
+
+    /// Caiu de costas no chão, e vê passarinhos.
+    pub fn tontear(&mut self) {
+        if self.brincando() {
+            self.y = self.mundo.chao;
+            self.trocar_de_pose(Estado::Tombo { voltas: 1 }, 1.0);
+        }
+    }
+
+    /// Sem virar o corpo antes.
+    fn trocar_de_pose(&mut self, estado: Estado, quadro: f64) {
+        self.mudar(estado);
+        (self.angulo, self.giro, self.quadro) = (self.anim().ficha().giro, None, quadro);
+    }
+
     /// Acaba a brincadeira: no ar, cai; no chão, volta à vida normal.
     pub fn largar(&mut self) {
         if !self.brincando() {
@@ -251,6 +291,9 @@ impl Pingo {
                 self.avancar_quadro(ficha.fps * ESFORCO * dt, ficha.quadros);
             }
             Passo::Fugindo { velocidade } => self.correr(velocidade, dt),
+            Passo::Encenando { anim, .. } => {
+                self.estado = Estado::Brincando(Passo::Encenando { anim, aberta: true });
+            }
         }
     }
 

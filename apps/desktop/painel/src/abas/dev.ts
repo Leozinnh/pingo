@@ -3,6 +3,7 @@ import { avisar } from "../avisos";
 import { botaoDeIcone, el, icone } from "../dom";
 import type { Comando } from "../listas/comando";
 import type { Surto } from "../listas/dev";
+import { falar } from "../palco";
 import "./pc.css";
 import "./dev.css";
 
@@ -129,8 +130,9 @@ export function montar(onde: HTMLElement): () => void {
       }
     },
   };
-  const partes = [montarAtalhos(casa), montarVigias(casa), montarProjetos(casa), montarGithub(casa), montarVisita(casa)];
-  onde.append(el("div", { className: "pc dev" }, falhou, ...partes.map((p) => p.tela)));
+  const atalhos = montarAtalhos(casa);
+  const partes = [atalhos, montarVigias(casa), montarProjetos(casa), montarGithub(casa), montarVisita(casa)];
+  onde.append(el("div", { className: "pc dev" }, falhou, ...partes.map((p) => p.tela), atalhos.ensaio));
 
   async function olhar() {
     if (saiu || document.hidden) return;
@@ -178,10 +180,12 @@ function montarAtalhos({ pedir }: Casa) {
       botoes(ATALHOS),
       formulario,
       erro,
-      el("p", { className: "dica", textContent: "Respondo no meu balão. Também dá para pedir por voz: “ei Pingo, quem está na porta 3000?”" }),
-      el("h3", { textContent: "Ensaiar um surto" }),
-      botoes(SURTOS),
-      el("p", { className: "dica", textContent: "Toma a tela toda por uns 10 segundos. Uma tecla ou um clique encerra. Por voz: “ei Pingo, surta!”" })),
+      el("p", { className: "dica", textContent: "Respondo no meu balão. Também dá para pedir por voz: “ei Pingo, quem está na porta 3000?”" })),
+    // Fica no fim da aba: é brincadeira, e não trabalho.
+    ensaio: el("section", {},
+      el("h2", { textContent: "Ensaiar um surto" }),
+      el("p", { className: "dica", textContent: "Toma a tela toda por uns 10 segundos. Uma tecla ou um clique encerra. Por voz: “ei Pingo, surta!”" }),
+      botoes(SURTOS)),
     mostrar: (_: Retrato) => {},
   };
 }
@@ -227,6 +231,9 @@ function montarProjetos({ pedir }: Casa) {
     avisar(`Não olho mais ${nome}. A pasta continua no lugar.`, { nome: "Desfazer", fazer: () => void pedir(erro, "dev_pasta_juntar", { pasta }) });
   }
   const mostrar = parte<Projeto[]>((projetos) => {
+    const parados = projetos.filter((p) => p.arquivos > 0 || p.semPush > 0);
+    if (parados.length === 1) falar(`Ficou coisa sem guardar em ${parados[0]!.nome}. Bora commitar?`);
+    else if (parados.length > 1) falar(`${parados.length} projetos com coisa sem guardar. Bora commitar?`);
     vazio.hidden = projetos.length > 0;
     vazio.textContent = "Ainda não achei nenhum projeto com git. Junte a pasta de um aqui embaixo.";
     lista.hidden = projetos.length === 0;
@@ -326,7 +333,7 @@ function montarVisita({ pedir }: Casa) {
   const nome = el("input", { type: "text", id: "nome-na-visita", maxLength: 24, autocomplete: "off" });
   const convite = campoDeConvite();
   const comConvite = el("form", {}, convite, el("button", { type: "submit", className: "principal", textContent: "Entrar com convite" }));
-  const servidor = el("input", { type: "text", placeholder: "pingo.exemplo.workers.dev", ariaLabel: "Endereço do servidor", autocomplete: "off", spellcheck: false });
+  const servidor = el("input", { type: "text", placeholder: "seu-site.com.br/pingo", ariaLabel: "Endereço do servidor", autocomplete: "off", spellcheck: false });
   const senha = el("input", { type: "password", placeholder: "Senha", ariaLabel: "Senha do servidor", autocomplete: "off" });
   const comSenha = el("form", {}, servidor, senha, el("button", { type: "submit", textContent: "Entrar" }));
   const fora = el("div", { className: "bloco" },
@@ -334,7 +341,7 @@ function montarVisita({ pedir }: Casa) {
     el("label", { className: "campo-com-nome", htmlFor: nome.id }, el("span", { textContent: "Seu nome para os amigos" }), nome),
     comConvite,
     el("details", {}, el("summary", { textContent: "Eu mesmo hospedo o servidor" }),
-      el("p", { className: "dica", textContent: "Use o endereço e a senha que você escolheu ao publicar a pasta server." }), comSenha));
+      el("p", { className: "dica", textContent: "Use o endereço e a senha que você escolheu ao colocar o servidor no ar." }), comSenha));
 
   // Quem já entrou.
   const amigo = el("select", { ariaLabel: "Quem visitar" });

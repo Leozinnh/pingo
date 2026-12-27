@@ -13,7 +13,7 @@ mod poleiro;
 
 pub use atos::Papel;
 use brincando::Passo;
-pub use brincando::mao_ate_os_pes;
+pub use brincando::{mao_ate_os_pes, quadro_da_mao};
 pub use poleiro::Borda;
 
 /// O que ele faz quando ninguém mexe com ele.

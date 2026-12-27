@@ -105,8 +105,8 @@ pub fn conselho(agora: Agora) -> &'static str {
             "É quinta no fim do dia. Tecnicamente pode… mas amanhã é sexta. Eu esperaria."
         }
         (0 | 6, _, _) => "É fim de semana! Quem faz deploy no fim de semana? Vá descansar.",
-        (_, hora, _) if hora >= 18 => {
-            "Já passou das 18h. Se quebrar, é você quem fica. Amanhã cedo é melhor."
+        (_, hora, _) if hora >= 17 => {
+            "Já passou das 17h. Se quebrar, é você quem fica. Amanhã cedo é melhor."
         }
         (1, _, _) => "Pode! Segunda é o melhor dia: a semana inteira para consertar.",
         _ => "Pode! Mas rode os testes antes e deixe o rollback pronto.",
@@ -145,7 +145,7 @@ mod testes {
     fn so_na_sexta_e_um_nao_redondo() {
         assert!(conselho(em("2026-12-25", 9)).contains("NÃO"));
         assert!(conselho(em("2026-12-28", 9)).starts_with("Pode"));
-        assert!(conselho(em("2026-12-29", 19)).contains("18h"));
+        assert!(conselho(em("2026-12-29", 17)).contains("17h"));
         assert!(conselho(em("2026-12-26", 9)).contains("fim de semana"));
     }
 

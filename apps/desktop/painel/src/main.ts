@@ -14,6 +14,7 @@ import { desfazer, falhar } from "./avisos";
 import { luz } from "./casca";
 import { el, icone, type NomeDoIcone } from "./dom";
 import { carregar, chegaram, gravar } from "./listas/dados";
+import { entrarEmCena } from "./palco";
 
 /** Cada aba monta a sua tela em `onde` e devolve o que fazer ao sair dela. */
 export interface Aba {
@@ -41,7 +42,7 @@ let sair = () => {};
 const botoes = abas.map(({ nome, aba, desenho }, i) => {
   const botao = el(
     "button",
-    { type: "button", role: "tab", title: `Ctrl+${i + 1}`, onclick: () => abrir(nome) },
+    { type: "button", role: "tab", title: `${aba.titulo} (Ctrl+${i + 1})`, onclick: () => abrir(nome) },
     icone(desenho),
     el("span", { textContent: aba.titulo }),
   );
@@ -57,6 +58,7 @@ function abrir(nome: string) {
   conteudo.replaceChildren();
   conteudo.scrollTop = 0;
   luz(1);
+  entrarEmCena(aberta);
   sair = abas[i]!.aba.montar(conteudo);
   botoes.forEach((botao, j) => {
     botao.ariaSelected = String(i === j);
@@ -66,7 +68,7 @@ function abrir(nome: string) {
 }
 
 barra.onkeydown = (e) => {
-  const passo = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  const passo = { ArrowUp: -1, ArrowDown: 1 }[e.key];
   if (!passo) return;
   e.preventDefault();
   const i = (abas.findIndex((a) => a.nome === aberta) + passo + abas.length) % abas.length;

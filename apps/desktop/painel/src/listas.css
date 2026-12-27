@@ -52,7 +52,7 @@
     > .icone { color: var(--azul); }
     input { flex: 1; min-width: 0; padding: 7px 0; border: 0; outline: 0; background: none; font-size: 16px; text-overflow: ellipsis; }
     button { padding: 7px 16px; border: 0; border-radius: 10px; background: var(--roxo); }
-    button:hover { background: #8c50f3; }
+    button:hover { background: #8f5cf6; }
   }
   .entrada:focus-within { border-color: var(--azul); box-shadow: 0 0 0 1px var(--azul); }
   .entrada button:focus-visible { outline-offset: -4px; outline-color: #fff; }
@@ -94,7 +94,7 @@
     .icone { font-size: 12px; }
   }
   .visoes button:hover { background: var(--por-cima); }
-  .visoes button[aria-pressed="true"] { color: var(--texto); font-weight: 600; background: rgb(183 170 222 / 18%); }
+  .visoes button[aria-pressed="true"] { color: var(--texto); font-weight: 600; background: rgb(169 177 216 / 18%); }
   .visoes .criar { color: var(--azul); }
   .nomear {
     flex: 1;
@@ -161,7 +161,7 @@
   .pega { flex: none; align-self: stretch; display: grid; align-items: center; width: 26px; color: var(--texto-fraco); opacity: 0.55; cursor: grab; touch-action: none; .icone { font-size: 14px; } }
   .linha:hover .pega { opacity: 1; }
 
-  .linha.arrastando { z-index: 3; position: relative; background: rgb(74 52 131 / 88%); box-shadow: 0 6px 18px rgb(0 0 0 / 45%); cursor: grabbing; }
+  .linha.arrastando { z-index: 3; position: relative; background: rgb(48 56 108 / 92%); box-shadow: 0 6px 18px rgb(0 0 0 / 45%); cursor: grabbing; }
   /* Por cima da linha levada, para se ver onde ela vai cair. */
   .destino { position: absolute; z-index: 4; left: -10px; right: -10px; height: 3px; margin-top: -2px; border-radius: 2px; background: var(--azul); pointer-events: none; }
 
@@ -270,7 +270,7 @@
 
   .indice { display: flex; flex-direction: column; min-height: 0; height: 100%; }
   .entrada { flex: none; }
-  .cartoes { flex: 1; overflow: auto; margin: 10px -8px 0; padding: 2px; list-style: none; scrollbar-color: var(--contorno) transparent; }
+  .cartoes { flex: 1; overflow: auto; margin: 10px -8px 0; padding: 2px; list-style: none; }
   .cartao {
     display: grid;
     grid-template-columns: 1fr auto auto;
@@ -292,7 +292,7 @@
   .cartao:hover { background: var(--por-cima); }
   .cartao:focus-visible { outline-offset: -2px; }
   .cartao[aria-current="true"] { background: rgb(124 58 237 / 38%); }
-  mark { border-radius: 3px; color: #1c1235; background: var(--amarelo); }
+  mark { border-radius: 3px; color: #1d2145; background: var(--amarelo); }
 
   .folha { display: flex; flex-direction: column; min-height: 0; height: 100%; }
   .ferramentas { display: flex; align-items: center; gap: 4px; padding-bottom: 8px; }
@@ -309,7 +309,7 @@
     background: var(--fundo-baixo);
     font-size: 16px;
     line-height: 1.5;
-    scrollbar-color: var(--contorno) transparent;
+   
   }
   textarea:focus { border-color: var(--azul); box-shadow: 0 0 0 1px var(--azul); }
   .sem-folha { display: none; }

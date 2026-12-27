@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
-use serde_json::Value;
-use tauri::{State, Url};
+use serde_json::{Value, json};
+use tauri::{AppHandle, Emitter, State, Url};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, w};
@@ -12,6 +12,7 @@ use windows::core::{HSTRING, w};
 use crate::agenda;
 use crate::banco::{Banco, Registro, Resultado, Tipo};
 use crate::mascote::Controle;
+use crate::{painel, postit};
 
 /// O banco daqui só fica aberto enquanto o painel existe.
 pub struct Listas {
@@ -34,12 +35,14 @@ impl Listas {
     }
 
     /// O mesmo, para o que muda esta tabela.
-    fn mudar(&self, tipo: Tipo, usar: impl FnOnce(&mut Banco) -> Resultado<()>) -> Result<(), String> {
-        self.com_banco(usar)?;
-        if tipo == Tipo::Compromissos {
-            agenda::mudou();
+    fn mudar<T>(&self, tipo: Tipo, usar: impl FnOnce(&mut Banco) -> Resultado<T>) -> Result<T, String> {
+        let resposta = self.com_banco(usar)?;
+        match tipo {
+            Tipo::Compromissos => agenda::mudou(),
+            Tipo::Notas => postit::mudou(),
+            _ => {}
         }
-        Ok(())
+        Ok(resposta)
     }
 
     /// Apaga sem passar pelo painel, para desfazer um pedido por voz.
@@ -57,6 +60,13 @@ impl Listas {
     }
 }
 
+/// O painel aberto lê estas de novo.
+pub fn avisar_painel(programa: &AppHandle, ids: &[String]) {
+    if painel::aberto(programa) {
+        let _ = programa.emit_to(painel::NOME, "listas-mudaram", json!({ "velhos": ids }));
+    }
+}
+
 // `async` tira a gravação da linha de execução que atende as janelas.
 
 #[tauri::command(async)]
@@ -65,8 +75,20 @@ pub fn ler_listas(listas: State<Listas>) -> Result<Value, String> {
 }
 
 #[tauri::command(async)]
-pub fn salvar(listas: State<Listas>, tipo: Tipo, registros: Vec<Registro>) -> Result<(), String> {
-    listas.mudar(tipo, |banco| banco.salvar(tipo, &registros))
+pub fn salvar(
+    programa: AppHandle,
+    listas: State<Listas>,
+    tipo: Tipo,
+    registros: Vec<Registro>,
+) -> Result<(), String> {
+    if tipo != Tipo::Notas {
+        return listas.mudar(tipo, |banco| banco.salvar(tipo, &registros));
+    }
+    let juntadas = listas.mudar(tipo, |banco| banco.salvar_notas(registros))?;
+    if !juntadas.is_empty() {
+        avisar_painel(&programa, &juntadas);
+    }
+    Ok(())
 }
 
 #[tauri::command(async)]

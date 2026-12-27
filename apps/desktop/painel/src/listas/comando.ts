@@ -29,7 +29,8 @@ export type Anotado = { linhas: [string, string] } & (
 export type Comando =
   | "cache" | "dns" | "lixeira" | "bloquear" | "gerenciador" | "estado"
   | "abracadabra" | "hackear" | "piada" | "danca" | "guitarra" | "selfie" | "malabarismo"
-  | "brincar" | "bolhas" | "bola" | "aviao" | "pega_pega" | Desligar | DoDev;
+  | "brincar" | "bolhas" | "bola" | "aviao" | "pega_pega"
+  | "pescaria" | "chute" | "surfe" | "cama_elastica" | "cabecada" | Desligar | DoDev;
 /**
  * `saber` e `aniversario`: quem sabe e quem guarda é o programa, em `src-tauri/src`.
  * `feito`: algo das listas que a pessoa terminou. `resposta`: ele mesmo sabe responder, sem internet.
@@ -99,6 +100,8 @@ const ALVO = "(?:ai|ele|(?:a )?tudo(?: bem| ai| a| ja)?|(?:o |a |ao |esse |este 
  * e "limpar o cache do cliente amanhã" não apaga nada.
  */
 const JOGAR = "(?:(?:(?:vamos|bora|vem|quero) )?(?:brincar|brinca|jogar|joga|brinque) (?:de |com )?)?";
+const PONTEIRO = "(?:(?:o|a|meu|minha|esse|essa|o meu|a minha|no|na|no meu|na minha) )?(?:ponteiro|mouse|cursor|seta|setinha)";
+const NA_JANELA = "(?:n?a|em|numa|em uma|em cima d[ae]|em cima de uma)(?: minha| sua)? janela";
 const COMANDOS: [padrao: RegExp, comando: Comando][] = (
   [
     [`${LIMPAR}${O} (?:${CACHE}|(?:arquivos? |pasta )?(?:temporarios?|temp))${NO_PC}`, "cache"],
@@ -128,6 +131,11 @@ const COMANDOS: [padrao: RegExp, comando: Comando][] = (
     [`${JOGAR}(?:jog(?:a|ue|ar) |bat(?:e|a|er) |solt(?:a|e|ar) )?(?:(?:a|uma|com a|de) )?bola(?: (?:comigo|pra mim))?`, "bola"],
     [`${JOGAR}(?:jog(?:a|ue|ar) |faz(?:er)? |faca |solt(?:a|e|ar) |lanc(?:a|e|ar) )?(?:(?:o|um|com o) )?avia(?:o|ozinho)(?: de papel)?`, "aviao"],
     [`${JOGAR}(?:(?:de|o) )?pega(?: |-)?pega(?: comigo)?`, "pega_pega"],
+    [`${JOGAR}(?:pescaria|(?:pesc(?:a|ar)|pesque|fisg(?:a|ar|ue))(?: ${PONTEIRO})?)`, "pescaria"],
+    [`${JOGAR}(?:chut(?:a|e|ar)|(?:da|de|dar) um chute)(?: ${PONTEIRO})?`, "chute"],
+    [`${JOGAR}(?:surf(?:a|e|ar)|peg(?:a|ue|ar) (?:uma )?onda)(?: ${NA_JANELA})?`, "surfe"],
+    [`${JOGAR}(?:(?:pul(?:a|e|ar) )?(?:(?:em|na|numa|em uma|de) )?cama elastica|pul(?:a|e|ar) ${NA_JANELA})`, "cama_elastica"],
+    [`${JOGAR}(?:(?:da|de|dar) )?(?:uma )?cabecada(?: ${NA_JANELA})?|bat(?:e|a|er) (?:a|de|com a) cabeca ${NA_JANELA}`, "cabecada"],
     ["(?:(?:vamos|bora|vem|quero|quer) )?(?:brincar|brinca|brinque|jogar)(?: (?:comigo|um pouco|um pouquinho|de alguma coisa))*", "brincar"],
   ] as const
 ).map(([padrao, comando]) => [regra(`^(?:${padrao})(?: (?:agora|ai|hoje))?$`), comando]);
@@ -151,6 +159,11 @@ const JEITOS: [Comando, string[]][] = [
   ["bola", ["vamos jogar bola", "jogue a bola"]],
   ["aviao", ["solte o aviãozinho", "faz um aviãozinho de papel"]],
   ["pega_pega", ["vamos brincar de pega-pega", "pega-pega"]],
+  ["pescaria", ["pesque o ponteiro", "pesca o mouse", "vamos brincar de pescaria"]],
+  ["chute", ["chute o ponteiro", "chuta o mouse"]],
+  ["surfe", ["surfe na janela", "surfa na janela"]],
+  ["cama_elastica", ["pule na cama elástica", "pula em cima da janela"]],
+  ["cabecada", ["dê uma cabeçada", "dá uma cabeçada na janela"]],
   ["brincar", ["vamos brincar", "brinque comigo", "brinca comigo"]],
 ];
 /** Menos parecido que isto é outra coisa. Medido com frases que não são comandos. */

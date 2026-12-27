@@ -22,6 +22,7 @@ mod roupas;
 mod sprites;
 mod tela;
 mod tela_cheia;
+mod travessuras;
 
 pub use brincadeiras::Tipo as Brincadeira;
 pub use fichas::{Anim, Lado};
@@ -34,3 +35,4 @@ pub use roupas::{Roupa, atual as roupa, vestir};
 pub use sprites::{Folha, cores_de_hacker, cores_rgb};
 pub use tela::Tela;
 pub use tela_cheia::monitores as telas_cheias;
+pub use travessuras::Travessura;

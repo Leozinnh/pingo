@@ -8,12 +8,13 @@
   .so-icone.certeza { width: auto; padding: 0 12px; }
   .certeza, .certeza:hover { color: var(--texto); background: var(--vermelho); }
 
-  .pedidos { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pedidos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .pedidos button { justify-self: stretch; padding-inline: 8px; }
   .porta { align-items: center; }
   .porta input { flex: 0 1 90px; }
 
-  .vigias { display: grid; gap: 4px; }
-  .vigias .chave { padding: 8px 12px; border-radius: 10px; }
+  .vigias { display: grid; gap: 2px; margin: 0 -8px; }
+  .vigias .chave { padding: 8px; border-radius: 10px; }
   .vigias .chave:hover { background: var(--por-cima); }
   .vigias strong { display: block; }
 
@@ -26,7 +27,7 @@
     padding: 6px 12px;
     border: 1px solid var(--contorno);
     border-radius: 10px;
-    background: #1d1438;
+    background: var(--fundo-baixo);
   }
   textarea { resize: none; }
   .campo-com-nome { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }

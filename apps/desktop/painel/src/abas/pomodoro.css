@@ -9,7 +9,7 @@
 
   /* A linha é o tempo que falta: apaga das pontas para o meio, até chegar nele. */
   .cena { position: relative; height: 146px; margin: 0 -12px; }
-  .linha { position: absolute; inset: auto 0 0; height: 3px; background: #4a3580; }
+  .linha { position: absolute; inset: auto 0 0; height: 3px; background: var(--contorno); }
   .luz {
     height: 100%;
     margin: 0 auto;
@@ -54,7 +54,7 @@
   }
   button:hover { background: rgb(255 255 255 / 0.18); }
   .principal { min-width: 160px; background: var(--roxo); }
-  .principal:hover { background: #8b4ff5; }
+  .principal:hover { background: #8f5cf6; }
   .discreto { min-height: 32px; padding: 0 12px; background: none; color: var(--texto-fraco); font-weight: 400; }
 
   fieldset { margin: 8px 0 0; padding: 0; border: 0; min-width: 0; display: grid; gap: 8px; }
@@ -66,7 +66,7 @@
     display: flex;
     gap: 10px;
     padding: 10px 12px;
-    border: 1px solid rgb(183 170 222 / 0.28);
+    border: 1px solid rgb(169 177 216 / 0.28);
     border-radius: 12px;
     cursor: pointer;
   }
@@ -75,27 +75,16 @@
   .opcao input { margin: 3px 0 0; }
   .opcao strong { display: block; font-weight: 600; }
   /* Os ritmos são só o nome: o fundo cheio mostra qual está valendo. */
-  .ritmos { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 8px; }
-  .ritmos .opcao { position: relative; justify-content: center; }
+  .ritmos { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 6px; white-space: nowrap; }
+  .ritmos .opcao { position: relative; justify-content: center; padding-inline: 8px; }
   .ritmos .opcao:has(:checked) { background: var(--roxo); }
   .ritmos input { position: absolute; inset: 0; opacity: 0; width: auto; height: auto; margin: 0; }
   .opcao small { display: block; color: var(--texto-fraco); font-size: 13px; }
-  .opcao:has(:checked) small { color: #d3c9f0; }
+  .opcao:has(:checked) small { color: var(--texto); }
   .chave { align-items: center; justify-content: space-between; }
 
   input { accent-color: var(--roxo); }
-  input[type="radio"] { width: 16px; height: 16px; flex: none; accent-color: #a77bff; }
-  [role="switch"] {
-    appearance: none;
-    flex: none;
-    width: 42px;
-    height: 24px;
-    margin: 0;
-    border-radius: 12px;
-    background: radial-gradient(circle at 12px, var(--texto) 8px, #7a6ba8 8.5px);
-    cursor: pointer;
-  }
-  [role="switch"]:checked { background: radial-gradient(circle at 30px, var(--texto) 8px, var(--roxo) 8.5px); }
+  input[type="radio"] { width: 16px; height: 16px; flex: none; accent-color: var(--cabo); }
 
   .campos { display: flex; flex-wrap: wrap; gap: 8px 20px; }
   .campos label { display: flex; align-items: center; gap: 8px; color: var(--texto-fraco); }

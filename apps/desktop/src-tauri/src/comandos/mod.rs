@@ -31,7 +31,7 @@ use crate::ausencia::brinquedos::Brinquedo;
 use crate::copiados;
 use crate::dev::surto::Surto;
 use crate::dev::{self, porta};
-use crate::mascote::{self, Anim, Brincadeira, Pedido};
+use crate::mascote::{self, Anim, Brincadeira, Pedido, Travessura};
 use crate::pomodoro::balao::{Aviso, Toque};
 use crate::saude;
 use crate::voz::{self, Fala};
@@ -72,6 +72,12 @@ pub enum Comando {
     Bola,
     Aviao,
     PegaPega,
+    /// As travessuras com o ponteiro e com uma janela, que voltam para o lugar no fim.
+    Pescaria,
+    Chute,
+    Surfe,
+    CamaElastica,
+    Cabecada,
     /// Quem está usando esta porta.
     Porta {
         numero: u16,
@@ -100,7 +106,7 @@ pub enum Comando {
 }
 
 impl Comando {
-    /// Só mexe com o próprio Pingo ou só mostra o que já está aqui: não depende da chave "Aceitar comandos".
+    /// Só brinca, devolvendo tudo no fim, ou só mostra o que já está aqui: não depende da chave "Aceitar comandos".
     fn so_do_pingo(self) -> bool {
         matches!(
             self,
@@ -114,6 +120,11 @@ impl Comando {
                 | Comando::Bola
                 | Comando::Aviao
                 | Comando::PegaPega
+                | Comando::Pescaria
+                | Comando::Chute
+                | Comando::Surfe
+                | Comando::CamaElastica
+                | Comando::Cabecada
         ) || self.e_de_dev()
     }
 
@@ -219,6 +230,11 @@ pub fn pedir(comando: Comando, pingo: mascote::Controle) {
         | Comando::Bola
         | Comando::Aviao
         | Comando::PegaPega
+        | Comando::Pescaria
+        | Comando::Chute
+        | Comando::Surfe
+        | Comando::CamaElastica
+        | Comando::Cabecada
         | Comando::Erro
         | Comando::Daily
         | Comando::Commits
@@ -344,6 +360,11 @@ fn fazer(comando: Comando, pingo: mascote::Controle) {
         Comando::Bola => pingo.brincar(Some(Brincadeira::Brinquedo(Brinquedo::Bola))),
         Comando::Aviao => pingo.brincar(Some(Brincadeira::Brinquedo(Brinquedo::Aviao))),
         Comando::PegaPega => pingo.brincar(Some(Brincadeira::PegaPega)),
+        Comando::Pescaria => pingo.brincar(Some(Brincadeira::Travessura(Travessura::Pescaria))),
+        Comando::Chute => pingo.brincar(Some(Brincadeira::Travessura(Travessura::Chute))),
+        Comando::Surfe => pingo.brincar(Some(Brincadeira::Travessura(Travessura::Surfe))),
+        Comando::CamaElastica => pingo.brincar(Some(Brincadeira::Travessura(Travessura::CamaElastica))),
+        Comando::Cabecada => pingo.brincar(Some(Brincadeira::Travessura(Travessura::Cabecada))),
     }
 }
 
@@ -487,6 +508,11 @@ mod testes {
         assert_eq!(ler("\"hackear\""), Some(Comando::Hackear));
         assert_eq!(ler("\"danca\""), Some(Comando::Danca));
         assert_eq!(ler("\"pega_pega\""), Some(Comando::PegaPega));
+        assert_eq!(ler("\"cama_elastica\""), Some(Comando::CamaElastica));
+        assert_eq!(ler("\"cabecada\""), Some(Comando::Cabecada));
+        assert_eq!(ler("\"surfe\""), Some(Comando::Surfe));
+        assert_eq!(ler("\"pescaria\""), Some(Comando::Pescaria));
+        assert_eq!(ler("\"chute\""), Some(Comando::Chute));
         assert_eq!(ler("\"aviao\""), Some(Comando::Aviao));
         assert_eq!(ler("{\"desligar\":{\"segundos\":5400}}"), Some(Comando::Desligar { segundos: 5400 }));
         assert_eq!(ler("\"nao_desligar\""), Some(Comando::NaoDesligar));
@@ -535,7 +561,23 @@ mod testes {
         ] {
             assert!(!precisa.so_do_pingo(), "{precisa:?}");
         }
-        for livre in [Piada, Danca, Guitarra, Selfie, Malabarismo, Brincar, Bolhas, Bola, Aviao, PegaPega] {
+        for livre in [
+            Piada,
+            Danca,
+            Guitarra,
+            Selfie,
+            Malabarismo,
+            Brincar,
+            Bolhas,
+            Bola,
+            Aviao,
+            PegaPega,
+            Pescaria,
+            Chute,
+            Surfe,
+            CamaElastica,
+            Cabecada,
+        ] {
             assert!(livre.so_do_pingo() && !livre.e_de_dev(), "{livre:?}");
         }
         for de_dev in [Porta { numero: 3000 }, Erro, Daily, Commits, Deploy, Sexta, Surto { qual: None }] {

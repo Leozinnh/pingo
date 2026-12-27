@@ -140,6 +140,11 @@ test("os comandos úteis", () => {
     bola: ["Ei Pingo, joga a bola!", "Ei Pingo, vamos jogar bola.", "Ei Pingo, bola!"],
     aviao: ["Ei Pingo, solta o aviãozinho.", "Ei Pingo, faz um avião de papel."],
     pega_pega: ["Ei Pingo, vamos brincar de pega-pega.", "Ei Pingo, pega pega!"],
+    pescaria: ["Ei Pingo, pesca o ponteiro!", "Ei Pingo, pesque o meu mouse.", "Ei Pingo, vamos brincar de pescaria.", "Ei Pingo, pesca o mause."],
+    chute: ["Ei Pingo, chuta o ponteiro!", "Ei Pingo, chute o mouse.", "Ei Pingo, dá um chute no ponteiro."],
+    surfe: ["Ei Pingo, surfa na janela!", "Ei Pingo, surfe!", "Ei Pingo, surfe em uma janela.", "Ei Pingo, vamos brincar de surfar."],
+    cama_elastica: ["Ei Pingo, pula na janela!", "Ei Pingo, cama elástica!", "Ei Pingo, pule em cima da janela.", "Ei Pingo, vamos brincar de cama elástica."],
+    cabecada: ["Ei Pingo, dá uma cabeçada!", "Ei Pingo, dê uma cabeçada na janela.", "Ei Pingo, bate a cabeça na janela."],
     brincar: ["Ei Pingo, vamos brincar!", "Ei Pingo, brinca comigo.", "Ei Pingo, quero jogar."],
   };
   for (const [comando, frases] of Object.entries(pedidos)) {
@@ -153,6 +158,8 @@ test("o que parece comando mas é para anotar, ou para nada", () => {
   espera("Ei Pingo, anota limpar o DNS do cliente.", "notas", { texto: "Limpar o DNS do cliente" });
   espera("Ei Pingo, me lembra de ver aula de dança.", "tarefas", { texto: "Ver aula de dança" });
   espera("Ei Pingo, me lembra de comprar uma bola.", "tarefas", { texto: "Comprar uma bola" });
+  espera("Ei Pingo, me lembra de marcar a pescaria.", "tarefas", { texto: "Marcar a pescaria" });
+  espera("Ei Pingo, adicione na lista de tarefas ver a aula de surfe.", "tarefas", { texto: "Ver a aula de surfe" });
   for (const frase of [
     "Limpa o cache do cliente.", "Apaga tudo.", "Limpa a pasta documentos.", "Não limpa o cache.",
     "Limpa meu cache e apaga os documentos.", "Apaga a lista de compras.", "Abra a porta.", "Hackeia o vizinho.", "Aceite tudo.", "Traga tudo.", "Acabe com tudo.",
@@ -178,7 +185,7 @@ test("comandos que o transcritor escreveu errado", () => {
     for (const frase of frases) assert.deepEqual(ouvir(`Ei Pingo, ${frase}.`), { comando }, frase);
   }
   for (const frase of [
-    "Como limpar a lixeira?", "Não esvazia a lixeira.", "Limpe a geladeira.", "Onde fica a lixeira?", "Abre a lixeira.", "Cadê minha lixeira?", "Limpa a mesa.", "Abre a janela.",
+    "Como limpar a lixeira?", "Não esvazia a lixeira.", "Limpe a geladeira.", "Onde fica a lixeira?", "Abre a lixeira.", "Cadê minha lixeira?", "Limpa a mesa.", "Abre a janela.", "Fecha a janela.", "Limpa a janela.", "Como se pesca?", "Chuta quantos anos eu tenho.", "Pula essa música.",
     "Como está o tempo?", "Me conta uma história.", "Qual a capital da França?", "Você gosta de mágica?", "Apaga a luz.", "Tudo bem?",
     "O que é um hacker?", "Como está a sua vida?", "Conta uma novidade.",
   ]) {

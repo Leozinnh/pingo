@@ -2,12 +2,11 @@
   max-width: 560px;
   margin: 0 auto;
   display: grid;
-  gap: 26px;
+  gap: 12px;
   padding-bottom: 8px;
 
-  section { display: grid; gap: 10px; min-width: 0; }
-  section + section { padding-top: 22px; border-top: 1px solid var(--linha); }
-  h2 { font: 600 16px/1.3 "Segoe UI Variable Display", "Segoe UI", sans-serif; }
+  section { display: grid; gap: 10px; min-width: 0; padding: 14px; border-radius: 14px; background: var(--painel); }
+  h2 { font: 700 17px/1.3 "Segoe UI Variable Display", "Segoe UI", sans-serif; }
   small { display: block; color: var(--texto-fraco); font-size: 13px; }
   time { flex: none; color: var(--texto-fraco); font-size: 13px; font-variant-numeric: tabular-nums; }
   .chave { margin: 0; }
@@ -20,7 +19,7 @@
   button { min-height: 38px; padding: 0 16px; border: 0; border-radius: 10px; background: rgb(255 255 255 / 10%); justify-self: start; }
   button:hover { background: rgb(255 255 255 / 18%); }
   .principal { background: var(--roxo); }
-  .principal:hover { background: #8b4ff5; }
+  .principal:hover { background: #8f5cf6; }
   .perigo { color: var(--alerta); }
   .so-icone { flex: none; width: 32px; min-height: 32px; padding: 0; color: var(--texto-fraco); background: none; .icone { font-size: 12px; } }
   .so-icone:hover { color: var(--texto); }
@@ -38,7 +37,7 @@
     overflow: hidden;
     overflow-wrap: anywhere;
   }
-  .copiados li:hover { background: rgb(183 170 222 / 18%); }
+  .copiados li:hover { background: rgb(169 177 216 / 18%); }
 
   .sites li { padding: 8px 4px 8px 12px; gap: 12px; }
   .quem { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -56,7 +55,7 @@
     padding: 6px 12px;
     border: 1px solid var(--contorno);
     border-radius: 10px;
-    background: #1d1438;
+    background: var(--fundo-baixo);
     font: inherit;
     color: inherit;
   }
@@ -65,8 +64,11 @@
   .discos { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
   .disco { justify-self: stretch; padding: 10px 14px 12px; text-align: left; }
   .disco strong { font-weight: 600; }
-  .barra { display: block; height: 4px; border-radius: 2px; background: linear-gradient(90deg, #a06bff, var(--azul)) no-repeat 0 / calc(var(--cheio) * 100%) 100%, var(--linha); }
+  .barra { display: block; height: 6px; border-radius: 3px; background: linear-gradient(var(--cor, var(--roxo)) 0 0) no-repeat 0 / calc(var(--cheio) * 100%) 100%, var(--linha); }
   .disco .barra { margin-top: 8px; }
+  .disco { --cor: var(--cabo); }
+  .disco[data-nivel="quase"] { --cor: var(--amarelo); }
+  .disco[data-nivel="cheio"] { --cor: var(--vermelho); small { color: var(--alerta); } }
 
   .resultado { display: grid; gap: 8px; min-width: 0; }
   .medindo { font-variant-numeric: tabular-nums; }
@@ -87,5 +89,5 @@
   .roupas :checked + span { background: var(--roxo); }
   .roupas :focus-visible + span { outline: 2px solid var(--azul); outline-offset: 2px; }
   .aniversario { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .aniversario span:first-child { flex: 1 1 130px; }
+  .aniversario span:first-child { flex: 1 1 100%; }
 }

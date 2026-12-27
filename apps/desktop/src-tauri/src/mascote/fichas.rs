@@ -89,6 +89,12 @@ pub enum Anim {
     Deploy,
     /// O notebook pega fogo, e ele apaga com o extintor.
     Incendio,
+    /// Pega a vara, arremessa a linha e recolhe aos trancos.
+    Pesca(Lado),
+    /// Chuta para a direita o que está na frente do pé.
+    Chute,
+    /// Equilibra-se na prancha, inclinando de um lado para o outro.
+    Surfe,
 }
 
 #[derive(Deserialize, Debug)]
@@ -98,6 +104,7 @@ pub struct Ponto {
 }
 
 /// O último quadro em que o que ele solta ainda está no sprite, e onde, a partir dos pés.
+/// Em `Pesca`, onde fica a ponta da vara em cada quadro; em `Chute`, onde o pé acerta.
 #[derive(Deserialize, Debug)]
 pub struct Solta {
     pub quadro: usize,
@@ -150,7 +157,7 @@ impl Anim {
     ];
 
     /// Só são abertas quando aparecem, e não ficam na memória depois.
-    pub const RARAS: [Anim; 41] = [
+    pub const RARAS: [Anim; 45] = [
         Anim::Falar(Lado::Esq),
         Anim::Falar(Lado::Dir),
         Anim::FalarSentado(Lado::Esq),
@@ -192,6 +199,10 @@ impl Anim {
         Anim::Lupa,
         Anim::Deploy,
         Anim::Incendio,
+        Anim::Pesca(Lado::Esq),
+        Anim::Pesca(Lado::Dir),
+        Anim::Chute,
+        Anim::Surfe,
     ];
 
     /// Os que respondem a um clique, e por isso não podem demorar.
@@ -266,6 +277,10 @@ impl Anim {
             Anim::Lupa => "lupa",
             Anim::Deploy => "deploy",
             Anim::Incendio => "incendio",
+            Anim::Pesca(Lado::Esq) => "pesca-esq",
+            Anim::Pesca(Lado::Dir) => "pesca-dir",
+            Anim::Chute => "chute",
+            Anim::Surfe => "surfe",
         }
     }
 

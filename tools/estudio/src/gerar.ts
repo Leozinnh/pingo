@@ -138,6 +138,9 @@ function gerar(nome: string, a: Animacao, giro: number) {
 /** Um quadro inteiro, para comparar com e sem a roupa. */
 const lidos = (g: CanvasRenderingContext2D) => g.getImageData(0, 0, L, A);
 
+/** As primeiras saem com mais qualidade; as outras têm mais cores e detalhes, e pesariam demais. */
+const PRIMEIRAS: Roupa[] = ['natal', 'junina', 'aniversario'];
+
 /**
  * Uma roupa em uma animação: só o que muda em relação ao sprite normal, que não é refeito.
  * Na folha da roupa, transparente é "fica como está", e opacidade 1 (de 255) é "apague".
@@ -145,20 +148,23 @@ const lidos = (g: CanvasRenderingContext2D) => g.getImageData(0, 0, L, A);
  */
 function gerarRoupa(nome: string, a: Animacao, giro: number, roupa: Roupa, ancora: { x: number; y: number }) {
   pingo.giro.rotation.y = giro;
+  const leve = !PRIMEIRAS.includes(roupa), muda = leve ? 14 : 7;
   const quadros: { base: HTMLCanvasElement; led: HTMLCanvasElement }[] = [];
   const caixa: Caixa = { x0: L, y0: A, x1: 0, y1: 0 };
   for (let i = 0; i < a.quadros; i++) {
     a.pose(pingo, fase(a, i));
     vestirRoupa(pingo, null);
     const antes = lidos(renderizarBase().g).data;
-    vestirRoupa(pingo, roupa);
+    vestirRoupa(pingo, roupa, { u: fase(a, i), segundos: a.quadros / a.fps });
     const base = renderizarBase(), led = renderizarLeds(base.c);
     const depois = lidos(base.g), d = depois.data, luz = lidos(led.g), m = luz.data;
     for (let k = 0; k < d.length; k += 4) {
       const alfa = d[k + 3], era = antes[k + 3];
-      const mudou = Math.abs(alfa - era) > 3 || (alfa > 3 && [0, 1, 2].some(c => Math.abs(d[k + c] - antes[k + c]) > 7));
+      const mudou = Math.abs(alfa - era) > 3 || (alfa > 3 && [0, 1, 2].some(c => Math.abs(d[k + c] - antes[k + c]) > muda));
       if (!mudou) d[k] = d[k + 1] = d[k + 2] = d[k + 3] = m[k] = m[k + 1] = m[k + 2] = 0;
       else if (alfa < 2) { d[k] = d[k + 1] = d[k + 2] = 0; d[k + 3] = 1; }
+      // a transparência é guardada sem perda: em 16 tons o vidro da taça pesa bem menos, e não se vê
+      else if (leve) d[k + 3] = Math.max(17, Math.round(alfa / 17) * 17);
       if (!mudou) continue;
       const x = (k / 4) % L, y = Math.floor(k / 4 / L);
       if (x < caixa.x0) caixa.x0 = x;
@@ -178,7 +184,7 @@ function gerarRoupa(nome: string, a: Animacao, giro: number, roupa: Roupa, ancor
     const folha = tela(colunas * l, Math.ceil(a.quadros / colunas) * h);
     if (camada === 'led') { folha.g.fillStyle = '#000'; folha.g.fillRect(0, 0, folha.c.width, folha.c.height); }
     quadros.forEach((q, i) => folha.g.drawImage(q[camada], x0, y0, l, h, (i % colunas) * l, Math.floor(i / colunas) * h, l, h));
-    return folha.c.toDataURL('image/webp', camada === 'led' ? 0.7 : 0.74).split(',')[1];
+    return folha.c.toDataURL('image/webp', camada === 'led' ? 0.7 : leve ? 0.2 : 0.74).split(',')[1];
   });
   // o mesmo ponto do chão, visto nos dois recortes, diz onde um cai no outro
   const anc = projetar(camera, 0, 0, 0);

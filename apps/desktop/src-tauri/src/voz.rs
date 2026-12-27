@@ -58,6 +58,8 @@ pub enum Fala {
     Madrugada,
     Internet,
     Sextou,
+    /// Só o balão, sem voz.
+    Nenhuma,
 }
 
 impl Fala {
@@ -101,6 +103,7 @@ impl Fala {
             Fala::Madrugada => include_bytes!("../sons/madrugada.wav"),
             Fala::Internet => include_bytes!("../sons/internet.wav"),
             Fala::Sextou => include_bytes!("../sons/sextou.wav"),
+            Fala::Nenhuma => &[],
         }
     }
 }
@@ -135,7 +138,7 @@ fn duracao(som: &[u8]) -> Duration {
 }
 
 fn tocar(fala: Fala, como: SND_FLAGS) {
-    if !LIGADA.load(Ordering::Relaxed) {
+    if fala == Fala::Nenhuma || !LIGADA.load(Ordering::Relaxed) {
         return;
     }
     *ATE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now() + duracao(fala.som()));

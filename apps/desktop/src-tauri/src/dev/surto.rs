@@ -42,7 +42,7 @@ pub enum Surto {
     Madrugada,
     /// Um `npm install` sem fim.
     Internet,
-    /// Sexta, depois das 18h.
+    /// Sexta, depois das 16:30.
     Sextou,
 }
 
@@ -192,7 +192,8 @@ impl Surto {
     /// Quanto tempo depois do último surto este já pode vir.
     fn folego(self) -> Duration {
         Duration::from_secs(match self {
-            Surto::Segredo => 20,
+            // O conserto costuma vir logo depois do "de novo", e é o final feliz dele.
+            Surto::Segredo | Surto::Compilou => 20,
             Surto::Forca => 4 * 60,
             _ => 10 * 60,
         })
@@ -340,7 +341,7 @@ impl Surto {
             Surto::Sextou => (
                 &SEXTOU,
                 "SEXTOU!!!".into(),
-                com(hora >= 18, format!("SÃO {hora}:{minuto:02}"), "ACABOU A SEMANA"),
+                com((hora, minuto) >= (16, 30), format!("SÃO {hora}:{minuto:02}"), "ACABOU A SEMANA"),
                 &[
                     "FECHA ESSE NOTEBOOK!",
                     "O QUE QUEBROU, QUEBROU",
@@ -423,8 +424,11 @@ impl Vistos {
     }
 
     /// Uma vez por sexta, no fim do expediente.
-    pub fn sextou(&mut self, dia: i64, (semana, hora, _): (i64, i64, i64)) -> bool {
-        semana == 5 && (18..21).contains(&hora) && std::mem::replace(&mut self.sextou, dia) != dia
+    pub fn sextou(&mut self, dia: i64, (semana, hora, minuto): (i64, i64, i64)) -> bool {
+        let hora = hora * 60 + minuto;
+        semana == 5
+            && (16 * 60 + 30..21 * 60).contains(&hora)
+            && std::mem::replace(&mut self.sextou, dia) != dia
     }
 }
 
@@ -465,8 +469,8 @@ mod testes {
         let mut v = Vistos::default();
         assert!(!v.madrugada(100, 1) && v.madrugada(100, 3) && !v.madrugada(100, 4));
         assert!(v.madrugada(101, 2) && !v.madrugada(102, 5));
-        assert!(!v.sextou(100, (5, 17, 59)) && v.sextou(100, (5, 18, 0)) && !v.sextou(100, (5, 20, 0)));
-        assert!(!v.sextou(101, (6, 19, 0)));
+        assert!(!v.sextou(100, (5, 16, 29)) && v.sextou(100, (5, 16, 30)) && !v.sextou(100, (5, 20, 59)));
+        assert!(!v.sextou(101, (6, 19, 0)) && !v.sextou(101, (5, 21, 0)) && v.sextou(101, (5, 17, 0)));
     }
 
     #[test]

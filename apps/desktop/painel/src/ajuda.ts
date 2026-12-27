@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { avisar } from "./avisos";
 import { dicaPadrao } from "./casca";
-import { el } from "./dom";
+import { el, icone } from "./dom";
 
 type Situacao = "ligado" | "desligado" | "ocupado";
 
@@ -80,7 +80,9 @@ janela.append(
 janela.onclick = (e) => {
   if (e.target === janela) janela.close();
 };
-document.querySelector<HTMLElement>("#abrir-ajuda")!.onclick = abrirAjuda;
+const abridor = document.querySelector<HTMLElement>("#abrir-ajuda")!;
+abridor.append(icone("teclado"), el("span", { textContent: "Atalhos" }));
+abridor.onclick = abrirAjuda;
 
 export function abrirAjuda() {
   if (!janela.open) janela.showModal();

@@ -13,6 +13,8 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::agenda::contas::{self, AJUSTE_DO_RELOGIO, Compromisso, Data, Repetir};
+use crate::postit::juntar::juntar;
+use crate::postit::{Cor, Lugar, Nota};
 
 /// Uma linha de uma tabela, como o painel a recebe e envia.
 pub type Registro = Map<String, Value>;
@@ -92,6 +94,18 @@ const MIGRACOES: &[&str] = &[
         UPDATE compromissos SET avisado_ate = new.alterado_em WHERE id = new.id;
     END;
 ",
+    "
+    -- Onde a nota aparece: só no Pingo, na área de trabalho ou por cima de tudo.
+    ALTER TABLE notas ADD COLUMN lugar TEXT NOT NULL DEFAULT 'app'
+        CHECK (lugar IN ('app', 'area', 'tela'));
+    ALTER TABLE notas ADD COLUMN cor TEXT NOT NULL DEFAULT 'amarelo'
+        CHECK (cor IN ('amarelo', 'rosa', 'verde', 'azul', 'laranja', 'roxo'));
+    -- O canto do papel na tela, em pixels, e o tamanho dele a 100%. São do post-it, e não do painel.
+    ALTER TABLE notas ADD COLUMN postit_x INTEGER;
+    ALTER TABLE notas ADD COLUMN postit_y INTEGER;
+    ALTER TABLE notas ADD COLUMN postit_l INTEGER;
+    ALTER TABLE notas ADD COLUMN postit_a INTEGER;
+",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
@@ -120,7 +134,7 @@ impl Tipo {
             Tipo::Desejos => {
                 ("desejos", &["texto", "centavos", "link", "prioridade", "ordem", "realizado_em"])
             }
-            Tipo::Notas => ("notas", &["texto", "fixada"]),
+            Tipo::Notas => ("notas", &["texto", "fixada", "lugar", "cor"]),
             Tipo::Compromissos => ("compromissos", &["texto", "dia", "hora", "repetir", "avisos"]),
         }
     }
@@ -209,25 +223,108 @@ impl Banco {
 
     /// Cria os registros novos e atualiza os que já existem: ou todos, ou nenhum.
     pub fn salvar(&mut self, tipo: Tipo, registros: &[Registro]) -> Resultado<()> {
-        let (tabela, colunas) = tipo.tabela();
-        let trocas: String = colunas.iter().map(|c| format!("{c} = excluded.{c}, ")).collect();
-        let sql = format!(
-            "INSERT INTO {tabela} (id, criado_em, alterado_em, {}) VALUES (?1, ?2, ?2{})
-             ON CONFLICT (id) DO UPDATE SET {trocas} alterado_em = excluded.alterado_em",
-            colunas.join(", "),
-            (3..colunas.len() + 3).map(|n| format!(", ?{n}")).collect::<String>(),
-        );
-        let agora = Valor::Integer(agora());
         let transacao = self.0.transaction()?;
-        {
-            let mut comando = transacao.prepare(&sql)?;
-            for registro in registros {
-                let valores = colunas.iter().map(|c| para_sql(registro.get(*c)));
-                let id = para_sql(registro.get("id"));
-                comando.execute(params_from_iter([id, agora.clone()].into_iter().chain(valores)))?;
+        gravar(&transacao, tipo, registros)?;
+        Ok(transacao.commit()?)
+    }
+
+    /// O mesmo, para as notas, que também mudam nos post-its. Em `base` vem a nota como o painel a
+    /// conhecia: o que ele não mudou fica como está no arquivo, e o texto dos dois é juntado.
+    /// Devolve as que ficaram diferentes do que o painel mandou.
+    pub fn salvar_notas(&mut self, mut registros: Vec<Registro>) -> Resultado<Vec<String>> {
+        let colunas = Tipo::Notas.tabela().1;
+        let sql = format!("SELECT {} FROM notas WHERE id = ?1", colunas.join(", "));
+        let mut juntadas = Vec::new();
+        // Lê e grava: sem isto, o post-it poderia gravar no meio.
+        let transacao = self.0.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        for registro in &mut registros {
+            let Some(Value::Object(base)) = registro.remove("base") else { continue };
+            let Some(id) = registro.get("id").and_then(Value::as_str).map(str::to_owned) else { continue };
+            let no_arquivo = transacao
+                .query_row(&sql, [&id], |linha| {
+                    let valores = colunas.iter().enumerate();
+                    valores
+                        .map(|(i, _)| Ok(para_json(linha.get_ref(i)?)))
+                        .collect::<rusqlite::Result<Vec<_>>>()
+                })
+                .optional()?;
+            let Some(no_arquivo) = no_arquivo else { continue };
+            let mut mudou = false;
+            for (coluna, atual) in colunas.iter().zip(no_arquivo) {
+                let (Some(antes), Some(novo)) = (base.get(*coluna), registro.get(*coluna)) else { continue };
+                let fica = match (antes, novo, &atual) {
+                    (Value::String(antes), Value::String(novo), Value::String(atual))
+                        if *coluna == "texto" =>
+                    {
+                        juntar(antes, novo, atual).into()
+                    }
+                    _ if antes == novo => atual,
+                    _ => novo.clone(),
+                };
+                mudou |= fica != *novo;
+                registro.insert(coluna.to_string(), fica);
+            }
+            if mudou {
+                juntadas.push(id);
             }
         }
-        Ok(transacao.commit()?)
+        gravar(&transacao, Tipo::Notas, &registros)?;
+        transacao.commit()?;
+        Ok(juntadas)
+    }
+
+    /// As notas que têm post-it, da mais antiga à mais nova.
+    pub fn postits(&self) -> Resultado<Vec<Nota>> {
+        let mut consulta = self.0.prepare(
+            "SELECT id, texto, lugar, cor, postit_x, postit_y, postit_l, postit_a FROM notas
+             WHERE lugar <> 'app' AND apagado_em IS NULL ORDER BY criado_em, id",
+        )?;
+        let linhas = consulta.query_map([], |l| {
+            Ok(Nota {
+                id: l.get(0)?,
+                texto: l.get(1)?,
+                lugar: Lugar::ler(&l.get::<_, String>(2)?),
+                cor: Cor::ler(&l.get::<_, String>(3)?),
+                canto: l.get::<_, Option<i32>>(4)?.zip(l.get(5)?),
+                tamanho: l.get::<_, Option<i32>>(6)?.zip(l.get(7)?),
+            })
+        })?;
+        Ok(linhas.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    /// Grava o que foi escrito no post-it, juntando com o que o painel tenha escrito desde `base`.
+    /// Devolve o texto que ficou.
+    pub fn escrever_nota(&mut self, id: &str, base: &str, texto: &str) -> Resultado<String> {
+        let transacao = self.0.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let atual: Option<String> =
+            transacao.query_row("SELECT texto FROM notas WHERE id = ?1", [id], |l| l.get(0)).optional()?;
+        let Some(atual) = atual else { return Ok(texto.into()) };
+        let fica = juntar(base, texto, &atual);
+        if fica != atual {
+            transacao.execute(
+                "UPDATE notas SET texto = ?2, alterado_em = ?3 WHERE id = ?1",
+                (id, &fica, agora()),
+            )?;
+        }
+        transacao.commit()?;
+        Ok(fica)
+    }
+
+    pub fn mudar_postit(&mut self, id: &str, lugar: Lugar, cor: Cor) -> Resultado<()> {
+        self.0.execute(
+            "UPDATE notas SET lugar = ?2, cor = ?3, alterado_em = ?4 WHERE id = ?1",
+            (id, lugar.nome(), cor.nome(), agora()),
+        )?;
+        Ok(())
+    }
+
+    /// Onde o post-it ficou. Não muda a data da nota: arrastar o papel não é escrever nele.
+    pub fn guardar_postit(&mut self, id: &str, canto: (i32, i32), tamanho: (i32, i32)) -> Resultado<()> {
+        self.0.execute(
+            "UPDATE notas SET postit_x = ?2, postit_y = ?3, postit_l = ?4, postit_a = ?5 WHERE id = ?1",
+            (id, canto.0, canto.1, tamanho.0, tamanho.1),
+        )?;
+        Ok(())
     }
 
     /// Marca como apagados, ou desfaz isso.
@@ -307,6 +404,25 @@ impl Banco {
         }
         Ok(transacao.commit()?)
     }
+}
+
+fn gravar(conexao: &Connection, tipo: Tipo, registros: &[Registro]) -> Resultado<()> {
+    let (tabela, colunas) = tipo.tabela();
+    let trocas: String = colunas.iter().map(|c| format!("{c} = excluded.{c}, ")).collect();
+    let sql = format!(
+        "INSERT INTO {tabela} (id, criado_em, alterado_em, {}) VALUES (?1, ?2, ?2{})
+         ON CONFLICT (id) DO UPDATE SET {trocas} alterado_em = excluded.alterado_em",
+        colunas.join(", "),
+        (3..colunas.len() + 3).map(|n| format!(", ?{n}")).collect::<String>(),
+    );
+    let agora = Valor::Integer(agora());
+    let mut comando = conexao.prepare(&sql)?;
+    for registro in registros {
+        let valores = colunas.iter().map(|c| para_sql(registro.get(*c)));
+        let id = para_sql(registro.get("id"));
+        comando.execute(params_from_iter([id, agora.clone()].into_iter().chain(valores)))?;
+    }
+    Ok(())
 }
 
 /// Aplica as migrações que faltam. Se uma falhar, o arquivo fica como estava antes dela.
@@ -475,7 +591,8 @@ mod testes {
         let desejo = json!({ "id": "d", "texto": "teclado", "centavos": 35000,
                              "link": "https://exemplo.com/a?b=c", "prioridade": 2, "ordem": 1.0,
                              "realizado_em": null });
-        let nota = json!({ "id": "n", "texto": "linha 1\nlinha 2", "fixada": 1 });
+        let nota = json!({ "id": "n", "texto": "linha 1\nlinha 2", "fixada": 1, "lugar": "tela",
+                           "cor": "roxo" });
         for (tipo, valor) in [(Tipo::Compras, &compra), (Tipo::Desejos, &desejo), (Tipo::Notas, &nota)] {
             banco.salvar(tipo, &[registro(valor.clone())]).unwrap();
         }
@@ -542,6 +659,91 @@ mod testes {
         let banco = pasta.abrir();
         assert_eq!(textos(&banco), ["A"]);
         assert_eq!(banco.ler().unwrap()["compromissos"], json!([]));
+    }
+
+    #[test]
+    fn notas_de_antes_ficam_so_no_app_e_amarelas() {
+        let pasta = Pasta::nova("sem-postit");
+        std::fs::create_dir_all(&pasta.0).unwrap();
+        let mut antigo = Connection::open(pasta.arquivo()).unwrap();
+        migrar(&mut antigo, &MIGRACOES[..2]).unwrap();
+        antigo
+            .execute(
+                "INSERT INTO notas (id, texto, fixada, criado_em, alterado_em) VALUES ('n', 'ideia', 1, 1, 7)",
+                [],
+            )
+            .unwrap();
+        drop(antigo);
+        let banco = pasta.abrir();
+        let nota = json!({ "id": "n", "alterado_em": 7, "texto": "ideia", "fixada": 1, "lugar": "app",
+                           "cor": "amarelo" });
+        assert_eq!(banco.ler().unwrap()["notas"], json!([nota]));
+        assert!(banco.postits().unwrap().is_empty());
+    }
+
+    fn nota(texto: &str, lugar: &str, cor: &str) -> Value {
+        json!({ "id": "n", "texto": texto, "fixada": 0, "lugar": lugar, "cor": cor })
+    }
+
+    #[test]
+    fn postit_guarda_lugar_cor_e_posicao_e_some_e_volta_com_a_nota() {
+        let pasta = Pasta::nova("postit");
+        let mut banco = pasta.abrir();
+        banco.salvar(Tipo::Notas, &[registro(nota("oi", "area", "rosa"))]).unwrap();
+        let lido = banco.postits().unwrap().remove(0);
+        assert_eq!((lido.lugar, lido.cor), (Lugar::Area, Cor::Rosa));
+        assert_eq!((lido.canto, lido.tamanho), (None, None));
+
+        banco.guardar_postit("n", (-1200, 40), (230, 260)).unwrap();
+        banco.mudar_postit("n", Lugar::Tela, Cor::Azul).unwrap();
+        // O painel grava a nota inteira, e a posição continua.
+        banco.salvar(Tipo::Notas, &[registro(nota("oi, oi", "tela", "azul"))]).unwrap();
+        let lido = banco.postits().unwrap().remove(0);
+        assert_eq!((lido.texto.as_str(), lido.lugar, lido.cor), ("oi, oi", Lugar::Tela, Cor::Azul));
+        assert_eq!((lido.canto, lido.tamanho), (Some((-1200, 40)), Some((230, 260))));
+
+        banco.apagar(Tipo::Notas, &["n".into()], true).unwrap();
+        assert!(banco.postits().unwrap().is_empty());
+        banco.apagar(Tipo::Notas, &["n".into()], false).unwrap();
+        assert_eq!(banco.postits().unwrap()[0].canto, Some((-1200, 40)));
+        // Tirar da tela não apaga: ela só volta a ficar no aplicativo.
+        banco.mudar_postit("n", Lugar::App, Cor::Azul).unwrap();
+        assert!(banco.postits().unwrap().is_empty());
+        assert_eq!(banco.ler().unwrap()["notas"][0]["texto"], "oi, oi");
+    }
+
+    #[test]
+    fn painel_e_postit_nao_apagam_o_que_o_outro_escreveu() {
+        let pasta = Pasta::nova("dois-lados");
+        let mut banco = pasta.abrir();
+        let com_base = |novo: Value, base: Value| {
+            let mut novo = registro(novo);
+            novo.insert("base".into(), base);
+            vec![novo]
+        };
+        let primeira = nota("leite", "tela", "amarelo");
+        assert!(banco.salvar_notas(vec![registro(primeira.clone())]).unwrap().is_empty());
+        // O post-it muda o texto e a cor; o painel, sem saber, escreve mais uma linha.
+        assert_eq!(banco.escrever_nota("n", "leite", "comprar leite").unwrap(), "comprar leite");
+        banco.mudar_postit("n", Lugar::Tela, Cor::Verde).unwrap();
+        let do_painel = nota("leite\npão", "tela", "amarelo");
+        assert_eq!(banco.salvar_notas(com_base(do_painel, primeira)).unwrap(), ["n"]);
+        let lida = |banco: &Banco| banco.ler().unwrap()["notas"][0].clone();
+        assert_eq!(
+            (&lida(&banco)["texto"], &lida(&banco)["cor"]),
+            (&json!("comprar leite\npão"), &json!("verde"))
+        );
+        // E o contrário: o post-it ainda não sabia do pão.
+        assert_eq!(
+            banco.escrever_nota("n", "comprar leite", "comprar leite e café").unwrap(),
+            "comprar leite e café\npão"
+        );
+        // Sem ninguém no meio, vale o que o painel mandou.
+        let base = lida(&banco);
+        let sozinho = nota("só isto", "app", "verde");
+        assert!(banco.salvar_notas(com_base(sozinho, base)).unwrap().is_empty());
+        assert_eq!((&lida(&banco)["texto"], &lida(&banco)["lugar"]), (&json!("só isto"), &json!("app")));
+        assert!(banco.salvar_notas(vec![registro(nota("x", "parede", "verde"))]).is_err());
     }
 
     fn compromisso(dia: &str, hora: Value, avisos: i64) -> Registro {
