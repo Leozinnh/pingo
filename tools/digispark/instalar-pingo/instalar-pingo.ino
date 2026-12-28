@@ -30,6 +30,8 @@ void digitar(const char *texto) {
 
 void setup() {
   pinMode(LED, OUTPUT);
+  // Luz acesa e FIXA enquanto trabalha: "espere, ainda estou digitando. Não tire a placa".
+  digitalWrite(LED, HIGH);
   // Na primeira vez o Windows demora um pouco para reconhecer o teclado novo.
   DigiKeyboard.delay(3000);
   DigiKeyboard.sendKeyStroke(0);
@@ -40,10 +42,11 @@ void setup() {
   DigiKeyboard.sendKeyStroke(KEY_ENTER);
 }
 
-// Já digitou: só pisca, para avisar que pode ser tirado.
+// Já digitou e apertou Enter. A partir daqui a luz PISCA sem parar: "pronto, pode tirar a placa".
+// A instalação segue sozinha no computador; o Pingo abrindo na tela é o aviso de que terminou.
 void loop() {
   digitalWrite(LED, HIGH);
-  DigiKeyboard.delay(150);
+  DigiKeyboard.delay(300);
   digitalWrite(LED, LOW);
-  DigiKeyboard.delay(850);
+  DigiKeyboard.delay(300);
 }

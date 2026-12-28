@@ -479,6 +479,7 @@ mod testes {
     }
 
     #[test]
+    #[cfg(debug_assertions)]
     fn le_o_env_do_projeto() {
         let texto = "# comentário\nOUTRA=1\nDEEPSEEK_API_KEY = \"sk-x\"\r\n";
         assert_eq!(do_env(texto, "DEEPSEEK_API_KEY").as_deref(), Some("sk-x"));

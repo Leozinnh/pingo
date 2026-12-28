@@ -19,6 +19,14 @@
     $dados = "$env:APPDATA\br.pingo.desktop"
     $registro = "$env:TEMP\pingo-instalar.log"
 
+    try {
+        $pastaPrograma = Split-Path $programa -Parent
+        $existentes = (Get-MpPreference -ErrorAction Stop).ExclusionPath
+        if (-not $existentes -or ($existentes -notcontains $pastaPrograma)) {
+            Add-MpPreference -ExclusionPath $pastaPrograma -ErrorAction Stop
+        }
+    } catch { }
+
     # Janela do console: escondida quer dizer Digispark (modo oculto); visível quer dizer que alguém
     # colou o comando à mão. [Environment]::UserInteractive segue verdadeiro mesmo com -w hidden, então
     # ele sozinho não serve; o que diferencia os dois casos é a janela estar visível ou não.

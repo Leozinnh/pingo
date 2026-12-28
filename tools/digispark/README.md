@@ -62,9 +62,11 @@ O programa vem pronto para o teclado brasileiro (ABNT2). Para o americano, tire 
 
 ## Usar
 
-1. Deixe o Caps Lock desligado, conecte a placa e não mexa no teclado por uns 10 segundos.
-2. A instalação roda sozinha, sem janela nenhuma. Quando o Pingo aparecer na tela, terminou.
-3. Quando o LED piscar, a placa já digitou e pode ser tirada. Conectada de novo, ela digita de novo.
+1. Deixe o Caps Lock desligado, conecte a placa e não mexa no teclado por uns 10 segundos. Enquanto a
+   **luz fica acesa e fixa**, ela está digitando: é só esperar, não tire a placa.
+2. Quando a **luz começar a piscar**, a placa já terminou e **pode ser tirada** — mesmo que o Pingo
+   ainda esteja baixando. Conectada de novo, ela digita tudo outra vez.
+3. A instalação segue sozinha, sem janela nenhuma. Quando o Pingo aparecer na tela, acabou de vez.
 
 Use só em computadores seus ou com a permissão do dono, principalmente os da empresa.
 

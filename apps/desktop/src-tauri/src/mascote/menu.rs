@@ -460,6 +460,8 @@ struct Menu {
     /// O monitor, sem a barra de tarefas.
     util: RECT,
     tela: Tela,
+    /// O fundo fixo (sombra, cabeçalho, títulos): só muda ao trocar de página, não com o mouse.
+    fundo: Vec<u8>,
     /// O painel pronto, sem a linha de luz, que muda a cada quadro.
     pronto: Vec<u8>,
     fontes: Fontes,
@@ -502,7 +504,7 @@ pub fn abrir(dono: HWND, onde: POINT, vista: Vista) {
     let hwnd = menu.hwnd;
     MENU.set(Some(menu));
     com_menu(|m| {
-        m.redesenhar();
+        m.refazer_tudo();
         m.mostrar();
     });
     unsafe {
@@ -518,7 +520,7 @@ pub fn atualizar(vista: Vista) {
         if m.vista != vista {
             m.vista = vista;
             m.arrumar();
-            m.redesenhar();
+            m.refazer_tudo();
             m.mostrar();
         }
     });
@@ -591,6 +593,7 @@ unsafe fn criar(dono: HWND, antes: HWND, onde: POINT, vista: Vista) -> Result<Me
             util: info.rcWork,
             canto: posicionar(onde, tamanho, px(SOMBRA), info.rcWork),
             tela,
+            fundo: Vec::new(),
             pronto: Vec::new(),
             fontes: Fontes::novas(escala),
             foco: None,
@@ -669,7 +672,7 @@ impl Menu {
         self.arrumar();
         // Pelo teclado, já aponta para a primeira linha.
         self.foco = (!self.foco_do_mouse).then_some(0);
-        self.redesenhar();
+        self.refazer_tudo();
         self.mostrar();
     }
 
@@ -751,8 +754,10 @@ impl Menu {
         Area { x: SOMBRA, y: SOMBRA, l: LARGURA, a: self.desenho.altura - 2.0 * SOMBRA }
     }
 
-    /// Refaz o painel. Só acontece quando algo muda; a linha de luz fica com `mostrar`.
-    fn redesenhar(&mut self) {
+    /// Refaz o fundo fixo — sombra, painel, cabeçalho, títulos e a linha divisória — e o guarda em
+    /// `fundo`. Caro (a sombra é pixel a pixel), mas só roda ao abrir ou ao trocar de página, nunca
+    /// quando o mouse passa pelas opções.
+    fn montar_fundo(&mut self) {
         let painel = self.painel();
         let mut p = Pincel { tela: &mut self.tela, escala: self.escala };
         p.tela.pixels().fill(0);
@@ -785,6 +790,22 @@ impl Menu {
         unsafe { SetTextCharacterExtra(p.tela.dc, 0) };
         let linha = Area { x: SOMBRA + 20.0, y: self.desenho.divisoria, l: LARGURA - 40.0, a: 1.0 };
         p.caixa(linha, 0.0, CONTORNO, CONTORNO, 0.45);
+
+        self.fundo.clear();
+        self.fundo.extend_from_slice(self.tela.pixels());
+    }
+
+    /// O fundo e, por cima, os itens. Ao abrir e ao trocar de página.
+    fn refazer_tudo(&mut self) {
+        self.montar_fundo();
+        self.redesenhar();
+    }
+
+    /// Redesenha só os itens, sobre o fundo já pronto. É o caminho do mouse, por isso é barato:
+    /// nada de sombra nem de rosto de novo.
+    fn redesenhar(&mut self) {
+        self.tela.pixels().copy_from_slice(&self.fundo);
+        let mut p = Pincel { tela: &mut self.tela, escala: self.escala };
 
         for (i, item) in self.desenho.itens.iter().enumerate() {
             let focado = self.foco == Some(i);
@@ -1071,7 +1092,7 @@ mod testes {
         let pasta = std::path::PathBuf::from(std::env::var("PINGO_FOTOS").unwrap());
         let vista = Vista { inicio: true, novidade: true, pomodoro: Some("24:10".into()), ..vista() };
         let mut menu = unsafe { criar(HWND::default(), HWND::default(), POINT::default(), vista) }.unwrap();
-        menu.redesenhar();
+        menu.refazer_tudo();
         menu.tela.salvar(&pasta.join("menu.bmp"));
         menu.virar(Pagina::Comandos);
         menu.tela.salvar(&pasta.join("menu-comandos.bmp"));
@@ -1083,6 +1104,33 @@ mod testes {
         menu.tela.salvar(&pasta.join("menu-dev.bmp"));
         menu.virar(Pagina::Ajustes);
         menu.tela.salvar(&pasta.join("menu-ajustes.bmp"));
+        unsafe {
+            let _ = DestroyWindow(menu.hwnd);
+        }
+    }
+
+    /// Quanto custa passar o mouse pelas opções, em todas as páginas.
+    #[test]
+    #[ignore = "mede o tempo"]
+    fn peso_do_mouse() {
+        let mut menu = unsafe { criar(HWND::default(), HWND::default(), POINT::default(), vista()) }.unwrap();
+        for pagina in [Pagina::Principal, Pagina::Comandos, Pagina::Ajustes] {
+            let inicio = Instant::now();
+            menu.virar(pagina);
+            let virar = inicio.elapsed().as_secs_f64() * 1000.0;
+            let (voltas, itens) = (10, menu.desenho.itens.len());
+            let inicio = Instant::now();
+            for i in 0..voltas * itens {
+                menu.focar(Some(i % itens));
+            }
+            let trocar = inicio.elapsed().as_secs_f64() * 1000.0 / (voltas * itens) as f64;
+            let inicio = Instant::now();
+            for _ in 0..100 {
+                menu.mostrar();
+            }
+            let luz = inicio.elapsed().as_secs_f64() * 10.0;
+            println!("{pagina:?}: abrir {virar:.2} ms, trocar de opção {trocar:.3} ms, luz {luz:.3} ms");
+        }
         unsafe {
             let _ = DestroyWindow(menu.hwnd);
         }

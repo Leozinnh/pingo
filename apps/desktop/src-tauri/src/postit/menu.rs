@@ -98,6 +98,8 @@ struct Menu {
     foco: Option<usize>,
     /// Texto, título e ícone.
     fontes: [HFONT; 3],
+    /// O fundo fixo (sombra, títulos): desenhado uma vez, não a cada passada do mouse.
+    fundo: Vec<u8>,
 }
 
 thread_local! {
@@ -187,13 +189,15 @@ unsafe fn criar(id: String, antes: HWND, desenho: Desenho, onde: POINT) -> Resul
             fonte(11.0 * escala, 600, w!("Segoe UI")),
             fonte(15.0 * escala, 400, w!("Segoe MDL2 Assets")),
         ];
-        Ok(Menu { hwnd, antes, id, desenho, escala, canto, tela, foco: None, fontes })
+        Ok(Menu { hwnd, antes, id, desenho, escala, canto, tela, foco: None, fontes, fundo: Vec::new() })
     }
 }
 
 impl Menu {
-    fn mostrar(&mut self) {
-        let [texto, titulo, icones] = self.fontes;
+    /// O fundo fixo da nota — sombra, painel, títulos e a divisória. Caro (a sombra é pixel a
+    /// pixel), mas só roda uma vez; o mouse não passa por aqui.
+    fn montar_fundo(&mut self) {
+        let [_, titulo, _] = self.fontes;
         let painel = Area { x: SOMBRA, y: SOMBRA, l: LARGURA, a: self.desenho.altura - 2.0 * SOMBRA };
         let mut p = Pincel { tela: &mut self.tela, escala: self.escala };
         p.tela.pixels().fill(0);
@@ -211,6 +215,17 @@ impl Menu {
         }
         let linha = Area { x: SOMBRA + 16.0, y: self.desenho.divisoria, l: LARGURA - 32.0, a: 1.0 };
         p.caixa(linha, 0.0, CONTORNO, CONTORNO, 0.45);
+        self.fundo.clear();
+        self.fundo.extend_from_slice(self.tela.pixels());
+    }
+
+    fn mostrar(&mut self) {
+        if self.fundo.is_empty() {
+            self.montar_fundo();
+        }
+        self.tela.pixels().copy_from_slice(&self.fundo);
+        let [texto, _, icones] = self.fontes;
+        let mut p = Pincel { tela: &mut self.tela, escala: self.escala };
         for (i, item) in self.desenho.itens.iter().enumerate() {
             let focado = self.foco == Some(i);
             let fundo = item.area.encolher(1.0, 1.0);
