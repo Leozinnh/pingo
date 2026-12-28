@@ -90,9 +90,22 @@
                 throw 'O arquivo que veio não é o instalador do Pingo.'
             }
 
+            # Primeiro tenta silencioso (sem janela nenhuma).
             if (-not $oculto) { Write-Host '  Instalando...' }
             $codigo = (Start-Process $instalador '/S' -Wait -PassThru).ExitCode
-            if ($codigo -ne 0 -or -not (Test-Path $programa)) { throw "O instalador parou com o código $codigo." }
+
+            # Se o silencioso não deu (antivírus, SmartScreen, código de erro...), não desiste:
+            # abre o instalador com a janela normal e espera a pessoa concluir clicando.
+            if ($codigo -ne 0 -or -not (Test-Path $programa)) {
+                Registrar "Silencioso falhou (codigo $codigo). Abrindo o instalador com a janela."
+                if (-not $oculto) { Write-Host '  Não deu para instalar sozinho; abrindo o instalador...' }
+                # No modo oculto, o console segue escondido; só a janela do instalador aparece.
+                if ($oculto -and $janela -ne [IntPtr]::Zero) { try { [void][Pingo.Janela]::ShowWindow($janela, 0) } catch { } }
+                (Start-Process $instalador -Wait -PassThru) | Out-Null
+                if (-not (Test-Path $programa)) {
+                    throw 'O instalador foi aberto, mas o Pingo não ficou instalado (parece que foi cancelado).'
+                }
+            }
 
             # Aberto, ele poderia salvar os ajustes antigos por cima.
             Get-Process pingo -ErrorAction SilentlyContinue | Where-Object Path -eq $programa | Stop-Process -Force
