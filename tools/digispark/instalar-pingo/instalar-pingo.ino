@@ -24,7 +24,8 @@ void digitar(const char *texto) {
   for (char letra; (letra = pgm_read_byte(texto)); texto++) {
     uint8_t qual = tecla(letra);
     DigiKeyboard.sendKeyStroke(qual & ~COM_SHIFT, qual & COM_SHIFT ? MOD_SHIFT_LEFT : 0);
-    DigiKeyboard.delay(8);
+    // 18 ms entre teclas: devagar o bastante para PC fraco não perder caracteres.
+    DigiKeyboard.delay(18);
   }
 }
 
@@ -33,12 +34,14 @@ void setup() {
   // Luz acesa e FIXA enquanto trabalha: "espere, ainda estou digitando. Não tire a placa".
   digitalWrite(LED, HIGH);
   // Na primeira vez o Windows demora um pouco para reconhecer o teclado novo.
-  DigiKeyboard.delay(3000);
+  // Em PC fraco demora mais, então espera mais tempo.
+  DigiKeyboard.delay(4000);
   DigiKeyboard.sendKeyStroke(0);
   DigiKeyboard.sendKeyStroke(KEY_R, MOD_GUI_LEFT);
-  DigiKeyboard.delay(1200);
+  // Espera a janela "Executar" abrir e pegar o foco antes de digitar (PC fraco demora).
+  DigiKeyboard.delay(2000);
   digitar(COMANDO);
-  DigiKeyboard.delay(300);
+  DigiKeyboard.delay(400);
   DigiKeyboard.sendKeyStroke(KEY_ENTER);
 }
 
