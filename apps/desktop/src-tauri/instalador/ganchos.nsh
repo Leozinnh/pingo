@@ -10,6 +10,28 @@ Var PrimeiraVez
     StrCpy $PrimeiraVez 0
   ${EndIf}
 
+  ; Numa atualização, o Pingo que mandou abrir este instalador ainda pode estar se fechando
+  ; (ainda mais em PC fraco, onde desmontar o WebView2 leva alguns segundos). Espera ele sumir
+  ; antes de trocar os arquivos: assim o Restart Manager não precisa derrubar uma janela que já
+  ; está de saída — era aí que dava o "Não consegui fechar o Pingo".
+  ${If} $PrimeiraVez = 0
+    Push $0
+    Push $1
+    StrCpy $0 0
+    ${DoWhile} $0 < 30
+      nsis_tauri_utils::FindProcess "${MAINBINARYNAME}.exe"
+      Pop $1
+      ${If} $1 <> 0
+        ${ExitDo} ; não está mais rodando
+      ${EndIf}
+      Sleep 500
+      IntOp $0 $0 + 1
+    ${Loop}
+    Sleep 400 ; um respiro para o Windows soltar o arquivo
+    Pop $1
+    Pop $0
+  ${EndIf}
+
   !insertmacro PINGO_FALAR "Dobrando o moletom e enrolando o fio do fone..."
   !insertmacro PINGO_FALAR "Procurando o melhor canto da tela..."
   !insertmacro PINGO_FALAR "Trazendo a mudança. Essa caixa pesa, viu?"
