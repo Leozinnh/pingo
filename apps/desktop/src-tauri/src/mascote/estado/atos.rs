@@ -41,8 +41,9 @@ const GESTOS: [Anim; 11] = [
     Anim::Pizza,
     Anim::Espreguicar,
 ];
-/// O que ele inventa sozinho quando não há nada para fazer.
-const PASSATEMPOS: [Anim; 9] = [
+/// O que ele inventa sozinho quando não há nada para fazer. Os de lado (Varrer, Bolhas) guardam
+/// aqui um lado qualquer; na hora de brincar ele vira para o lado em que estiver (ver `virar`).
+const PASSATEMPOS: [Anim; 20] = [
     Anim::Acenar,
     Anim::Espreguicar,
     Anim::Dancar,
@@ -52,6 +53,31 @@ const PASSATEMPOS: [Anim; 9] = [
     Anim::Espirro,
     Anim::Chiclete,
     Anim::Pizza,
+    Anim::Cochilo,
+    Anim::Magica,
+    Anim::Varrer(Lado::Dir),
+    Anim::Ideia,
+    Anim::Pato,
+    Anim::Festa,
+    Anim::Lupa,
+    Anim::CafeMaquina,
+    Anim::Bolhas(Lado::Dir),
+    Anim::Deploy,
+    Anim::Aviaozinho,
+];
+
+/// Quantos segundos ele cochila quando o sono vem no meio da ociosidade.
+const SONECA: (f64, f64) = (6.0, 12.0);
+/// Graças que ele faz empoleirado numa janela, sem descer dela. As de lado (Pesca) viram para
+/// o lado em que ele está.
+const NO_POLEIRO: [Anim; 7] = [
+    Anim::Cochilo,
+    Anim::Lupa,
+    Anim::Chute,
+    Anim::Pesca(Lado::Dir),
+    Anim::Guitarra,
+    Anim::Dancar,
+    Anim::Espreguicar,
 ];
 /// Chance de se distrair com um deles a cada vez que decide o que fazer...
 const CHANCE_DE_PASSATEMPO: f64 = 0.16;
@@ -65,6 +91,16 @@ fn sentado_em(anim: Anim) -> bool {
 
 fn do_programador(anim: Anim) -> bool {
     matches!(anim, Anim::Digitar(_) | Anim::CafeBeber) || GESTOS.contains(&anim)
+}
+
+/// Um passatempo virado para o lado em que ele está. Os sem lado passam intactos.
+fn virar(anim: Anim, lado: Lado) -> Anim {
+    match anim {
+        Anim::Varrer(_) => Anim::Varrer(lado),
+        Anim::Bolhas(_) => Anim::Bolhas(lado),
+        Anim::Pesca(_) => Anim::Pesca(lado),
+        outro => outro,
+    }
 }
 
 impl Pingo {
@@ -246,8 +282,17 @@ impl Pingo {
         if self.papel != Papel::Nenhum || self.quer_andar() || self.acaso.fracao() >= chance {
             return false;
         }
-        let anim = self.sortear(&PASSATEMPOS);
-        self.atuar(anim, 0.0)
+        let anim = virar(self.sortear(&PASSATEMPOS), self.lado);
+        let tempo = if anim == Anim::Cochilo { self.acaso.entre(SONECA.0, SONECA.1) } else { 0.0 };
+        self.atuar(anim, tempo)
+    }
+
+    /// Empoleirado na janela, faz uma graça ali mesmo em vez de só sentar parado. Diz se conseguiu.
+    /// Os gestos mantêm o apoio, então ele continua em cima da janela até ela fechar ou ele descer.
+    pub(super) fn gesto_no_poleiro(&mut self) -> bool {
+        let anim = virar(self.sortear(&NO_POLEIRO), self.lado);
+        let tempo = if anim == Anim::Cochilo { self.acaso.entre(SONECA.0, SONECA.1) } else { 0.0 };
+        self.atuar(anim, tempo)
     }
 
     /// Tira um da lista, e só repete depois de passar por todos.
@@ -473,10 +518,12 @@ mod testes {
                 p.escolheu_modo(modo);
                 p.travesso(travesso);
                 let (mut vistos, mut anterior) = (Vec::new(), None);
+                // Varrer e Bolhas vêm virados para o lado dele, então comparamos sempre no mesmo lado.
+                let mesmo = |a| virar(a, Lado::Dir);
                 for _ in 0..60 * 60 * 120 {
                     p.tique(DT);
                     let Some(novo) = p.novo_ato() else { continue };
-                    assert!(PASSATEMPOS.contains(&novo));
+                    assert!(PASSATEMPOS.iter().any(|a| mesmo(*a) == mesmo(novo)));
                     assert_ne!(anterior, Some(novo), "o mesmo duas vezes seguidas");
                     anterior = Some(novo);
                     vistos.push(novo);
@@ -484,7 +531,10 @@ mod testes {
                         assert_eq!(p.x, 1860.0);
                     }
                 }
-                assert!(PASSATEMPOS.iter().all(|a| vistos.contains(a)), "{modo:?}: {vistos:?}");
+                assert!(
+                    PASSATEMPOS.iter().all(|a| vistos.iter().any(|v| mesmo(*v) == mesmo(*a))),
+                    "{modo:?}: {vistos:?}"
+                );
                 vezes[travesso as usize] = vistos.len();
             }
             assert!(vezes[1] > vezes[0], "{modo:?}: {vezes:?}");

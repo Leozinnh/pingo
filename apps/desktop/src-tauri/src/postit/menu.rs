@@ -26,7 +26,7 @@ use crate::mascote::{
     Area, CONTORNO, FUNDO_ALTO, FUNDO_BAIXO, Pincel, ROXO, TEXTO, TEXTO_FRACO, Tela, fonte,
 };
 
-const SOMBRA: f64 = 14.0;
+pub(super) const SOMBRA: f64 = 14.0;
 const LARGURA: f64 = 236.0;
 const LINHA: f64 = 34.0;
 const TITULO: f64 = 26.0;
@@ -137,6 +137,46 @@ pub fn fechar(devolver: bool) {
     }
 }
 
+/// A escala do monitor, o tamanho e o canto de uma janela ao lado do mouse, sempre inteira dentro da
+/// tela. As medidas são a 100% e já contam a folga da sombra.
+pub(super) fn ao_lado(onde: POINT, largura: f64, altura: f64) -> Result<(f64, SIZE, POINT)> {
+    unsafe {
+        let monitor = MonitorFromPoint(onde, MONITOR_DEFAULTTONEAREST);
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        GetMonitorInfoW(monitor, &mut info).ok()?;
+        let (mut dpi, mut dpi_y) = (96, 96);
+        let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
+        let escala = dpi as f64 / 96.0;
+        let px = |v: f64| (v * escala).round() as i32;
+        let tamanho = SIZE { cx: px(largura), cy: px(altura) };
+        let util = info.rcWork;
+        let encaixar = |mouse: i32, tamanho: i32, inicio: i32, fim: i32| {
+            let canto = if mouse + tamanho <= fim { mouse } else { mouse - tamanho };
+            canto.min(fim - tamanho).max(inicio)
+        };
+        let folga = px(SOMBRA);
+        let canto = POINT {
+            x: encaixar(onde.x, tamanho.cx - 2 * folga, util.left, util.right) - folga,
+            y: encaixar(onde.y, tamanho.cy - 2 * folga, util.top, util.bottom) - folga,
+        };
+        Ok((escala, tamanho, canto))
+    }
+}
+
+/// A sombra e o painel vazio, na cara do menu do Pingo.
+pub(super) fn moldura(p: &mut Pincel, largura: f64, altura: f64) {
+    let painel = Area { x: SOMBRA, y: SOMBRA, l: largura, a: altura };
+    p.tela.pixels().fill(0);
+    for i in 0..SOMBRA as i32 - 2 {
+        let sobra = SOMBRA - 2.0 - i as f64;
+        let camada = painel.encolher(-sobra, -sobra);
+        let camada = Area { y: camada.y + 3.0, a: camada.a - 3.0, ..camada };
+        p.caixa(camada, RAIO + sobra, [0; 3], [0; 3], 0.022);
+    }
+    p.caixa(painel, RAIO, CONTORNO, ROXO, 1.0);
+    p.caixa(painel.encolher(1.0, 1.0), RAIO - 1.0, FUNDO_ALTO, FUNDO_BAIXO, 1.0);
+}
+
 unsafe fn criar(id: String, antes: HWND, desenho: Desenho, onde: POINT) -> Result<Menu> {
     unsafe {
         let instancia = GetModuleHandleW(None)?.into();
@@ -149,27 +189,9 @@ unsafe fn criar(id: String, antes: HWND, desenho: Desenho, onde: POINT) -> Resul
         };
         // Da segunda vez em diante a classe já existe, e isso não é problema.
         RegisterClassW(&classe);
-        let monitor = MonitorFromPoint(onde, MONITOR_DEFAULTTONEAREST);
-        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        GetMonitorInfoW(monitor, &mut info).ok()?;
-        let (mut dpi, mut dpi_y) = (96, 96);
-        let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
-        let escala = dpi as f64 / 96.0;
-        let px = |v: f64| (v * escala).round() as i32;
-        let (l, a) = (px(LARGURA + 2.0 * SOMBRA), px(desenho.altura));
-        let tela = Tela::nova(l as usize, a as usize)?;
+        let (escala, tamanho, canto) = ao_lado(onde, LARGURA + 2.0 * SOMBRA, desenho.altura)?;
+        let tela = Tela::nova(tamanho.cx as usize, tamanho.cy as usize)?;
         SetBkMode(tela.dc, TRANSPARENT);
-        // Ao lado do mouse, sempre inteiro dentro da tela.
-        let util = info.rcWork;
-        let encaixar = |mouse: i32, tamanho: i32, inicio: i32, fim: i32| {
-            let canto = if mouse + tamanho <= fim { mouse } else { mouse - tamanho };
-            canto.min(fim - tamanho).max(inicio)
-        };
-        let folga = px(SOMBRA);
-        let canto = POINT {
-            x: encaixar(onde.x, l - 2 * folga, util.left, util.right) - folga,
-            y: encaixar(onde.y, a - 2 * folga, util.top, util.bottom) - folga,
-        };
         let hwnd = CreateWindowExW(
             WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
             classe.lpszClassName,
@@ -198,17 +220,8 @@ impl Menu {
     /// pixel), mas só roda uma vez; o mouse não passa por aqui.
     fn montar_fundo(&mut self) {
         let [_, titulo, _] = self.fontes;
-        let painel = Area { x: SOMBRA, y: SOMBRA, l: LARGURA, a: self.desenho.altura - 2.0 * SOMBRA };
         let mut p = Pincel { tela: &mut self.tela, escala: self.escala };
-        p.tela.pixels().fill(0);
-        for i in 0..SOMBRA as i32 - 2 {
-            let sobra = SOMBRA - 2.0 - i as f64;
-            let camada = painel.encolher(-sobra, -sobra);
-            let camada = Area { y: camada.y + 3.0, a: camada.a - 3.0, ..camada };
-            p.caixa(camada, RAIO + sobra, [0; 3], [0; 3], 0.022);
-        }
-        p.caixa(painel, RAIO, CONTORNO, ROXO, 1.0);
-        p.caixa(painel.encolher(1.0, 1.0), RAIO - 1.0, FUNDO_ALTO, FUNDO_BAIXO, 1.0);
+        moldura(&mut p, LARGURA, self.desenho.altura - 2.0 * SOMBRA);
         for (y, nome) in self.desenho.titulos {
             let area = Area { x: SOMBRA + 18.0, y, l: LARGURA - 36.0, a: TITULO };
             p.texto(nome, area, titulo, TEXTO_FRACO, DT_LEFT);

@@ -96,6 +96,7 @@
 - **Tem um menu com a cara dele**, com o botão direito nele ou pelo ícone ao lado do relógio:
   - passear pela tela, ficar parado ou ficar no cantinho
   - ligar e desligar o Pomodoro
+  - **Criar nota:** escreva um recado sem abrir o painel e escolha se ele vai para a área de trabalho
   - cinco tamanhos, do mini ao muito grande
   - **Comandos:** limpar o cache, o DNS, a lixeira, desligar daqui a um tempo, fazer mágica e outros
   - **Brincar agora**, dentro de Comandos: escolha a brincadeira na hora
@@ -142,6 +143,7 @@ Toda nota começa guardada só no app. Quando quiser, abra a nota e escolha, nos
 | **Área de trabalho** | vira um post-it atrás das janelas, junto dos ícones; some quando você abre um programa por cima e reaparece ao mostrar a área de trabalho |
 | **Fixa na tela** | vira um post-it sempre por cima de tudo, à mão o tempo todo |
 
+- **Atalho:** botão direito no Pingo → **Criar nota**. Escreva, escolha se vai para a área de trabalho e aperte Enter.
 - **Seis cores de papel:** amarelo, rosa, verde, azul, laranja e roxo.
 - **Arraste** o post-it para onde quiser e **puxe o canto** para mudar o tamanho. Ele lembra do lugar e do tamanho na
   próxima vez que abrir.

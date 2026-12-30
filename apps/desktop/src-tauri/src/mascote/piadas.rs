@@ -400,94 +400,6 @@ pub fn de_soco(anim: Anim) -> &'static [&'static str] {
     }
 }
 
-const DEU_BUG: [&str; 9] = [
-    "Funcionava na minha máquina!",
-    "Faltava um ponto e vírgula. UM.",
-    "Eu não mexi em nada e parou!",
-    "Não é bug, é comportamento inesperado.",
-    "Undefined de novo?! Defina-se!",
-    "O erro está na linha 42. O arquivo tem 30.",
-    "Quem escreveu isto? …Ah, fui eu.",
-    "Apaguei um erro e nasceram dois.",
-    "O console está mais vermelho que eu.",
-];
-const HORA_DO_CAFE: [&str; 7] = [
-    "Café: o combustível do código.",
-    "Compilando… quer dizer, coando.",
-    "Sem café, sem commit.",
-    "Um café e já volto a errar.",
-    "Expresso é o que meu código não é.",
-    "Primeiro o café, depois o CSS.",
-    "Reunião rápida com a cafeteira.",
-];
-const TEVE_IDEIA: [&str; 6] = [
-    "E se eu desligar e ligar de novo?",
-    "Já sei! Vou reescrever tudo do zero.",
-    "Isso dá para resolver com um if.",
-    "Achei a solução no banho. Não tomei banho.",
-    "Uma ideia! Rápido, antes que passe!",
-    "E se o problema for… um recurso?",
-];
-const COMPILOU: [&str; 6] = [
-    "Compilou de primeira. Suspeito.",
-    "Passou em todos os testes! Os dois!",
-    "Ninguém encosta em mais nada!",
-    "Funcionou, e eu não sei por quê.",
-    "Sobe para produção! Hoje não é sexta, né?",
-    "Zero erros! E 214 avisos.",
-];
-const COCHILOU: [&str; 5] = [
-    "Zzz… while (sono) dormir()…",
-    "Só estou… rodando em segundo plano…",
-    "Zzz… mais cinco minutinhos de build…",
-    "Modo de economia de energia…",
-    "Zzz… ovelha 1, ovelha 2, ovelha null…",
-];
-const PATINHO: [&str; 5] = [
-    "Então, patinho, a função faz assim…",
-    "O pato disse que o erro é seu.",
-    "Expliquei para o pato e ele achou o bug.",
-    "O pato aprovou o meu código.",
-    "Meu revisor é de borracha e muito exigente.",
-];
-
-const PROCURANDO: [&str; 5] = [
-    "Cadê você, ponto e vírgula?",
-    "Elementar: o erro está na linha 1.",
-    "Achei uma pista: um console.log esquecido.",
-    "O suspeito fugiu para a produção.",
-    "Investigando quem escreveu isto. Fui eu.",
-];
-const SUBIU: [&str; 6] = [
-    "3… 2… 1… foi para produção!",
-    "Deploy na sexta? Eu gosto do perigo!",
-    "Subiu! Agora ninguém respira.",
-    "Lançamento autorizado pelo pinguim.",
-    "Foi! E o plano de volta? Que plano?",
-    "Houston, temos um deploy.",
-];
-const PEGOU_FOGO: [&str; 6] = [
-    "Produção pegando fogo! Literalmente!",
-    "Calma, está tudo sob controle… mais ou menos.",
-    "Foi só um loop infinito. Muito infinito.",
-    "Quem abriu 80 abas do Chrome?",
-    "Apaguei o incêndio. Volto às 18h com outro.",
-    "Está tudo bem. (Não está.)",
-];
-const COM_FOME: [&str; 5] = [
-    "Pizza: a única entrega que não atrasa.",
-    "Pausa para o rodízio.",
-    "Pinguim que se preze pede de sardinha.",
-    "Uma fatia por bug resolvido.",
-    "Quer um pedaço? Tarde demais.",
-];
-const COM_SONO: [&str; 5] = [
-    "Estica também! Suas costas agradecem.",
-    "Uaaah… que horas são?",
-    "Hora de alongar as nadadeiras.",
-    "Levanta um pouquinho, vai. Eu espero.",
-    "Crec. Foi a minha coluna ou a cadeira?",
-];
 const DANDO_OI: [&str; 6] = [
     "Oi! Eu estou aqui, viu?",
     "Psiu! Aqui embaixo!",
@@ -496,67 +408,13 @@ const DANDO_OI: [&str; 6] = [
     "Tudo certo por aí?",
     "Bebeu água hoje?",
 ];
-const DANCANDO: [&str; 5] = [
-    "Essa é a minha música!",
-    "Ninguém me segura na pista.",
-    "O passo se chama “pinguim com pressa”.",
-    "Vem dançar! Ou mexe só a cadeira.",
-    "Aprendi com um tutorial de dois minutos.",
-];
-const JOGANDO_BOLINHAS: [&str; 4] = [
-    "Três bolinhas, duas nadadeiras, zero medo.",
-    "É assim que eu cuido das suas tarefas.",
-    "Olha, sem as mãos! Eu nem tenho mãos.",
-    "Se cair, foi o vento.",
-];
-const NA_FOTO: [&str; 5] = [
-    "Diga xis! Ou sardinha.",
-    "Saí de olho fechado. De novo.",
-    "Esse é o meu melhor lado. O outro também é.",
-    "Foto nova de perfil!",
-    "Sem filtro, só frio.",
-];
-const TOCANDO: [&str; 5] = [
-    "Solo de guitarra! Os vizinhos que lutem.",
-    "Rock no gelo!",
-    "Aceito pedidos. Só sei esta.",
-    "Obrigado, obrigado! Fico até sábado.",
-    "Cuidado: som pesado e pinguim leve.",
-];
-const ESPIRROU: [&str; 4] = [
-    "Atchim! Um pinguim resfriado, que vergonha.",
-    "Saúde para mim!",
-    "É alergia a planilha.",
-    "Alguém deixou a janela aberta? Qual delas?",
-];
-const COM_CHICLETE: [&str; 4] = [
-    "Ploc!",
-    "Meu recorde é uma bola maior que eu.",
-    "Grudou no bico. De novo.",
-    "Tutti-frutti com um toque de sardinha.",
-];
 
-/// O que ele pode dizer ao começar uma cena.
+/// O que ele pode dizer ao começar uma cena. As animações que só se narram a si mesmas
+/// (café, bug, dança, foto...) não falam nada: a imagem já conta tudo. Sobra o aceno, que é
+/// um cumprimento à pessoa, e não uma legenda do que ele faz.
 pub fn de_ato(anim: Anim) -> &'static [&'static str] {
     match anim {
-        Anim::Bug => &DEU_BUG,
-        Anim::CafeMaquina => &HORA_DO_CAFE,
-        Anim::Ideia => &TEVE_IDEIA,
-        Anim::Compilou => &COMPILOU,
-        Anim::Cochilo => &COCHILOU,
-        Anim::Pato => &PATINHO,
-        Anim::Lupa => &PROCURANDO,
-        Anim::Deploy => &SUBIU,
-        Anim::Incendio => &PEGOU_FOGO,
-        Anim::Pizza => &COM_FOME,
-        Anim::Espreguicar => &COM_SONO,
         Anim::Acenar => &DANDO_OI,
-        Anim::Dancar => &DANCANDO,
-        Anim::Malabarismo => &JOGANDO_BOLINHAS,
-        Anim::Selfie => &NA_FOTO,
-        Anim::Guitarra => &TOCANDO,
-        Anim::Espirro => &ESPIRROU,
-        Anim::Chiclete => &COM_CHICLETE,
         _ => &[],
     }
 }

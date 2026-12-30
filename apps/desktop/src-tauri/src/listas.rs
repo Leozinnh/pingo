@@ -4,14 +4,15 @@ use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 use serde_json::{Value, json};
-use tauri::{AppHandle, Emitter, State, Url};
+use tauri::{AppHandle, Emitter, Manager, State, Url};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows::core::{HSTRING, w};
+use windows::core::{GUID, HSTRING, w};
 
 use crate::agenda;
 use crate::banco::{Banco, Registro, Resultado, Tipo};
 use crate::mascote::Controle;
+use crate::postit::{Cor, Lugar};
 use crate::{painel, postit};
 
 /// O banco daqui só fica aberto enquanto o painel existe.
@@ -55,9 +56,35 @@ impl Listas {
         self.mudar(tipo, |banco| banco.reabrir(tipo, ids))
     }
 
+    /// Uma nota escrita fora do painel, na área de trabalho ou só no aplicativo.
+    fn criar_nota(&self, texto: &str, desktop: bool) -> Result<(), String> {
+        let id = novo_id()?;
+        let lugar = if desktop { Lugar::Area } else { Lugar::App };
+        self.mudar(Tipo::Notas, |banco| banco.criar_nota(&id, texto, lugar, Cor::Amarelo))
+    }
+
     pub fn fechar(&self) {
         *self.banco.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
+}
+
+/// Cria a nota do atalho "Criar nota" e a mostra no painel, se ele estiver aberto.
+pub fn criar_nota(programa: &AppHandle, texto: &str, desktop: bool) -> Result<(), String> {
+    let listas = programa.state::<Listas>();
+    let resposta = listas.criar_nota(texto, desktop);
+    if painel::aberto(programa) {
+        avisar_painel(programa, &[]);
+    } else {
+        // Sem o painel, o banco não precisa ficar aberto.
+        listas.fechar();
+    }
+    resposta
+}
+
+/// No mesmo formato dos que o painel cria.
+fn novo_id() -> Result<String, String> {
+    let id = GUID::new().map_err(|_| "o Windows não deu um número para a nota")?;
+    Ok(format!("{id:?}").to_lowercase())
 }
 
 /// O painel aberto lê estas de novo.
@@ -127,6 +154,14 @@ pub fn comemorar(pingo: State<Controle>) {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn cada_nota_ganha_um_identificador_como_os_do_painel() {
+        let (a, b) = (novo_id().unwrap(), novo_id().unwrap());
+        assert_ne!(a, b);
+        assert_eq!(a.split('-').map(str::len).collect::<Vec<_>>(), [8, 4, 4, 4, 12]);
+        assert!(a.chars().all(|c| c == '-' || matches!(c, '0'..='9' | 'a'..='f')), "{a}");
+    }
 
     #[test]
     fn so_abre_endereco_de_site() {

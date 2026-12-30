@@ -134,6 +134,7 @@ fn main() {
                     let pingo = *programa.state::<mascote::Controle>();
                     match pedido {
                         Pedido::Abrir(aba) => painel::abrir(&programa, aba),
+                        Pedido::CriarNota => postit::perguntar(&programa),
                         Pedido::Escutar(ligar) => ouvido.escutar(ligar, pingo),
                         Pedido::BaixarOuvido => ouvido.baixar(pingo),
                         Pedido::Desfazer => ouvido.desfazer(&programa, pingo),

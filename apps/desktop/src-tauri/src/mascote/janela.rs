@@ -104,6 +104,8 @@ const FPS_LISO: f64 = 30.0;
 #[derive(Clone, Copy, Debug)]
 pub enum Pedido {
     Abrir(Aba),
+    /// Perguntar a mensagem e se ela vai para a área de trabalho, e criar a nota.
+    CriarNota,
     /// Liga ou desliga o "ei Pingo".
     Escutar(bool),
     BaixarOuvido,
@@ -1183,6 +1185,7 @@ impl Janela {
             // O próprio menu cuida das páginas dele.
             Escolha::Pagina(_) => return,
             Escolha::Abrir(aba) => return (self.pedir)(Pedido::Abrir(aba)),
+            Escolha::CriarNota => return (self.pedir)(Pedido::CriarNota),
             Escolha::Fechar => return (self.pedir)(Pedido::Fechar),
         }
         // Se não der para gravar, a escolha vale até fechar o programa.

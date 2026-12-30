@@ -273,6 +273,19 @@ impl Banco {
         Ok(juntadas)
     }
 
+    /// Uma nota nova, feita fora do painel.
+    pub fn criar_nota(&mut self, id: &str, texto: &str, lugar: Lugar, cor: Cor) -> Resultado<()> {
+        let campos = [
+            ("id", id.into()),
+            ("texto", texto.into()),
+            ("fixada", 0.into()),
+            ("lugar", lugar.nome().into()),
+            ("cor", cor.nome().into()),
+        ];
+        let nota = campos.into_iter().map(|(nome, valor): (&str, Value)| (nome.into(), valor)).collect();
+        self.salvar(Tipo::Notas, &[nota])
+    }
+
     /// As notas que têm post-it, da mais antiga à mais nova.
     pub fn postits(&self) -> Resultado<Vec<Nota>> {
         let mut consulta = self.0.prepare(
@@ -710,6 +723,24 @@ mod testes {
         banco.mudar_postit("n", Lugar::App, Cor::Azul).unwrap();
         assert!(banco.postits().unwrap().is_empty());
         assert_eq!(banco.ler().unwrap()["notas"][0]["texto"], "oi, oi");
+    }
+
+    #[test]
+    fn nota_criada_fora_do_painel_so_vira_postit_se_for_para_a_area() {
+        let pasta = Pasta::nova("nota-nova");
+        let mut banco = pasta.abrir();
+        banco.criar_nota("a", "ligar para o João\nàs 15h", Lugar::Area, Cor::Amarelo).unwrap();
+        banco.criar_nota("b", "só no app", Lugar::App, Cor::Rosa).unwrap();
+        let postits = banco.postits().unwrap();
+        assert_eq!(postits.len(), 1);
+        assert_eq!((postits[0].id.as_str(), postits[0].texto.as_str()), ("a", "ligar para o João\nàs 15h"));
+        assert_eq!((postits[0].lugar, postits[0].cor, postits[0].canto), (Lugar::Area, Cor::Amarelo, None));
+        let tudo = banco.ler().unwrap();
+        let outra = tudo["notas"].as_array().unwrap().iter().find(|n| n["id"] == "b").unwrap();
+        assert_eq!((&outra["texto"], &outra["lugar"]), (&json!("só no app"), &json!("app")));
+        assert_eq!((&outra["cor"], &outra["fixada"]), (&json!("rosa"), &json!(0)));
+        // Sem identificador, ela não teria como ser achada depois.
+        assert!(banco.criar_nota("", "x", Lugar::App, Cor::Rosa).is_err());
     }
 
     #[test]

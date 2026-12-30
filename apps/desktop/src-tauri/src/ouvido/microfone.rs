@@ -11,7 +11,7 @@ use windows::Win32::Media::Audio::{
     AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_E_DEVICE_IN_USE, AUDCLNT_SHAREMODE_SHARED,
     AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_EVENTCALLBACK,
     AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY, IAudioCaptureClient, IAudioClient, IMMDeviceEnumerator,
-    MMDeviceEnumerator, WAVE_FORMAT_PCM, WAVEFORMATEX, eCapture, eConsole,
+    MMDeviceEnumerator, WAVE_FORMAT_PCM, WAVEFORMATEX, eCapture, eCommunications,
 };
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree};
 use windows::Win32::System::Threading::CreateEventW;
@@ -154,7 +154,10 @@ fn tocar_gravacao(bloco: &mut [i16]) {
     }
 }
 
-/// O microfone padrão do Windows neste momento.
+/// O microfone de comunicação do Windows neste momento. É o aparelho que o Windows reserva para voz
+/// e chamadas — onde os headsets costumam entrar — e o mesmo que os navegadores usam para gravar.
+/// Com o padrão comum (eConsole), uns headsets ficavam de fora e o Pingo abria um aparelho que só
+/// entregava silêncio, mesmo aparecendo como "em uso" no Windows.
 unsafe fn padrao() -> Result<String> {
     // Para testar com um som gravado, sem usar o microfone de quem programa.
     #[cfg(debug_assertions)]
@@ -163,7 +166,7 @@ unsafe fn padrao() -> Result<String> {
     }
     unsafe {
         let aparelhos: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-        let nome = aparelhos.GetDefaultAudioEndpoint(eCapture, eConsole)?.GetId()?;
+        let nome = aparelhos.GetDefaultAudioEndpoint(eCapture, eCommunications)?.GetId()?;
         let texto = String::from_utf16_lossy(nome.as_wide());
         CoTaskMemFree(Some(nome.0.cast()));
         Ok(texto)

@@ -547,8 +547,11 @@ impl Controle {
         pingo.dizer(Some(calado("Um instante", ["Estou entendendo o que você", "disse."], 60)));
         let Pedindo { texto, janela, .. } = pedido;
         let relogio = Instant::now();
-        let ouvido =
-            texto.map_or_else(|| Err(std::io::ErrorKind::NotFound.into()), |(_, texto)| texto.terminar());
+        let ouvido = texto
+            .map_or_else(|| Err(std::io::ErrorKind::NotFound.into()), |(_, texto)| texto.terminar())
+            // O som mandado ao Whisper começa no "ei Pingo"; às vezes ele sai na transcrição. Tira o
+            // chamado do começo para não virar parte do pedido ("Ei Pingo, hackei. Hackei.").
+            .map(|frase| sem_chamado(&frase));
         let (frase, feito) = match ouvido {
             Ok(frase) if frase.is_empty() => (frase, Feito::NaoEntendi),
             Ok(frase) => {
@@ -683,6 +686,25 @@ fn fala(feito: &Feito) -> Fala {
     }
 }
 
+/// Tira o chamado ("ei Pingo", "oi Pingo"...) do começo da frase. O trecho mandado ao Whisper começa
+/// no chamado, então ele às vezes aparece transcrito; corta até o primeiro "pingo" que estiver no
+/// comecinho, com a pontuação que vier logo depois. Um "pingo" mais adiante na frase fica intacto.
+fn sem_chamado(frase: &str) -> String {
+    /// Até que caractere do começo procurar o chamado. O "ei Pingo" fica sempre bem no início.
+    const ALCANCE: usize = 18;
+    for (n, (i, _)) in frase.char_indices().enumerate() {
+        if n > ALCANCE {
+            break;
+        }
+        if frase[i..].to_lowercase().starts_with("pingo") {
+            let depois = &frase[i + "pingo".len()..];
+            let resto = depois.trim_start_matches(|c: char| c.is_whitespace() || ",.!?;:…".contains(c));
+            return resto.to_string();
+        }
+    }
+    frase.to_string()
+}
+
 /// As palavras do Pingo depois de um pedido.
 fn contar(feito: Feito, frase: &str) -> Aviso {
     let (tipo, linhas, concluiu) = match feito {
@@ -809,6 +831,19 @@ mod testes {
         assert_eq!(ler(r#"{"fim":"sem_dia"}"#), Feito::SemDia);
         assert_eq!(ler(r#"{"fim":"nao_entendi"}"#), Feito::NaoEntendi);
         assert_eq!(ler(r#"{"fim":"erro","motivo":"x"}"#), Feito::Erro { motivo: "x".into() });
+    }
+
+    #[test]
+    fn tira_o_chamado_do_comeco() {
+        assert_eq!(sem_chamado("Ei Pingo, hackei. Hackei."), "hackei. Hackei.");
+        assert_eq!(sem_chamado("Oi Pingo adicione leite"), "adicione leite");
+        assert_eq!(sem_chamado("Pingo, que horas são?"), "que horas são?");
+        // Um "pingo" mais adiante na frase não é cortado.
+        assert_eq!(sem_chamado("Ei Pingo, o que é o Pingo?"), "o que é o Pingo?");
+        // Sem chamado transcrito, a frase fica inteira.
+        assert_eq!(sem_chamado("adicione pão na lista"), "adicione pão na lista");
+        // Só o chamado vira frase vazia (que depois conta como não entendeu).
+        assert_eq!(sem_chamado("Ei Pingo."), "");
     }
 
     #[test]

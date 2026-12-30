@@ -55,6 +55,8 @@ pub enum Escolha {
     Pagina(Pagina),
     Comando(Comando),
     Abrir(Aba),
+    /// Escrever uma nota sem abrir o painel.
+    CriarNota,
     /// Liga ou desliga o Pomodoro.
     Pomodoro(bool),
     Modo(Modo),
@@ -122,7 +124,7 @@ const SOMBRA: f64 = 18.0;
 const LARGURA: f64 = 268.0;
 const TOPO: f64 = 80.0;
 const LINHA: f64 = 38.0;
-const TITULO: f64 = 30.0;
+const TITULO: f64 = 28.0;
 const TAMANHOS_ALTURA: f64 = 66.0;
 const BORDA: f64 = 10.0;
 const RAIO: f64 = 16.0;
@@ -313,6 +315,14 @@ fn principal(vista: &Vista) -> Desenho {
         marcado: ligado,
         escolha: Escolha::Pomodoro(!ligado),
     });
+    itens.push(Item {
+        area: Area { x: esquerda, y, l: util, a: LINHA },
+        texto: "Criar nota",
+        icone: "\u{E70B}",
+        marcado: false,
+        escolha: Escolha::CriarNota,
+    });
+    y += LINHA;
 
     y += 4.0;
     titulos.push((y, "COMPORTAMENTO"));
@@ -933,7 +943,7 @@ impl Pincel<'_> {
     }
 
     /// Chave de ligar e desligar, no fim da linha.
-    fn chave(&mut self, linha: Area, ligada: bool) {
+    pub fn chave(&mut self, linha: Area, ligada: bool) {
         let trilho =
             Area { x: linha.x + linha.l - 46.0, y: linha.y + (linha.a - 18.0) / 2.0, l: 34.0, a: 18.0 };
         let (alto, baixo) = if ligada { (AZUL, ROXO) } else { ([86, 70, 128], [70, 56, 108]) };

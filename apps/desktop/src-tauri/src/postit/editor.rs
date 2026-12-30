@@ -62,7 +62,7 @@ impl Medida {
     }
 }
 
-fn pedir(edit: HWND, msg: u32, wparam: usize, lparam: isize) -> isize {
+pub(super) fn pedir(edit: HWND, msg: u32, wparam: usize, lparam: isize) -> isize {
     unsafe { SendMessageW(edit, msg, Some(WPARAM(wparam)), Some(LPARAM(lparam))) }.0
 }
 
@@ -71,11 +71,11 @@ fn para_o_windows(texto: &str) -> String {
     texto.replace("\r\n", "\n").replace('\r', "\n").replace('\n', "\r\n")
 }
 
-fn do_windows(texto: &str) -> String {
+pub(super) fn do_windows(texto: &str) -> String {
     texto.replace("\r\n", "\n")
 }
 
-fn ler(edit: HWND) -> String {
+pub(super) fn ler(edit: HWND) -> String {
     unsafe {
         let mut letras = vec![0u16; GetWindowTextLengthW(edit) as usize + 1];
         let quantas = GetWindowTextW(edit, &mut letras) as usize;
@@ -159,7 +159,7 @@ fn pintar(janela: HWND, cor: Cor) {
     unsafe { SetWindowLongPtrW(janela, GWLP_USERDATA, indice as isize) };
 }
 
-fn vestir(edit: HWND, texto: &str, fonte: HFONT, (l, a): (i32, i32)) {
+pub(super) fn vestir(edit: HWND, texto: &str, fonte: HFONT, (l, a): (i32, i32)) {
     unsafe {
         let _ = SetWindowPos(edit, None, 0, 0, l, a, SWP_NOZORDER | SWP_NOACTIVATE);
         pedir(edit, WM_SETFONT, fonte.0 as usize, 0);
@@ -546,7 +546,7 @@ fn desfazer(edit: HWND, refazer: bool) {
 }
 
 /// Ctrl+Backspace apaga a palavra antes do cursor.
-fn apagar_palavra(edit: HWND) {
+pub(super) fn apagar_palavra(edit: HWND) {
     let (mut de, ate) = cursor(edit);
     if de == ate {
         let letras: Vec<u16> = ler(edit).encode_utf16().take(ate as usize).collect();

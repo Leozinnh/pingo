@@ -5,8 +5,9 @@
 //! nele: quem avisa que algo mudou é o painel, por `mudou`, ou o próprio Windows.
 //!
 //! `folha` cuida das janelas de papel, `papel` desenha, `editor` escreve, `menu` é o do botão
-//! direito e `juntar` une o que foi escrito aqui e no painel.
+//! direito, `criar` é o atalho de nota nova e `juntar` une o que foi escrito aqui e no painel.
 
+mod criar;
 mod editor;
 mod folha;
 pub mod juntar;
@@ -161,6 +162,12 @@ pub fn mudou() {
         let nova = std::thread::Builder::new().name("notas".into()).stack_size(512 * 1024).spawn(viver);
         quadro.viva = nova.is_ok();
     }
+}
+
+/// Pergunta a mensagem e se ela vai para a área de trabalho, e cria a nota.
+pub fn perguntar(programa: &AppHandle) {
+    let programa = programa.clone();
+    criar::abrir(move |texto, desktop| listas::criar_nota(&programa, texto, desktop));
 }
 
 /// O Pingo vai fechar: o que está sendo escrito em um papel vai para o arquivo antes.

@@ -25,12 +25,16 @@ impl Borda {
 const CHANCE_DE_SUBIR: f64 = 0.4;
 /// Já em cima dela e de pé, chance de sentar de novo em vez de descer.
 const CHANCE_DE_FICAR: f64 = 0.5;
+/// Estando para ficar, chance de fazer uma graça em cima da janela em vez de só sentar parado.
+const CHANCE_DE_GESTO_NO_POLEIRO: f64 = 0.55;
 /// Espaço dos botões de minimizar, maximizar e fechar, que ele não cobre por conta própria.
 const BOTOES: f64 = 160.0;
 /// Altura mínima acima do chão. Mais baixo que isto, não vale o pulo.
 const DEGRAU: f64 = 120.0;
-/// Pulando para subir, ele sai deste tanto para o lado.
-const EMBALO: f64 = 70.0;
+/// Pulando para subir, ele sai deste tanto para o lado, para pegar um embalo mais largo.
+const EMBALO: f64 = 110.0;
+/// Altura do salto para subir na janela: bem mais alto que um pulo comum, para o arco aparecer.
+const ALTURA_DO_SALTO: f64 = 150.0;
 /// A janela andando mais que isto (pixels em um piscar de olhos) derruba o Pingo.
 const SACUDIDA: f64 = 120.0;
 /// Esse piscar de olhos, em segundos.
@@ -124,11 +128,15 @@ impl Pingo {
             // Se foi a pessoa que o pôs ali, é ali que ele fica.
             Modo::Parado => self.casa.is_none(),
         };
-        if fica {
-            self.mudar(Estado::Sentando);
-        } else {
-            self.descer();
+        if !fica {
+            return self.descer();
         }
+        // Já que vai ficar, na maioria das vezes faz uma graça ali em cima (pescar, dançar,
+        // cochilar...) em vez de só sentar parado de novo.
+        if self.acaso.fracao() < CHANCE_DE_GESTO_NO_POLEIRO && self.gesto_no_poleiro() {
+            return;
+        }
+        self.mudar(Estado::Sentando);
     }
 
     /// Às vezes resolve sentar na janela, e então vai andando até perto dela.
@@ -165,7 +173,7 @@ impl Pingo {
         let Some(borda) = self.borda else { return self.ficar_parado() };
         let (min, max) = lugares(&borda, self.mundo.escala);
         let x = (borda.esquerda + ponto).clamp(min, max);
-        self.pular_ate_ponto((x, borda.topo));
+        self.saltar((x, borda.topo), ALTURA_DO_SALTO);
         self.apoio = Some(x - borda.esquerda);
     }
 

@@ -35,9 +35,11 @@ const SPEI_RECOGNITION: i32 = 38;
 /// Os acontecimentos que se quer receber. Os dois últimos bits o Windows sempre exige.
 const INTERESSE: u64 = 1 << SPEI_RECOGNITION | 1 << 30 | 1 << 33;
 
-const FRASES: [&str; 3] = ["ei pingo", "oi pingo", "ô pingo"];
+// "ô pingo" saiu: curto demais, casava com qualquer vogal solta e disparava sozinho.
+const FRASES: [&str; 2] = ["ei pingo", "oi pingo"];
 /// Nas medições, quem chamou ficou acima de 0,85 e quem não chamou, abaixo de 0,4.
-const CERTEZA: f32 = 0.6;
+/// Em 0,8 corta quase todo disparo à toa sem perder quem chama de verdade.
+const CERTEZA: f32 = 0.8;
 
 /// Onde "ei Pingo" foi dito, em amostras desde o começo do que foi enviado.
 #[derive(Clone, Copy, Debug, PartialEq)]

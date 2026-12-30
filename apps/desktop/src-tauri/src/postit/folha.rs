@@ -847,6 +847,7 @@ mod testes {
             }
         }
         menu::foto(&pasta.join("menu.bmp"));
+        super::super::criar::fotos(&pasta);
     }
 
     #[test]

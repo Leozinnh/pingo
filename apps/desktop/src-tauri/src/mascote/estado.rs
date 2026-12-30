@@ -710,9 +710,15 @@ impl Pingo {
     }
 
     fn pular_ate_ponto(&mut self, para: (f64, f64)) {
+        self.saltar(para, ALTURA_DO_PULO);
+    }
+
+    /// Pula até o ponto passando `altura` (em pixels na escala do monitor) acima do mais alto dos
+    /// dois pontos. Um salto mais alto dá um arco mais visível, bom para subir numa janela.
+    pub(super) fn saltar(&mut self, para: (f64, f64), altura: f64) {
         let escala = self.mundo.escala;
         // O arco que passa `sobra` acima do mais alto dos dois pontos, na gravidade da queda.
-        let (desnivel, sobra) = ((para.1 - self.y).abs(), ALTURA_DO_PULO * escala);
+        let (desnivel, sobra) = ((para.1 - self.y).abs(), altura * escala);
         let arco = (desnivel + 2.0 * sobra + 2.0 * (sobra * (desnivel + sobra)).sqrt()) / 4.0;
         let duracao = (8.0 * arco / (GRAVIDADE * escala)).sqrt();
         self.mudar(Estado::Pulando(Pulo { de: (self.x, self.y), para, arco, passou: 0.0, duracao }));
